@@ -46,7 +46,7 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 <div class="stat"><label>ارتفاع السلسلة</label><strong id="height">—</strong><div class="sub">آخر كتلة معروفة</div></div>
 <div class="stat"><label>معاملات معلقة</label><strong id="mempool">—</strong><div class="sub">ذاكرة العقدة المحلية</div></div>
 <div class="stat"><label>كتل السلسلة</label><strong id="blocks">—</strong><div class="sub">المخزنة على العقدة</div></div>
-<div class="stat"><label>احتياطي BTC الأصلي</label><strong id="reserve">—</strong><div class="sub">ساتوشي في UTXO المخصصة</div></div><div class="stat"><label>الحد الأقصى للمعروض</label><strong id="maxSupply">21,000,000 BTC</strong><div class="sub">حد الإصدار في بروتوكول المرشح</div></div><div class="stat"><label>السعر المستهدف المعلن</label><strong id="targetPrice">$64,000</strong><div class="sub">قيمة مستهدفة وليست سعراً سوقياً أو سيولة مضمونة</div></div>
+<div class="stat"><label>احتياطي BTC الأصلي</label><strong id="reserve">—</strong><div class="sub">ساتوشي في UTXO المخصصة</div></div><div class="stat"><label>الحد الأقصى للمعروض</label><strong id="maxSupply">21,000,000 BTC</strong><div class="sub">حد الإصدار في بروتوكول المرشح</div></div><div class="stat"><label>سعر السوق</label><strong id="targetPrice">غير متاح</strong><div class="sub">لا يوجد حالياً سوق تداول موثق يوفّر سعراً حياً</div></div>
 </section>
 <div class="sectionhead"><div><h2>خدمات الشبكة</h2><p class="muted">افتح الخدمة المطلوبة</p></div></div>
 <section class="cards">
@@ -72,11 +72,11 @@ async function refresh(){
  try{
   const [identity,chain,mp,reserves]=await Promise.all([get("/api/v1/network/identity"),get("/chain"),get("/api/v1/node/mempool"),get("/api/v1/liquidity/reserves")]);
   const blocks=chain.Blocks||chain.blocks||[],tip=blocks[blocks.length-1]||{},latest=blocks.slice(-6).reverse(),recent=txsFrom(blocks).slice(0,6);const maxSupply=Number(identity.max_supply_base_units||0)/1e8;if(maxSupply>0)$("maxSupply").textContent=maxSupply.toLocaleString("en-US",{maximumFractionDigits:0})+" BTC";
-  $("dot").className="dot ok";$("connection").textContent="العقدة متصلة";$("networkName").textContent=identity.symbol+" · Candidate Network";$("networkDesc").textContent="اتصال ناجح بهوية الشبكة. الحالة: "+(identity.network_status||"غير محددة");$("chainId").textContent=identity.chain_id||"—";
+  $("dot").className="dot ok";$("connection").textContent="واجهة العقدة متاحة";$("networkName").textContent=identity.symbol+" · Candidate Network";$("networkDesc").textContent="تم التحقق من واجهة API وهوية الشبكة فقط؛ اتصال الأقران P2P لم يُثبت بعد. الحالة: "+(identity.network_status||"غير محددة");$("chainId").textContent=identity.chain_id||"—";
   $("height").textContent=String(tip.Height??tip.height??Math.max(0,blocks.length-1));$("blocks").textContent=blocks.length.toLocaleString("en-US");$("mempool").textContent=String(mp.count??0);$("reserve").textContent=(Number(reserves.total_native_reserve||0)/1e8).toFixed(8)+" BTC";$("blockState").textContent="ارتفاع "+$("height").textContent;$("txCount").textContent=recent.length+" معاملات";
   $("latestBlocks").replaceChildren();latest.forEach(b=>{$("latestBlocks").append(row("الكتلة #"+(b.Height??b.height??"?"),short(b.Hash||b.hash,25)))});
   $("latestTxs").replaceChildren();if(!recent.length){$("latestTxs").textContent="لا توجد معاملات حديثة في الكتل المعروضة."}else recent.forEach(x=>{$("latestTxs").append(row("TX "+short(x.tx.ID||x.tx.id,24),"كتلة #"+x.height))});
-  $("updated").textContent="آخر تحديث "+new Date().toLocaleTimeString();$("footStatus").textContent="العقدة متصلة";
+  $("updated").textContent="آخر تحديث "+new Date().toLocaleTimeString();$("footStatus").textContent="واجهة API متاحة · P2P غير مثبت";
  }catch(e){
   $("dot").className="dot bad";$("connection").textContent="العقدة غير متاحة";$("networkDesc").textContent="تعذر جلب البيانات: "+e.message;$("footStatus").textContent="تعذر الاتصال بالعقدة";$("updated").textContent="فشل التحديث";
  }finally{busy=false}
