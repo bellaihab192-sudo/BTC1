@@ -1,53 +1,114 @@
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-testnet.railway.internal:8080").replace(/\/$/, "");
 const noStore = {"cache-control":"no-store"};
-async function proxy(req,path){
-  const url=new URL(req.url);
-  try{
-    const upstream=await fetch(NODE+path+url.search,{
-      method:req.method,
-      headers:{"content-type":req.headers.get("content-type")||"application/json"},
-      body:["GET","HEAD"].includes(req.method)?undefined:await req.text(),
-      signal:AbortSignal.timeout(15000)
-    });
-    const headers=new Headers();
-    for(const key of ["content-type","content-disposition"]){
-      const value=upstream.headers.get(key); if(value) headers.set(key,value);
+const MAX_TX_BYTES = 128 * 1024;
+
+// Only explicitly reviewed read-only RPC paths are exposed through the public website.
+// Mining, peer control, and all unknown/mutation API routes remain unreachable.
+const READ_ONLY_PATHS = new Set([
+  "/chain",
+  "/balance",
+  "/utxos",
+  "/mempool",
+  "/api/v1/amm/pools",
+  "/api/v1/amm/reserves",
+  "/api/v1/amm/state",
+  "/api/v1/wallet/balance",
+  "/api/v1/wallet/assets",
+  "/api/v1/wallet/history",
+  "/api/v1/swap/assets",
+  "/api/v1/swap/quote",
+  "/api/v1/market/summary",
+  "/api/v1/market/holders",
+  "/api/v1/market/pools",
+  "/api/v1/market/price",
+  "/api/v1/liquidity/reserves",
+  "/api/v1/liquidity/pool",
+  "/api/v1/liquidity/owners",
+  "/api/v1/liquidity/positions",
+  "/api/v1/liquidity/utxos",
+  "/api/v1/network/identity",
+  "/api/v1/tx",
+  "/api/v1/node/mempool"
+]);
+
+async function proxy(req, path) {
+  const url = new URL(req.url);
+  const isRead = req.method === "GET" && READ_ONLY_PATHS.has(path);
+  const isSignedTxSubmission = path === "/tx" && req.method === "POST";
+
+  if (!isRead && !isSignedTxSubmission) {
+    return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
+  }
+
+  const headers = {"cache-control":"no-store"};
+  let body;
+  if (isSignedTxSubmission) {
+    if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+      return Response.json({error:"application/json required"}, {status:415, headers:noStore});
     }
-    headers.set("cache-control","no-store");
-    headers.set("x-content-type-options","nosniff");
-    return new Response(upstream.body,{status:upstream.status,headers});
-  }catch(e){
+    const declared = Number(req.headers.get("content-length") || 0);
+    if (declared > MAX_TX_BYTES) {
+      return Response.json({error:"transaction payload too large"}, {status:413, headers:noStore});
+    }
+    body = await req.arrayBuffer();
+    if (body.byteLength === 0 || body.byteLength > MAX_TX_BYTES) {
+      return Response.json({error:"invalid transaction payload size"}, {status:413, headers:noStore});
+    }
+    headers["content-type"] = "application/json";
+  }
+
+  try {
+    const upstream = await fetch(NODE + path + url.search, {
+      method: req.method,
+      headers,
+      body,
+      signal: AbortSignal.timeout(15000)
+    });
+    const responseHeaders = new Headers();
+    for (const key of ["content-type","content-disposition"]) {
+      const value = upstream.headers.get(key);
+      if (value) responseHeaders.set(key, value);
+    }
+    responseHeaders.set("cache-control","no-store");
+    responseHeaders.set("x-content-type-options","nosniff");
+    return new Response(upstream.body,{status:upstream.status,headers:responseHeaders});
+  } catch (e) {
     return Response.json({error:"BTC node unavailable",detail:String(e)},{status:502,headers:noStore});
   }
 }
+
 Bun.serve({
   hostname:"0.0.0.0",port:PORT,
-  async fetch(req){
-    const url=new URL(req.url);
-    if(url.pathname==="/health"||url.pathname==="/healthz")
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
-    if(url.pathname==="/ready"){
-      try{
-        const r=await fetch(NODE+"/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:noStore});
-        if(!r.ok) throw Error("node returned HTTP "+r.status);
-        const identity=await r.json();
+    if (url.pathname === "/ready") {
+      try {
+        const r = await fetch(NODE + "/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:noStore});
+        if (!r.ok) throw Error("node returned HTTP " + r.status);
+        const identity = await r.json();
         return Response.json({status:"ready",node:"reachable",network_id:identity.chain_id,symbol:identity.symbol},{headers:noStore});
-      }catch(e){return Response.json({status:"degraded",node:"unreachable",detail:String(e)},{status:503,headers:noStore});}
+      } catch(e) {
+        return Response.json({status:"degraded",node:"unreachable",detail:String(e)},{status:503,headers:noStore});
+      }
     }
-    if(url.pathname==="/"){
-      if(req.method!=="GET"&&req.method!=="HEAD") return new Response("GET required",{status:405});
-      const page=await Bun.file("index.html").text();
+    if (url.pathname === "/") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
+      const page = await Bun.file("index.html").text();
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
     }
-    if(["/explorer","/wallet","/swap"].includes(url.pathname)){
-      if(req.method!=="GET"&&req.method!=="HEAD") return new Response("GET required",{status:405});
-      try{
-        const page=await Bun.file(url.pathname.slice(1)+".html").text();
+    if (["/explorer","/wallet","/swap"].includes(url.pathname)) {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
+      try {
+        const page = await Bun.file(url.pathname.slice(1) + ".html").text();
         return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
-      }catch{return new Response("Page unavailable",{status:500});}
+      } catch {
+        return new Response("Page unavailable",{status:500});
+      }
     }
-    if(url.pathname==="/chain"||url.pathname==="/tx"||url.pathname.startsWith("/api/"))
+    if (url.pathname === "/tx" || url.pathname === "/chain" || url.pathname === "/balance" || url.pathname === "/utxos" || url.pathname === "/mempool" || url.pathname.startsWith("/api/"))
       return proxy(req,url.pathname);
     return new Response("Not found",{status:404,headers:noStore});
   }
