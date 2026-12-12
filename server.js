@@ -66,9 +66,10 @@ Bun.serve({
     if (url.pathname === "/explorer") return new Response(explorer,{headers:{"content-type":"text/html; charset=utf-8"}});
     if (url.pathname === "/wallet" || url.pathname === "/swap") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
-      return proxy(req,url.pathname);
+      const page = await Bun.file(url.pathname.slice(1) + ".html").text();
+      return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
-    if (url.pathname.startsWith("/api/")) return proxy(req,url.pathname);
+    if (url.pathname === "/tx" || url.pathname === "/mine" || url.pathname.startsWith("/api/")) return proxy(req,url.pathname);
     return new Response("Not found",{status:404});
   }
 });
