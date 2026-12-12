@@ -2,6 +2,8 @@ const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-testnet.railway.internal:8080").replace(/\/$/, "");
 const noStore = {"cache-control":"no-store"};
 const MAX_TX_BYTES = 128 * 1024;
+let miningInProgress = false;
+let lastMiningStartedAt = 0;
 
 // Only explicitly reviewed read-only RPC paths are exposed through the public website.
 // Mining, peer control, and all unknown/mutation API routes remain unreachable.
@@ -36,11 +38,20 @@ async function proxy(req, path) {
   const url = new URL(req.url);
   const isRead = req.method === "GET" && READ_ONLY_PATHS.has(path);
   const isSignedTxSubmission = path === "/tx" && req.method === "POST";
+  const isMining = path === "/mine" && req.method === "POST";
 
-  if (!isRead && !isSignedTxSubmission) {
+  if (!isRead && !isSignedTxSubmission && !isMining) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
   }
 
+  if (isMining) {
+    const address = url.searchParams.get("address") || "";
+    if (!/^btc[0-9a-f]{64}$/.test(address)) return Response.json({error:"valid BTC wallet address required"}, {status:400,headers:noStore});
+    if (miningInProgress) return Response.json({error:"another mining request is already running"}, {status:409,headers:noStore});
+    if (Date.now() - lastMiningStartedAt < 15000) return Response.json({error:"mining cooldown: wait 15 seconds before the next attempt"}, {status:429,headers:noStore});
+    miningInProgress = true;
+    lastMiningStartedAt = Date.now();
+  }
   const headers = {"cache-control":"no-store"};
   let body;
   if (isSignedTxSubmission) {
@@ -63,7 +74,7 @@ async function proxy(req, path) {
       method: req.method,
       headers,
       body,
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(isMining ? 120000 : 15000)
     });
     const responseHeaders = new Headers();
     for (const key of ["content-type","content-disposition"]) {
@@ -75,6 +86,8 @@ async function proxy(req, path) {
     return new Response(upstream.body,{status:upstream.status,headers:responseHeaders});
   } catch (e) {
     return Response.json({error:"BTC node unavailable",detail:String(e)},{status:502,headers:noStore});
+  } finally {
+    if (isMining) miningInProgress = false;
   }
 }
 
