@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3a712"><title>مستكشف شبكة BTC</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131c30;--line:#293752;--muted:#9baac3;--accent:#f3a712;--text:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#1b2a47 0,transparent 38%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+header{padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-weight:850;color:var(--accent);font-size:20px}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:var(--accent);text-decoration:none}
+main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--muted);line-height:1.7}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;margin:12px 0;min-width:0}.value{font-size:19px;font-weight:800;overflow-wrap:anywhere}.search{display:flex;gap:8px;flex-wrap:wrap}.search input{flex:1;min-width:200px;background:#0c1425;color:white;border:1px solid var(--line);border-radius:10px;padding:13px}.btn{background:var(--accent);border:0;border-radius:10px;padding:12px 17px;font-weight:800}.row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.row:last-child{border:0}.small{font:12px ui-monospace,monospace;color:#c4d1e5;overflow-wrap:anywhere}.pill{display:inline-block;border:1px solid var(--line);padding:3px 8px;border-radius:20px;color:var(--muted)}.error{color:#ffb4a9}footer{padding:24px;text-align:center;color:var(--muted)}
+</style></head><body>
+<header><div class="brand">₿ BTC NETWORK EXPLORER</div><nav><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></header>
+<main><h1>مستكشف بلوكتشين BTC</h1><p class="muted">بيانات من العقدة المتصلة. هذه شبكة مرشحة/اختبارية وليست Mainnet عامة مدققة.</p>
+<section class="grid">
+<div class="card"><div class="muted">ارتفاع السلسلة</div><div class="value" id="height">—</div></div>
+<div class="card"><div class="muted">آخر كتلة</div><div class="value small" id="tip">—</div></div>
+<div class="card"><div class="muted">معاملات معلقة</div><div class="value" id="pending">—</div></div>
+<div class="card"><div class="muted">معرّف الشبكة</div><div class="value small" id="network">—</div></div>
+</section>
+<section class="card"><h2>البحث في الشبكة</h2><p class="hint">أدخل معرّف معاملة أو عنوان BTC. البحث عن المعاملات يعرض الحالة والكتلة؛ والبحث عن العناوين يعرض الرصيد وUTXO.</p><div class="search"><input id="query" placeholder="TXID أو عنوان BTC" autocomplete="off"><button class="btn" id="search">بحث</button></div><div id="result" class="row muted">أدخل قيمة للبحث.</div></section>
+<section class="card"><h2>أحدث الكتل</h2><div id="blocks" class="muted">جارٍ تحميل السلسلة…</div></section>
+<section class="card"><h2>أحدث المعاملات</h2><div id="txs" class="muted">جارٍ تحميل المعاملات…</div></section>
+<p id="status" class="hint">جارٍ الاتصال بالعقدة…</p></main><footer>BTC Network · Testnet / Candidate · تحقق من الشبكة قبل استخدام أي عنوان.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const short=x=>String(x||"").length>30?String(x).slice(0,18)+"…"+String(x).slice(-8):String(x||"—");
+const show=(v)=>JSON.stringify(v,null,2);
+async function get(path){const r=await fetch(path,{cache:"no-store"});const t=await r.text();let d;try{d=JSON.parse(t)}catch{throw Error(t||("HTTP "+r.status))}if(!r.ok)throw Error(d.error||d.message||("HTTP "+r.status));return d}
+function item(label,value,href){const d=document.createElement("div");d.className="row";const a=href?document.createElement("a"):document.createElement("span");a.textContent=value||"—";if(href)a.href=href;a.className="small";d.append(label+" · ",a);return d}
+async function load(){try{
+ const [chain,identity,mp]=await Promise.all([get("/chain"),get("/api/v1/network/identity"),get("/api/v1/node/mempool")]);
+ const blocks=chain.Blocks||chain.blocks||[];const tip=blocks[blocks.length-1]||{};
+ $("height").textContent=String(blocks.length?blocks.length-1:0);$("tip").textContent=short(tip.Hash||tip.hash);$("network").textContent=identity.chain_id||"BTC";$("pending").textContent=String(mp.count??0);
+ $("blocks").replaceChildren();[...blocks].reverse().slice(0,15).forEach(b=>{const n=b.Height??b.height??"?";const h=b.Hash||b.hash||"";const tx=b.Transactions||b.transactions||[];const d=document.createElement("div");d.className="row";d.innerHTML='<div><b>الكتلة #'+n+'</b> <span class="pill">'+tx.length+' معاملات</span></div><div class="small"></div>';d.querySelector(".small").textContent=h;$("blocks").append(d)});
+ const txs=[];for(const b of [...blocks].reverse().slice(0,8)){for(const tx of (b.Transactions||b.transactions||[])){txs.push({tx,height:b.Height??b.height,hash:b.Hash||b.hash});}}
+ $("txs").replaceChildren();txs.slice(0,20).forEach(x=>{const d=document.createElement("div");d.className="row";const a=document.createElement("a");a.href="#";a.className="small";a.textContent=x.tx.ID||x.tx.id||"معاملة";a.onclick=ev=>{ev.preventDefault();$("query").value=a.textContent;search()};d.append("كتلة #"+x.height+" · ",a);$("txs").append(d)});
+ $("status").textContent="تم الاتصال بالعقدة بنجاح · آخر تحديث "+new Date().toLocaleTimeString();
+ }catch(e){$("status").textContent="تعذر تحميل بيانات العقدة: "+e.message;$("status").className="hint error";}}
+async function search(){const q=$("query").value.trim();if(!q)return;const out=$("result");out.textContent="جارٍ البحث…";out.className="row muted";try{
+ if(q.startsWith("btc")&&q.length>20){const d=await get("/api/v1/wallet/balance?address="+encodeURIComponent(q));out.textContent=show(d);return;}
+ const d=await get("/api/v1/tx?txid="+encodeURIComponent(q));out.textContent=show(d);
+ }catch(e){out.textContent="لم يتم العثور على نتيجة أو تعذر الاستعلام: "+e.message;out.className="row error";}}
+$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});load();setInterval(load,30000);
+</script></body></html>
