@@ -8,6 +8,7 @@ main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--m
 </style></head><body>
 <header><div class="brand">₿ BTC NETWORK EXPLORER</div><nav><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></header>
 <main><h1>مستكشف بلوكتشين BTC</h1><p class="muted">بيانات من العقدة المتصلة. هذه شبكة مرشحة/اختبارية وليست Mainnet عامة مدققة.</p>
+<section class="card"><h2>حالة Bitcoin Mainnet</h2><p class="hint">مصدر مستقل للقراءة والتحقق فقط؛ لا يغيّر أرصدة شبكة BTC Candidate ولا ينشئ أو يرسل معاملات.</p><div id="mainnetStatus" class="row muted">جارٍ التحقق من Bitcoin Mainnet…</div></section>
 <section class="grid">
 <div class="card"><div class="muted">ارتفاع السلسلة</div><div class="value" id="height">—</div></div>
 <div class="card"><div class="muted">آخر كتلة</div><div class="value small" id="tip">—</div></div>
@@ -24,6 +25,18 @@ const short=x=>String(x||"").length>30?String(x).slice(0,18)+"…"+String(x).sli
 const show=(v)=>JSON.stringify(v,null,2);
 async function get(path){const r=await fetch(path,{cache:"no-store"});const t=await r.text();let d;try{d=JSON.parse(t)}catch{throw Error(t||("HTTP "+r.status))}if(!r.ok)throw Error(d.error||d.message||("HTTP "+r.status));return d}
 function item(label,value,href){const d=document.createElement("div");d.className="row";const a=href?document.createElement("a"):document.createElement("span");a.textContent=value||"—";if(href)a.href=href;a.className="small";d.append(label+" · ",a);return d}
+async function loadMainnet(){
+ const out=$("mainnetStatus");
+ try{
+  const d=await get("/api/mainnet/status");
+  if(!d.ok) throw Error(d.error||"Mainnet verification unavailable");
+  out.className="row";
+  out.textContent="Bitcoin Mainnet موثّقة · الارتفاع "+d.height+" · الرؤوس "+d.headers+" · تقدم التحقق "+(Number(d.verification_progress||0)*100).toFixed(2)+"% · وضع القراءة فقط";
+ }catch(e){
+  out.className="row error";
+  out.textContent="تعذر التحقق من Bitcoin Mainnet: "+e.message;
+ }
+}
 async function load(){try{
  const [chain,identity,mp]=await Promise.all([get("/chain"),get("/api/v1/network/identity"),get("/api/v1/node/mempool")]);
  const blocks=chain.Blocks||chain.blocks||[];const tip=blocks[blocks.length-1]||{};
@@ -37,5 +50,5 @@ async function search(){const q=$("query").value.trim();if(!q)return;const out=$
  if(q.startsWith("btc")&&q.length>20){const d=await get("/api/v1/wallet/balance?address="+encodeURIComponent(q));out.textContent=show(d);return;}
  const d=await get("/api/v1/tx?txid="+encodeURIComponent(q));out.textContent=show(d);
  }catch(e){out.textContent="لم يتم العثور على نتيجة أو تعذر الاستعلام: "+e.message;out.className="row error";}}
-$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});let loading=false; async function refresh(){if(loading)return;loading=true;try{await load()}finally{loading=false}} refresh();setInterval(refresh,5000);const initialQuery=new URLSearchParams(location.search).get("query");if(initialQuery){$("query").value=initialQuery;search();}
+$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});let loading=false; async function refresh(){if(loading)return;loading=true;try{await load()}finally{loading=false}} refresh();setInterval(refresh,5000);loadMainnet();setInterval(loadMainnet,30000);const initialQuery=new URLSearchParams(location.search).get("query");if(initialQuery){$("query").value=initialQuery;search();}
 </script></body></html>
