@@ -48,7 +48,7 @@ async function proxy(req, path) {
     const address = url.searchParams.get("address") || "";
     if (!/^btc[0-9a-f]{64}$/.test(address)) return Response.json({error:"valid BTC wallet address required"}, {status:400,headers:noStore});
     if (miningInProgress) return Response.json({error:"another mining request is already running"}, {status:409,headers:noStore});
-    if (Date.now() - lastMiningStartedAt < 15000) return Response.json({error:"mining cooldown: wait 15 seconds before the next attempt"}, {status:429,headers:noStore});
+    if (Date.now() - lastMiningStartedAt < 15000) { const retryAfter = Math.max(1, Math.ceil((15000 - (Date.now() - lastMiningStartedAt)) / 1000)); return Response.json({error:"mining cooldown: wait before the next attempt",retry_after_seconds:retryAfter}, {status:429,headers:{...noStore,"retry-after":String(retryAfter)}}); }
     miningInProgress = true;
     lastMiningStartedAt = Date.now();
   }
