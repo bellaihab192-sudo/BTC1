@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090e19"><meta name="description" content="بوابة شبكة BTC: مستكشف البلوكتشين والمحفظة ومعلومات العقدة.">
+<title>BTC Network — بوابة الشبكة</title>
+<link rel="icon" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
+<style>
+:root{color-scheme:dark;--bg:#090e19;--panel:#111b2b;--panel2:#17243a;--line:#293b55;--gold:#f5b942;--text:#f5f7fb;--muted:#9eacc0;--green:#54d49a;--red:#ff8278}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#263b5b 0,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}button,input{font:inherit}
+header{position:sticky;top:0;z-index:5;background:#090e19ed;backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.nav{max-width:1180px;margin:auto;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.4px}.brand img{width:34px;height:34px;border-radius:50%;background:#f7931a}.brand span{color:var(--gold)}
+nav{display:flex;gap:18px;flex-wrap:wrap;color:#d3dbea;font-size:14px}nav a:hover,.link:hover{color:var(--gold)}
+main{max-width:1180px;margin:0 auto;padding:34px 20px 55px}
+.hero{display:grid;grid-template-columns:1.4fr .8fr;gap:20px;align-items:stretch}
+.hero-main,.hero-side,.card{background:linear-gradient(145deg,#17243a,#101827);border:1px solid var(--line);border-radius:20px}
+.hero-main{padding:36px;position:relative;overflow:hidden}.hero-main:after{content:"₿";position:absolute;left:25px;bottom:-75px;font-size:240px;color:#f5b9420c;font-weight:900;pointer-events:none}
+.kicker{color:var(--gold);font-weight:800;font-size:12px;letter-spacing:1.4px}
+h1{font-size:clamp(32px,5vw,54px);line-height:1.12;margin:14px 0 16px;max-width:700px}
+.lead{color:var(--muted);line-height:1.9;max-width:690px;margin:0 0 24px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:11px;padding:12px 18px;font-weight:800;background:var(--gold);color:#17130b;border:1px solid var(--gold)}.btn.secondary{background:#1c2a40;border-color:#3a4e6b;color:var(--text)}
+.hero-side{padding:24px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.statusline{display:flex;align-items:center;justify-content:space-between;gap:10px}.status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}.dot{width:8px;height:8px;border-radius:50%;background:#8794a8}.dot.ok{background:var(--green);box-shadow:0 0 12px #54d49a66}.dot.bad{background:var(--red)}
+.netname{font-size:22px;font-weight:850;margin:10px 0}.muted{color:var(--muted);line-height:1.75}.small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.sectionhead{display:flex;justify-content:space-between;align-items:end;gap:15px;margin:30px 0 14px}.sectionhead h2{font-size:21px;margin:0}.sectionhead p{margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;min-width:0}.stat label{color:var(--muted);font-size:13px}.stat strong{display:block;font-size:23px;margin-top:8px;overflow-wrap:anywhere}.stat .sub{color:var(--muted);font-size:11px;margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{padding:22px;transition:transform .15s,border-color .15s}.card:hover{transform:translateY(-2px);border-color:#647b9d}.card .ico{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#253550;color:var(--gold);font-size:22px}.card h3{margin:16px 0 7px;font-size:18px}.card p{color:var(--muted);line-height:1.8;min-height:52px;margin:0 0 14px}.link{color:var(--gold);font-weight:750;font-size:13px}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:14px}.list{margin-top:12px}.item{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;align-items:center}.item:last-child{border:0}.hash{font:12px ui-monospace,monospace;color:#d5dfed;overflow-wrap:anywhere}.pill{border:1px solid var(--line);border-radius:20px;padding:4px 8px;color:var(--muted);font-size:11px;white-space:nowrap}
+.search{display:flex;gap:8px;margin-top:13px}.search input{min-width:0;flex:1;background:#0a1220;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);outline:none}.search input:focus{border-color:var(--gold)}
+.notice{margin-top:22px;border:1px solid #715923;background:#2a230f;border-radius:14px;padding:15px;color:#f6d995;font-size:13px;line-height:1.8}
+footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);text-align:center;font-size:12px}
+@media(max-width:850px){.hero{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){main{padding:22px 14px 40px}.nav{padding:13px 14px}.hero-main{padding:25px 20px}.hero-side{padding:19px}.columns,.cards{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:14px}.stat strong{font-size:20px}nav{gap:12px}.sectionhead{align-items:start;flex-direction:column}.search{flex-direction:column}.btn{width:100%}}
+</style></head>
+<body>
+<header><div class="nav"><a class="brand" href="/"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="BTC"><span>BTC NETWORK</span></a><nav><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="/api/v1/network/identity">هوية الشبكة ↗</a></nav></div></header>
+<main>
+<section class="hero">
+<div class="hero-main"><div class="kicker">BITCOIN BTC · NETWORK PORTAL</div><h1>شبكة BTC، من الكتلة إلى المحفظة.</h1><p class="lead">بوابة موحدة لمتابعة سلسلة الكتل والعقدة والمعاملات، وإدارة محفظة BTC التجريبية. تعرض هذه الصفحة البيانات المقروءة مباشرة من عقدة الشبكة، وتوضح الوظائف التي لم تُفعّل بعد.</p><div class="actions"><a class="btn" href="/explorer">استكشف الشبكة</a><a class="btn secondary" href="/wallet">افتح المحفظة</a></div></div>
+<aside class="hero-side"><div><div class="statusline"><span class="kicker">NETWORK STATUS</span><span class="status"><i class="dot" id="dot"></i><span id="connection">جارٍ الفحص</span></span></div><div class="netname" id="networkName">BTC Candidate Network</div><p class="muted" id="networkDesc">جارٍ جلب هوية العقدة وبيانات السلسلة…</p></div><div><div class="small">معرّف الشبكة</div><div class="hash" id="chainId">—</div></div></aside>
+</section>
+<div class="sectionhead"><div><h2>مؤشرات الشبكة</h2><p class="muted">قراءة مباشرة من العقدة المتصلة</p></div><span class="small" id="updated">لم يتم التحديث بعد</span></div>
+<section class="stats">
+<div class="stat"><label>ارتفاع السلسلة</label><strong id="height">—</strong><div class="sub">آخر كتلة معروفة</div></div>
+<div class="stat"><label>معاملات معلقة</label><strong id="mempool">—</strong><div class="sub">ذاكرة العقدة المحلية</div></div>
+<div class="stat"><label>كتل السلسلة</label><strong id="blocks">—</strong><div class="sub">المخزنة على العقدة</div></div>
+<div class="stat"><label>احتياطي BTC الأصلي</label><strong id="reserve">—</strong><div class="sub">ساتوشي في UTXO المخصصة</div></div>
+</section>
+<div class="sectionhead"><div><h2>خدمات الشبكة</h2><p class="muted">افتح الخدمة المطلوبة</p></div></div>
+<section class="cards">
+<a class="card" href="/explorer"><div class="ico">⌕</div><h3>مستكشف البلوكتشين</h3><p>تتبع الكتل والمعاملات، وابحث عن عنوان BTC وتحقق من الرصيد والتأكيدات.</p><span class="link">فتح المستكشف ←</span></a>
+<a class="card" href="/wallet"><div class="ico">◈</div><h3>محفظة BTC</h3><p>إنشاء محفظة محلية ونسخة احتياطية مشفرة، واستقبال وإرسال المعاملات الموقعة.</p><span class="link">فتح المحفظة ←</span></a>
+<a class="card" href="/swap"><div class="ico">⇄</div><h3>منصة التبديل</h3><p>عرض الأصول ومسارات التداول المتاحة. لا يتم إظهار سعر أو سيولة قبل التحقق الفعلي.</p><span class="link">فتح التبديل ←</span></a>
+</section>
+<div class="sectionhead"><div><h2>آخر الكتل</h2><p class="muted">تتجدد البيانات تلقائياً كل 5 ثوانٍ</p></div><a class="link" href="/explorer">كل الكتل ←</a></div>
+<section class="columns"><div class="card"><div class="statusline"><h3 style="margin:0">سلسلة الكتل</h3><span class="pill" id="blockState">—</span></div><div class="list" id="latestBlocks"><div class="muted">جارٍ التحميل…</div></div></div>
+<div class="card"><div class="statusline"><h3 style="margin:0">آخر المعاملات</h3><span class="pill" id="txCount">—</span></div><div class="list" id="latestTxs"><div class="muted">جارٍ التحميل…</div></div></div></section>
+<section class="card" style="margin-top:15px"><h3 style="margin:0">بحث سريع</h3><p class="muted">أدخل معرّف معاملة أو عنوان BTC لفتح النتيجة في المستكشف.</p><div class="search"><input id="q" placeholder="TXID أو عنوان BTC" autocomplete="off"><button class="btn" id="go">بحث</button></div></section>
+<div class="notice"><b>تنبيه الشبكة:</b> هذه النسخة مصنفة Testnet / Candidate. نجاح اتصال الموقع بالعقدة لا يعني اعتماد Mainnet أو وجود تعدين عام أو سيولة DEX خارجية. لا ترسل أموالاً حقيقية ولا تستخدم أصولاً خارجية قبل نشر واختبار الجسور والأسواق والعقود اللازمة.</div>
+</main><footer>BTC Network · Candidate Portal · <span id="footStatus">التحقق من العقدة</span></footer>
+<script>
+const $=id=>document.getElementById(id);
+const short=(s,n=20)=>{s=String(s||"—");return s.length>n?s.slice(0,Math.floor(n*.6))+"…"+s.slice(-Math.floor(n*.3)):s};
+async function get(path){const r=await fetch(path,{cache:"no-store"});const t=await r.text();let d;try{d=JSON.parse(t)}catch{throw Error(t||("HTTP "+r.status))}if(!r.ok)throw Error(d.error||d.message||("HTTP "+r.status));return d}
+function row(label,value,cls="hash"){const d=document.createElement("div");d.className="item";const a=document.createElement("span");a.className=cls;a.textContent=label;const b=document.createElement("span");b.className="pill";b.textContent=value;d.append(a,b);return d}
+function txsFrom(blocks){const out=[];for(const b of [...blocks].reverse()){for(const t of (b.Transactions||b.transactions||[])){out.push({tx:t,height:b.Height??b.height});}}return out}
+let busy=false;
+async function refresh(){
+ if(busy)return;busy=true;
+ try{
+  const [identity,chain,mp,reserves]=await Promise.all([get("/api/v1/network/identity"),get("/chain"),get("/api/v1/node/mempool"),get("/api/v1/liquidity/reserves")]);
+  const blocks=chain.Blocks||chain.blocks||[],tip=blocks[blocks.length-1]||{},latest=blocks.slice(-6).reverse(),recent=txsFrom(blocks).slice(0,6);
+  $("dot").className="dot ok";$("connection").textContent="العقدة متصلة";$("networkName").textContent=identity.symbol+" · Candidate Network";$("networkDesc").textContent="اتصال ناجح بهوية الشبكة. الحالة: "+(identity.network_status||"غير محددة");$("chainId").textContent=identity.chain_id||"—";
+  $("height").textContent=String(tip.Height??tip.height??Math.max(0,blocks.length-1));$("blocks").textContent=blocks.length.toLocaleString("en-US");$("mempool").textContent=String(mp.count??0);$("reserve").textContent=(Number(reserves.total_native_reserve||0)/1e8).toFixed(8)+" BTC";$("blockState").textContent="ارتفاع "+$("height").textContent;$("txCount").textContent=recent.length+" معاملات";
+  $("latestBlocks").replaceChildren();latest.forEach(b=>{$("latestBlocks").append(row("الكتلة #"+(b.Height??b.height??"?"),short(b.Hash||b.hash,25)))});
+  $("latestTxs").replaceChildren();if(!recent.length){$("latestTxs").textContent="لا توجد معاملات حديثة في الكتل المعروضة."}else recent.forEach(x=>{$("latestTxs").append(row("TX "+short(x.tx.ID||x.tx.id,24),"كتلة #"+x.height))});
+  $("updated").textContent="آخر تحديث "+new Date().toLocaleTimeString();$("footStatus").textContent="العقدة متصلة";
+ }catch(e){
+  $("dot").className="dot bad";$("connection").textContent="العقدة غير متاحة";$("networkDesc").textContent="تعذر جلب البيانات: "+e.message;$("footStatus").textContent="تعذر الاتصال بالعقدة";$("updated").textContent="فشل التحديث";
+ }finally{busy=false}
+}
+function search(){const q=$("q").value.trim();if(!q)return;location.href="/explorer?query="+encodeURIComponent(q)}
+$("go").addEventListener("click",search);$("q").addEventListener("keydown",e=>{if(e.key==="Enter")search()});refresh();setInterval(refresh,5000);
+</script></body></html>
