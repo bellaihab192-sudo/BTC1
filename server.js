@@ -69,7 +69,7 @@ Bun.serve({
       const page = await Bun.file(url.pathname.slice(1) + ".html").text();
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
-    if (url.pathname === "/tx" || url.pathname === "/mine" || url.pathname.startsWith("/api/")) return proxy(req,url.pathname);
+    if (url.pathname === "/tx" || url.pathname.startsWith("/api/")) return proxy(req,url.pathname);
     return new Response("Not found",{status:404});
   }
 });
