@@ -4,10 +4,19 @@
 :root{color-scheme:dark;--bg:#0b1020;--panel:#131c30;--line:#293752;--muted:#9baac3;--accent:#f3a712;--text:#f4f7fb}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#1b2a47 0,transparent 38%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}
 header{padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.brand{font-weight:850;color:var(--accent);font-size:20px}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:var(--accent);text-decoration:none}
-main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--muted);line-height:1.7}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;margin:12px 0;min-width:0}.value{font-size:19px;font-weight:800;overflow-wrap:anywhere}.search{display:flex;gap:8px;flex-wrap:wrap}.search input{flex:1;min-width:200px;background:#0c1425;color:white;border:1px solid var(--line);border-radius:10px;padding:13px}.btn{background:var(--accent);border:0;border-radius:10px;padding:12px 17px;font-weight:800}.row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.row:last-child{border:0}.small{font:12px ui-monospace,monospace;color:#c4d1e5;overflow-wrap:anywhere}.pill{display:inline-block;border:1px solid var(--line);padding:3px 8px;border-radius:20px;color:var(--muted)}.error{color:#ffb4a9}footer{padding:24px;text-align:center;color:var(--muted)}
+main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--muted);line-height:1.7}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;margin:12px 0;min-width:0}.value{font-size:19px;font-weight:800;overflow-wrap:anywhere}.search{display:flex;gap:8px;flex-wrap:wrap}.search input{flex:1;min-width:200px;background:#0c1425;color:white;border:1px solid var(--line);border-radius:10px;padding:13px}.btn{background:var(--accent);border:0;border-radius:10px;padding:12px 17px;font-weight:800}.row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.row:last-child{border:0}.small{font:12px ui-monospace,monospace;color:#c4d1e5;overflow-wrap:anywhere}.pill{display:inline-block;border:1px solid var(--line);padding:3px 8px;border-radius:20px;color:var(--muted)}.diag{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;color:#d8e2f2;font:12px ui-monospace,monospace;margin:10px 0 0}.error{color:#ffb4a9}footer{padding:24px;text-align:center;color:var(--muted)}
 </style></head><body>
 <header><div class="brand">₿ BTC NETWORK EXPLORER</div><nav><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></header>
 <main><h1>مستكشف بلوكتشين BTC</h1><p class="muted">بيانات من العقدة المتصلة. هذه شبكة مرشحة/اختبارية وليست Mainnet عامة مدققة.</p>
+<section class="card" id="peerDiagnostics">
+<h2>اتصال العقد والأقران (P2P)</h2>
+<p class="hint">بيانات تشخيصية للقراءة فقط من العقدة المتصلة. ظهور اتصال TCP وحده لا يثبت اكتمال المصافحة أو تزامن السلسلة.</p>
+<div class="grid">
+ <div class="card"><div class="muted">حالة الشبكة</div><pre id="networkDiag" class="diag">جارٍ جلب البيانات…</pre></div>
+ <div class="card"><div class="muted">الأقران المتصلون</div><pre id="peersDiag" class="diag">جارٍ جلب البيانات…</pre></div>
+</div>
+<div id="peerDiagStatus" class="hint" aria-live="polite">لم يكتمل الفحص بعد.</div>
+</section>
 <section class="card"><h2>حالة Bitcoin Mainnet</h2><p class="hint">مصدر مستقل للقراءة والتحقق فقط؛ لا يغيّر أرصدة شبكة BTC Candidate ولا ينشئ أو يرسل معاملات.</p><div id="mainnetStatus" class="row muted">جارٍ التحقق من Bitcoin Mainnet…</div></section>
 <section class="grid">
 <div class="card"><div class="muted">ارتفاع السلسلة</div><div class="value" id="height">—</div></div>
@@ -25,6 +34,24 @@ const short=x=>String(x||"").length>30?String(x).slice(0,18)+"…"+String(x).sli
 const show=(v)=>JSON.stringify(v,null,2);
 async function get(path){const r=await fetch(path,{cache:"no-store"});const t=await r.text();let d;try{d=JSON.parse(t)}catch{throw Error(t||("HTTP "+r.status))}if(!r.ok)throw Error(d.error||d.message||("HTTP "+r.status));return d}
 function item(label,value,href){const d=document.createElement("div");d.className="row";const a=href?document.createElement("a"):document.createElement("span");a.textContent=value||"—";if(href)a.href=href;a.className="small";d.append(label+" · ",a);return d}
+async function loadDiagnostics(){
+ const status=$("peerDiagStatus");
+ const targets=[["networkDiag","/network"],["peersDiag","/peers"]];
+ let failures=0;
+ await Promise.all(targets.map(async([id,path])=>{
+  try{
+   const data=await get(path);
+   $(id).textContent=JSON.stringify(data,null,2);
+  }catch(e){
+   failures++;
+   $(id).textContent="تعذر جلب "+path+": "+e.message;
+  }
+ }));
+ status.textContent=failures===0
+  ?"تم جلب بيانات التشخيص من العقدة · "+new Date().toLocaleTimeString()
+  :"تعذر جلب بعض بيانات التشخيص · "+new Date().toLocaleTimeString();
+ status.className=failures===0?"hint":"hint error";
+}
 async function loadMainnet(){
  const out=$("mainnetStatus");
  try{
@@ -50,5 +77,5 @@ async function search(){const q=$("query").value.trim();if(!q)return;const out=$
  if(q.startsWith("btc")&&q.length>20){const d=await get("/api/v1/wallet/balance?address="+encodeURIComponent(q));out.textContent=show(d);return;}
  const d=await get("/api/v1/tx?txid="+encodeURIComponent(q));out.textContent=show(d);
  }catch(e){out.textContent="لم يتم العثور على نتيجة أو تعذر الاستعلام: "+e.message;out.className="row error";}}
-$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});let loading=false; async function refresh(){if(loading)return;loading=true;try{await load()}finally{loading=false}} refresh();setInterval(refresh,5000);loadMainnet();setInterval(loadMainnet,30000);const initialQuery=new URLSearchParams(location.search).get("query");if(initialQuery){$("query").value=initialQuery;search();}
+$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});let loading=false; async function refresh(){if(loading)return;loading=true;try{await load()}finally{loading=false}} refresh();setInterval(refresh,5000);loadMainnet();setInterval(loadMainnet,30000);loadDiagnostics();setInterval(loadDiagnostics,10000);const initialQuery=new URLSearchParams(location.search).get("query");if(initialQuery){$("query").value=initialQuery;search();}
 </script></body></html>
