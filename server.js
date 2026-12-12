@@ -121,7 +121,7 @@ Bun.serve({
         return new Response("Page unavailable",{status:500});
       }
     }
-    if (url.pathname === "/tx" || url.pathname === "/chain" || url.pathname === "/balance" || url.pathname === "/utxos" || url.pathname === "/mempool" || url.pathname.startsWith("/api/"))
+    if (url.pathname === "/mine" || url.pathname === "/tx" || url.pathname === "/chain" || url.pathname === "/balance" || url.pathname === "/utxos" || url.pathname === "/mempool" || url.pathname.startsWith("/api/"))
       return proxy(req,url.pathname);
     return new Response("Not found",{status:404,headers:noStore});
   }
