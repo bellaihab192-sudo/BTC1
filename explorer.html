@@ -37,5 +37,5 @@ async function search(){const q=$("query").value.trim();if(!q)return;const out=$
  if(q.startsWith("btc")&&q.length>20){const d=await get("/api/v1/wallet/balance?address="+encodeURIComponent(q));out.textContent=show(d);return;}
  const d=await get("/api/v1/tx?txid="+encodeURIComponent(q));out.textContent=show(d);
  }catch(e){out.textContent="لم يتم العثور على نتيجة أو تعذر الاستعلام: "+e.message;out.className="row error";}}
-$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});load();setInterval(load,30000);
+$("search").addEventListener("click",search);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")search()});let loading=false; async function refresh(){if(loading)return;loading=true;try{await load()}finally{loading=false}} refresh();setInterval(refresh,5000);
 </script></body></html>
