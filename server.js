@@ -1,5 +1,7 @@
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-testnet.railway.internal:8080").replace(/\/$/, "");
+const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "https://btc-mainnet-observer-testnet.up.railway.app").replace(/\/$/, "");
+const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
 const MAX_TX_BYTES = 128 * 1024;
 let miningInProgress = false;
@@ -97,6 +99,22 @@ Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
+    if (url.pathname === "/api/mainnet/status") {
+      if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
+      if (!MAINNET_OBSERVER_TOKEN) return Response.json({ok:false,error:"Mainnet observer token is not configured"},{status:503,headers:noStore});
+      try {
+        const r = await fetch(MAINNET_OBSERVER + "/status", {
+          headers: {authorization:"Bearer " + MAINNET_OBSERVER_TOKEN, accept:"application/json"},
+          signal: AbortSignal.timeout(15000)
+        });
+        const raw = await r.text();
+        let data;
+        try { data = JSON.parse(raw); } catch { data = {error:"invalid observer response"}; }
+        return Response.json(data,{status:r.status,headers:noStore});
+      } catch (e) {
+        return Response.json({ok:false,error:"Mainnet observer unavailable",detail:String(e)},{status:502,headers:noStore});
+      }
+    }
     if (url.pathname === "/ready") {
       try {
         const r = await fetch(NODE + "/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:noStore});
