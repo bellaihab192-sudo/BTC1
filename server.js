@@ -25,6 +25,6 @@ Bun.serve({hostname:"0.0.0.0",port:PORT,async fetch(req){const url=new URL(req.u
 if(url.pathname==="/health"||url.pathname==="/healthz")return Response.json({status:"ok",service:"btc-official-web"});
 if(url.pathname==="/")return new Response(home,{headers:{"content-type":"text/html; charset=utf-8"}});
 if(["/explorer","/wallet","/swap"].includes(url.pathname)){if(req.method!=="GET"&&req.method!=="HEAD")return new Response("GET required",{status:405});try{const page=await Bun.file(url.pathname.slice(1)+".html").text();return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}})}catch{return new Response("Page unavailable",{status:500})}}
-if(url.pathname==="/tx"||url.pathname.startsWith("/api/"))return proxy(req,url.pathname);
+if(url.pathname==="/chain"||url.pathname==="/tx"||url.pathname.startsWith("/api/"))return proxy(req,url.pathname);
 return new Response("Not found",{status:404});
 }});
