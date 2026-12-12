@@ -27,7 +27,7 @@ function validAddress(a){return /^btc[0-9a-f]{64}$/.test(a)}
 function satoshis(text){if(!/^\d+(?:\.\d{1,8})?$/.test(text))throw Error('أدخل مبلغاً موجباً حتى 8 منازل عشرية.');const [whole,frac='']=text.split('.');const n=BigInt(whole)*100000000n+BigInt((frac+'00000000').slice(0,8));if(n<=0n||n>2100000000000000n)throw Error('المبلغ خارج النطاق المسموح.');return n}
 async function buildSignedTransaction(to,amount,fee){
  const response=await fetch('/api/v1/wallet/balance?address='+encodeURIComponent(address),{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error||'تعذر قراءة UTXO');
- const chosen=[];let total=0n;for(const u of data.utxos){if(u.output.liquidity_pool_id)continue;if(u.coinbase && (data.height+1<u.height || data.height+1-u.height<data.coinbase_maturity))continue;chosen.push(u);total+=BigInt(u.output.value);if(total>=amount+fee)break}
+ const chosen=[];let total=0n;for(const u of data.utxos){if(u.output.liquidity_pool_id || u.output.amm_reserve_pool_id || u.output.lp_token_pool_id)continue;if(u.coinbase && (data.height+1<u.height || data.height+1-u.height<data.coinbase_maturity))continue;chosen.push(u);total+=BigInt(u.output.value);if(total>=amount+fee)break}
  if(total<amount+fee)throw Error('الرصيد المتاح غير كافٍ للمبلغ والرسوم.');
  const outputs=[{value:Number(amount),address:to}],change=total-amount-fee;if(change>0n)outputs.push({value:Number(change),address});
  const pubHex=hex(new Uint8Array(await crypto.subtle.exportKey('raw',keyPair.publicKey)));
