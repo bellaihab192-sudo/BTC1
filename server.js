@@ -32,6 +32,8 @@ const READ_ONLY_PATHS = new Set([
   "/api/v1/liquidity/positions",
   "/api/v1/liquidity/utxos",
   "/api/v1/network/identity",
+  "/peers",
+  "/network",
   "/api/v1/tx",
   "/api/v1/node/mempool"
 ]);
