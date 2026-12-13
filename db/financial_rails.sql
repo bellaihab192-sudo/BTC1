@@ -1,0 +1,141 @@
+-- Financial rails foundation. PostgreSQL 14+.
+-- This migration defines durable records only; it does not itself credit funds,
+-- sign withdrawals, bridge assets, or execute swaps.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS app_users (
+  id UUID PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','locked','closed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  token_hash BYTEA NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auth_sessions_user_expiry ON auth_sessions(user_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS wallet_links (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  chain_key TEXT NOT NULL CHECK (chain_key IN ('btc-native','bitcoin-mainnet','ethereum','bnb-smart-chain')),
+  address TEXT NOT NULL,
+  verified_at TIMESTAMPTZ,
+  verification_method TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(chain_key, address)
+);
+
+-- Deposit addresses must be individually assigned. A shared EVM address cannot
+-- safely identify which account owns a deposit unless a chain-specific memo exists.
+CREATE TABLE IF NOT EXISTS deposit_addresses (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  chain_key TEXT NOT NULL CHECK (chain_key IN ('btc-native','bitcoin-mainnet','ethereum','bnb-smart-chain')),
+  address TEXT NOT NULL,
+  derivation_ref TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired','quarantined')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(chain_key, address)
+);
+CREATE INDEX IF NOT EXISTS deposit_addresses_user ON deposit_addresses(user_id, chain_key);
+
+CREATE TABLE IF NOT EXISTS chain_observations (
+  id UUID PRIMARY KEY,
+  chain_key TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  event_index BIGINT NOT NULL DEFAULT 0,
+  block_height BIGINT NOT NULL,
+  block_hash TEXT NOT NULL,
+  from_address TEXT,
+  to_address TEXT NOT NULL,
+  asset_key TEXT NOT NULL,
+  amount_base_units NUMERIC(78,0) NOT NULL CHECK (amount_base_units > 0),
+  confirmations INTEGER NOT NULL DEFAULT 0 CHECK (confirmations >= 0),
+  canonical BOOLEAN NOT NULL DEFAULT TRUE,
+  observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(chain_key, tx_hash, event_index)
+);
+
+CREATE TABLE IF NOT EXISTS deposit_records (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  deposit_address_id UUID NOT NULL REFERENCES deposit_addresses(id),
+  observation_id UUID NOT NULL UNIQUE REFERENCES chain_observations(id),
+  status TEXT NOT NULL CHECK (status IN ('observed','confirming','finalized','rejected','reorged','manual_review')),
+  credited_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS deposits_user_created ON deposit_records(user_id, created_at DESC);
+
+-- Double-entry ledger. Every posted journal must balance per asset_key.
+CREATE TABLE IF NOT EXISTS ledger_journals (
+  id UUID PRIMARY KEY,
+  reference_type TEXT NOT NULL,
+  reference_id UUID NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','posted','reversed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(reference_type, reference_id)
+);
+CREATE TABLE IF NOT EXISTS ledger_postings (
+  id UUID PRIMARY KEY,
+  journal_id UUID NOT NULL REFERENCES ledger_journals(id),
+  account_id UUID NOT NULL,
+  asset_key TEXT NOT NULL,
+  amount_base_units NUMERIC(78,0) NOT NULL CHECK (amount_base_units <> 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ledger_postings_account_asset ON ledger_postings(account_id, asset_key);
+
+CREATE TABLE IF NOT EXISTS withdrawal_requests (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  chain_key TEXT NOT NULL,
+  asset_key TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  amount_base_units NUMERIC(78,0) NOT NULL CHECK (amount_base_units > 0),
+  fee_base_units NUMERIC(78,0) NOT NULL CHECK (fee_base_units >= 0),
+  status TEXT NOT NULL CHECK (status IN ('requested','risk_review','approved','signed','broadcast','confirmed','rejected','cancelled','failed')),
+  tx_hash TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS swap_orders (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  source_chain TEXT NOT NULL,
+  source_asset TEXT NOT NULL,
+  destination_chain TEXT NOT NULL,
+  destination_asset TEXT NOT NULL,
+  amount_in_base_units NUMERIC(78,0) NOT NULL CHECK (amount_in_base_units > 0),
+  min_amount_out_base_units NUMERIC(78,0) NOT NULL CHECK (min_amount_out_base_units > 0),
+  quote_provider TEXT NOT NULL,
+  quote_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('quoted','submitted','settling','completed','refunded','failed','expired')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS liquidity_snapshots (
+  id UUID PRIMARY KEY,
+  chain_key TEXT NOT NULL,
+  venue TEXT NOT NULL,
+  pool_address TEXT NOT NULL,
+  asset0 TEXT NOT NULL,
+  asset1 TEXT NOT NULL,
+  reserve0_base_units NUMERIC(78,0) NOT NULL CHECK (reserve0_base_units >= 0),
+  reserve1_base_units NUMERIC(78,0) NOT NULL CHECK (reserve1_base_units >= 0),
+  block_height BIGINT NOT NULL,
+  block_hash TEXT NOT NULL,
+  observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(chain_key, pool_address, block_hash)
+);
+
+COMMIT;
