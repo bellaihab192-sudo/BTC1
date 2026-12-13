@@ -2,6 +2,7 @@ const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-testnet.railway.internal:8080").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "https://btc-mainnet-observer-testnet.up.railway.app").replace(/\/$/, "");
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
+const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
 const MAX_TX_BYTES = 128 * 1024;
 let miningInProgress = false;
@@ -48,6 +49,12 @@ async function proxy(req, path) {
 
   if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
+  }
+  if (isMiningStart || isMiningStop) {
+    const supplied = req.headers.get("x-mining-admin-token") || "";
+    if (!MINING_ADMIN_TOKEN || supplied !== MINING_ADMIN_TOKEN) {
+      return Response.json({error:"mining operator authorization required"}, {status:401, headers:noStore});
+    }
   }
 
   const headers = {"cache-control":"no-store"};
