@@ -3,7 +3,7 @@ import postgres from "postgres";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 let sql;
 const attempts = new Map();
 
