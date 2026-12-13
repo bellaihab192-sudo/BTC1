@@ -4,7 +4,7 @@ const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "https://btc-mainnet-o
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
-const MAX_TX_BYTES = 128 * 1024;
+const MAX_TX_BYTES = 1 << 20;
 let miningInProgress = false;
 let lastMiningStartedAt = 0;
 
@@ -37,7 +37,8 @@ const READ_ONLY_PATHS = new Set([
   "/network",
   "/api/v1/tx",
   "/api/v1/node/mempool",
-  "/api/v1/mining/status"
+  "/api/v1/mining/status",
+  "/api/v1/bitcoin/mainnet/status"
 ]);
 
 async function proxy(req, path) {
@@ -46,8 +47,9 @@ async function proxy(req, path) {
   const isSignedTxSubmission = path === "/tx" && req.method === "POST";
   const isMiningStart = path === "/api/v1/mining/start" && req.method === "POST";
   const isMiningStop = path === "/api/v1/mining/stop" && req.method === "POST";
+  const isBitcoinMainnetBroadcast = path === "/api/v1/bitcoin/mainnet/broadcast" && req.method === "POST";
 
-  if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop) {
+  if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop && !isBitcoinMainnetBroadcast) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
   }
   if (isMiningStart || isMiningStop) {
@@ -60,7 +62,7 @@ async function proxy(req, path) {
   const headers = {"cache-control":"no-store"};
   if (Bun.env.BTC_NODE_TOKEN) headers["x-token"] = Bun.env.BTC_NODE_TOKEN;
   let body;
-  if (isSignedTxSubmission || isMiningStart) {
+  if (isSignedTxSubmission || isMiningStart || isBitcoinMainnetBroadcast) {
     if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
       return Response.json({error:"application/json required"}, {status:415, headers:noStore});
     }
@@ -78,6 +80,14 @@ async function proxy(req, path) {
       catch { return Response.json({error:"invalid mining request JSON"}, {status:400, headers:noStore}); }
       if (!/^btc[0-9a-f]{64}$/.test(payload?.address || "")) {
         return Response.json({error:"valid BTC wallet address required"}, {status:400, headers:noStore});
+      }
+    }
+    if (isBitcoinMainnetBroadcast) {
+      let payload;
+      try { payload = JSON.parse(new TextDecoder().decode(body)); }
+      catch { return Response.json({error:"invalid Bitcoin broadcast JSON"}, {status:400, headers:noStore}); }
+      if (typeof payload?.raw_tx_hex !== "string" || !/^(?:[0-9a-fA-F]{2})+$/.test(payload.raw_tx_hex) || payload.raw_tx_hex.length > 800000) {
+        return Response.json({error:"a valid signed raw Bitcoin transaction (hex, max 400 KB) is required"}, {status:400, headers:noStore});
       }
     }
     headers["content-type"] = "application/json";
