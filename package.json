@@ -2,5 +2,11 @@
   "name": "btc-official-web",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "start": "bun run server.js" }
+  "scripts": {
+    "start": "bun run server.js",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "postgres": "^3.4.7"
+  }
 }
