@@ -1,6 +1,6 @@
 import { handleAccountRequest } from "./account-api.js";\n\nconst PORT = Number(Bun.env.PORT || 3000);
-const NODE = (Bun.env.BTC_NODE_URL || "http://btc-testnet.railway.internal:8080").replace(/\/$/, "");
-const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "https://btc-mainnet-observer-testnet.up.railway.app").replace(/\/$/, "");
+const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8080").replace(/\/$/, "");
+const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
@@ -133,7 +133,7 @@ Bun.serve({
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
     if (url.pathname === "/api/mainnet/status") {
       if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
-      if (!MAINNET_OBSERVER_TOKEN) return Response.json({ok:false,error:"Mainnet observer token is not configured"},{status:503,headers:noStore});
+      if (!MAINNET_OBSERVER || !MAINNET_OBSERVER_TOKEN) return Response.json({ok:false,error:"Mainnet observer URL/token is not configured"},{status:503,headers:noStore});
       try {
         const r = await fetch(MAINNET_OBSERVER + "/status", {
           headers: {authorization:"Bearer " + MAINNET_OBSERVER_TOKEN, accept:"application/json"},
