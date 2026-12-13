@@ -35,42 +35,54 @@ const READ_ONLY_PATHS = new Set([
   "/peers",
   "/network",
   "/api/v1/tx",
-  "/api/v1/node/mempool"
+  "/api/v1/node/mempool",
+  "/api/v1/mining/status"
 ]);
 
 async function proxy(req, path) {
   const url = new URL(req.url);
   const isRead = req.method === "GET" && READ_ONLY_PATHS.has(path);
   const isSignedTxSubmission = path === "/tx" && req.method === "POST";
-  const isMining = path === "/mine" && req.method === "POST";
+  const isMiningStart = path === "/api/v1/mining/start" && req.method === "POST";
+  const isMiningStop = path === "/api/v1/mining/stop" && req.method === "POST";
 
-  if (!isRead && !isSignedTxSubmission && !isMining) {
+  if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
   }
 
-  if (isMining) {
-    const address = url.searchParams.get("address") || "";
-    if (!/^btc[0-9a-f]{64}$/.test(address)) return Response.json({error:"valid BTC wallet address required"}, {status:400,headers:noStore});
-    if (miningInProgress) return Response.json({error:"another mining request is already running"}, {status:409,headers:noStore});
-    if (Date.now() - lastMiningStartedAt < 15000) { const retryAfter = Math.max(1, Math.ceil((15000 - (Date.now() - lastMiningStartedAt)) / 1000)); return Response.json({error:"mining cooldown: wait before the next attempt",retry_after_seconds:retryAfter}, {status:429,headers:{...noStore,"retry-after":String(retryAfter)}}); }
-    miningInProgress = true;
-    lastMiningStartedAt = Date.now();
-  }
   const headers = {"cache-control":"no-store"};
+  if (Bun.env.BTC_NODE_TOKEN) headers["x-token"] = Bun.env.BTC_NODE_TOKEN;
   let body;
-  if (isSignedTxSubmission) {
+  if (isSignedTxSubmission || isMiningStart) {
     if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
       return Response.json({error:"application/json required"}, {status:415, headers:noStore});
     }
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > MAX_TX_BYTES) {
-      return Response.json({error:"transaction payload too large"}, {status:413, headers:noStore});
+      return Response.json({error:"request payload too large"}, {status:413, headers:noStore});
     }
     body = await req.arrayBuffer();
     if (body.byteLength === 0 || body.byteLength > MAX_TX_BYTES) {
-      return Response.json({error:"invalid transaction payload size"}, {status:413, headers:noStore});
+      return Response.json({error:"invalid request payload size"}, {status:413, headers:noStore});
+    }
+    if (isMiningStart) {
+      let payload;
+      try { payload = JSON.parse(new TextDecoder().decode(body)); }
+      catch { return Response.json({error:"invalid mining request JSON"}, {status:400, headers:noStore}); }
+      if (!/^btc[0-9a-f]{64}$/.test(payload?.address || "")) {
+        return Response.json({error:"valid BTC wallet address required"}, {status:400, headers:noStore});
+      }
     }
     headers["content-type"] = "application/json";
+  }
+  if (isMiningStart) {
+    if (miningInProgress) return Response.json({error:"another mining request is already running"}, {status:409, headers:noStore});
+    if (Date.now() - lastMiningStartedAt < 15000) {
+      const retryAfter = Math.max(1, Math.ceil((15000 - (Date.now() - lastMiningStartedAt)) / 1000));
+      return Response.json({error:"mining cooldown: wait before the next start",retry_after_seconds:retryAfter}, {status:429,headers:{...noStore,"retry-after":String(retryAfter)}});
+    }
+    miningInProgress = true;
+    lastMiningStartedAt = Date.now();
   }
 
   try {
@@ -78,7 +90,7 @@ async function proxy(req, path) {
       method: req.method,
       headers,
       body,
-      signal: AbortSignal.timeout(isMining ? 120000 : 15000)
+      signal: AbortSignal.timeout(15000)
     });
     const responseHeaders = new Headers();
     for (const key of ["content-type","content-disposition"]) {
@@ -91,7 +103,7 @@ async function proxy(req, path) {
   } catch (e) {
     return Response.json({error:"BTC node unavailable",detail:String(e)},{status:502,headers:noStore});
   } finally {
-    if (isMining) miningInProgress = false;
+    if (isMiningStart) miningInProgress = false;
   }
 }
 
