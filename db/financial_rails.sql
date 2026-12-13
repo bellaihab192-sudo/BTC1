@@ -150,7 +150,11 @@ DECLARE
   target_journal UUID;
   target_status TEXT;
 BEGIN
-  target_journal := COALESCE(NEW.journal_id, OLD.journal_id);
+  IF TG_TABLE_NAME = 'ledger_journals' THEN
+    target_journal := COALESCE(NEW.id, OLD.id);
+  ELSE
+    target_journal := COALESCE(NEW.journal_id, OLD.journal_id);
+  END IF;
   SELECT status INTO target_status
   FROM ledger_journals
   WHERE id = target_journal;
