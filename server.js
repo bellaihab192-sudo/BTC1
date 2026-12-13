@@ -131,7 +131,7 @@ Bun.serve({
     }
     if (url.pathname === "/ready") {
       try {
-        const r = await fetch(NODE + "/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:noStore});
+        const r = await fetch(NODE + "/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:{...noStore,...(Bun.env.BTC_NODE_TOKEN?{"x-token":Bun.env.BTC_NODE_TOKEN}:{})}});
         if (!r.ok) throw Error("node returned HTTP " + r.status);
         const identity = await r.json();
         return Response.json({status:"ready",node:"reachable",network_id:identity.chain_id,symbol:identity.symbol},{headers:noStore});
