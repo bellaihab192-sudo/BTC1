@@ -138,4 +138,50 @@ CREATE TABLE IF NOT EXISTS liquidity_snapshots (
   UNIQUE(chain_key, pool_address, block_hash)
 );
 
+-- Enforce the double-entry invariant at transaction commit time. A posted
+-- journal must contain at least two postings and balance independently
+-- for every asset. Deferred checks allow all postings to be inserted in one
+-- transaction before the journal is marked posted.
+CREATE OR REPLACE FUNCTION enforce_posted_journal_balance()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+DECLARE
+  target_journal UUID;
+  target_status TEXT;
+BEGIN
+  target_journal := COALESCE(NEW.journal_id, OLD.journal_id);
+  SELECT status INTO target_status
+  FROM ledger_journals
+  WHERE id = target_journal;
+
+  IF target_status = 'posted' THEN
+    IF (SELECT COUNT(*) FROM ledger_postings WHERE journal_id = target_journal) < 2
+       OR EXISTS (
+         SELECT asset_key
+         FROM ledger_postings
+         WHERE journal_id = target_journal
+         GROUP BY asset_key
+         HAVING SUM(amount_base_units) <> 0
+       ) THEN
+      RAISE EXCEPTION 'posted journal % is not balanced per asset', target_journal
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$;
+
+CREATE CONSTRAINT TRIGGER ledger_journal_balance_on_status
+AFTER INSERT OR UPDATE OF status ON ledger_journals
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION enforce_posted_journal_balance();
+
+CREATE CONSTRAINT TRIGGER ledger_posting_balance_on_change
+AFTER INSERT OR UPDATE OR DELETE ON ledger_postings
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION enforce_posted_journal_balance();
+
 COMMIT;
