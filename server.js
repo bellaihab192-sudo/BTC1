@@ -128,6 +128,7 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/api/account/")) return await handleAccountRequest(req);
     if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
     if (url.pathname === "/api/mainnet/status") {
