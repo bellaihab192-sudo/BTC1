@@ -1,23 +1,62 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3a712"><link rel="icon" type="image/png" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
-<title>BTC Network — Swap</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3a712">
+<link rel="icon" type="image/png" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
+<title>BTC Network — AMM</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1020;--panel:#131c30;--line:#293752;--muted:#9baac3;--accent:#f3a712;--text:#f4f7fb}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#1b2a47 0,transparent 38%),var(--bg);color:var(--text);font:16px system-ui,"Segoe UI",sans-serif;min-height:100vh}
-header{display:flex;justify-content:space-between;align-items:center;padding:22px max(5vw,20px);border-bottom:1px solid var(--line)}.brand{font-weight:800;font-size:22px;letter-spacing:1px;display:flex;align-items:center;gap:10px}.brand img{width:40px;height:40px;object-fit:contain;border-radius:50%;background:#f7931a}.brand b{color:var(--accent)}header a{color:var(--muted);text-decoration:none}
-main{width:min(560px,calc(100% - 28px));margin:56px auto}.eyebrow{color:var(--accent);font-weight:700;font-size:13px}.intro h1{font-size:32px;margin:8px 0}.intro p{color:var(--muted);line-height:1.7;margin:0 0 24px}
-.card{background:linear-gradient(160deg,#17233a,var(--panel));border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 24px 70px #0005}.field{background:#0c1425;border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}.entry{display:flex;gap:10px}.entry input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:var(--text);font-size:24px;width:60%}.entry select{background:#202e47;border:1px solid #3a4b68;border-radius:10px;color:var(--text);padding:9px;max-width:48%}.arrow{text-align:center;color:var(--accent);font-size:22px;margin:-3px 0}.hint{font-size:12px;color:var(--muted);line-height:1.6}.status{border:1px solid #795b22;background:#33280f;color:#ffdc91;padding:13px;border-radius:12px;line-height:1.65;font-size:13px;margin:18px 0}.status strong{display:block;margin-bottom:4px}.btn{width:100%;border:0;border-radius:13px;padding:15px;background:#4a5364;color:#cbd2dc;font-size:16px;font-weight:800;cursor:not-allowed}.result{margin-top:14px;color:var(--muted);font-size:13px;min-height:20px}footer{text-align:center;color:var(--muted);font-size:12px;margin:22px 0}
+header{display:flex;justify-content:space-between;align-items:center;padding:22px max(5vw,20px);border-bottom:1px solid var(--line)}.brand{font-weight:800;font-size:22px;display:flex;align-items:center;gap:10px}.brand img{width:40px;height:40px;object-fit:contain;border-radius:50%;background:#f7931a}header a{color:var(--muted);text-decoration:none}
+main{width:min(650px,calc(100% - 28px));margin:42px auto}.eyebrow{color:var(--accent);font-weight:700;font-size:13px}.intro h1{font-size:30px;margin:8px 0}.intro p{color:var(--muted);line-height:1.7}
+.card{background:linear-gradient(160deg,#17233a,var(--panel));border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 24px 70px #0005}.field{background:#0c1425;border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}.field input,.field select{width:100%;background:#202e47;border:1px solid #3a4b68;border-radius:10px;color:var(--text);padding:12px;font-size:15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{width:100%;border:0;border-radius:13px;padding:15px;background:var(--accent);color:#1b160b;font-size:16px;font-weight:800;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}.notice{border:1px solid #795b22;background:#33280f;color:#ffdc91;padding:13px;border-radius:12px;line-height:1.65;font-size:13px;margin:18px 0}.notice strong{display:block;margin-bottom:4px}.result{margin-top:14px;color:var(--muted);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}.quote{font-size:22px;color:var(--accent);font-weight:800;margin:10px 0}.hint{font-size:12px;color:var(--muted);line-height:1.7}footer{text-align:center;color:var(--muted);font-size:12px;margin:22px 0}
+@media(max-width:520px){.grid{grid-template-columns:1fr}header{padding:16px}}
 </style></head>
 <body>
-<header><div class="brand"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="شعار Bitcoin" width="40" height="40"><span>BTC NETWORK</span></div><nav><a href="/wallet">محفظة BTC</a> &nbsp; · &nbsp; <a href="/api/v1/network/identity">هوية الشبكة ↗</a></nav></header>
-<main><section class="intro"><div class="eyebrow">NATIVE BTC EXCHANGE</div><h1>تبديل العملات</h1><p>واجهة التبديل الرسمية لعملة BTC. يتم تفعيل المسارات فقط عند وجود سوق ممول واحتياطيات قابلة للتحقق، أو جسر موثوق مدقق.</p></section>
-<section class="card"><div class="field"><label for="amount">أنت تدفع</label><div class="entry"><input id="amount" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal"><select id="from"><option value="BTC">BTC — العملة الأصلية</option><option value="ETH" disabled>ETH — غير متاح</option><option value="USDT" disabled>USDT — غير متاح</option><option value="USDC" disabled>USDC — غير متاح</option><option value="BNB" disabled>BNB — غير متاح</option><option value="SOL" disabled>SOL — غير متاح</option><option value="XRP" disabled>XRP — غير متاح</option></select></div></div>
-<div class="arrow">↓</div><div class="field"><label for="to">أنت تستلم</label><div class="entry"><input id="receive" type="text" placeholder="لا يوجد عرض سعر" readonly><select id="to"><option value="ETH">ETH — غير متاح</option><option value="USDT">USDT — غير متاح</option><option value="USDC">USDC — غير متاح</option><option value="BNB">BNB — غير متاح</option><option value="SOL">SOL — غير متاح</option><option value="XRP">XRP — غير متاح</option><option value="BTC">BTC — العملة الأصلية</option></select></div></div>
-<div class="status"><strong>التبديل الخارجي غير مفعّل حالياً</strong>لم يتم نشر جسور موثقة أو مجمعات ممولة لأزواج BTC مع ETH وUSDT وUSDC وBNB وSOL وXRP. لذلك لا نعرض سعراً تقديرياً ولا نقبل عملية قد لا يمكن تنفيذها.</div>
-<button class="btn" disabled>لا توجد مسارات تداول قابلة للتنفيذ</button><div class="result" id="status" aria-live="polite">جارٍ التحقق من أسواق الشبكة…</div><div class="hint">احتياطي BTC الأصلي يُقرأ من UTXO المؤكدة. لا تعني إضافة أصل إلى القائمة وجود سيولة له.</div></section>
-<footer>BTC Mainnet Candidate · Swap UI Preview · لا ترسل أموالاً إلى هذه الواجهة</footer></main>
+<header><div class="brand"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="Bitcoin"><span>BTC NETWORK</span></div><nav><a href="/wallet">المحفظة</a> · <a href="/">الرئيسية</a></nav></header>
+<main><section class="intro"><div class="eyebrow">CANONICAL ON-CHAIN AMM</div><h1>أسعار مجمعات التداول</h1><p>تُقرأ الاحتياطيات من UTXO المسجلة في إجماع السلسلة. هذه الصفحة تعرض عرض سعر حسابياً فقط؛ لا ترسل معاملة تبديل ولا تخصم أموالاً.</p></section>
+<section class="card">
+<div class="field"><label for="pool">مجمع ممول على السلسلة</label><select id="pool"><option value="">جارٍ تحميل المجمعات…</option></select></div>
+<div class="grid">
+<div class="field"><label for="from">الأصل الذي تدفعه</label><select id="from" disabled></select></div>
+<div class="field"><label for="amount">المبلغ بوحدات الأصل الأساسية</label><input id="amount" type="number" min="1" step="1" placeholder="مثال: 100000000"></div>
+</div>
+<div class="field"><label for="slippage">الانزلاق الأقصى (نقاط أساس)</label><input id="slippage" type="number" min="0" max="10000" value="50"></div>
+<button class="btn" id="quote" disabled>احسب عرض السعر من الاحتياطيات الحقيقية</button>
+<div class="quote" id="output">—</div><div class="result" id="status" aria-live="polite">جارٍ قراءة حالة العقدة…</div>
+<div class="notice"><strong>التنفيذ غير متاح حتى الآن</strong>تتطلب قواعد pool_swap الحالية توقيع مالك احتياطيات المجمع على كل مدخل احتياطي. لم يتم نشر آلية توقيع آمنة أو نص إجماع يسمح بالتداول المفتوح. لذلك لن نقبل أو نعرض معاملة على أنها منفذة.</div>
+<div class="hint">الأصول الخارجية ETH وBNB وBTC Mainnet لا تصبح قابلة للتبديل بمجرد ظهورها هنا؛ يلزم جسر موثق، تحقق نهائية، وحفظ/سيولة مقابلة. هذه الصفحة لا تدّعي توفرها.</div>
+</section><footer>BTC Mainnet · عرض أسعار AMM من الحالة المؤكدة · لا يوجد إرسال أموال من هذه الصفحة</footer></main>
 <script>
-(async()=>{const s=document.getElementById('status');try{const r=await fetch('/api/v1/swap/assets',{cache:'no-store'});const d=await r.json();s.textContent=`الشبكة: ${d.network_id} · الأسواق القابلة للتنفيذ: ${d.executable_markets.length} · الحالة: لا توجد أسواق خارجية موثقة`;}catch(e){s.textContent='تعذر الاتصال بعقدة الشبكة.';}})();
+const $=id=>document.getElementById(id);let pools=[],reserves=[];
+function setStatus(t){$('status').textContent=t}
+function assetName(id){return id==='btc:native'?'BTC (native)':id}
+async function load(){
+ try{
+  const [p,r]=await Promise.all([fetch('/api/v1/amm/pools',{cache:'no-store'}),fetch('/api/v1/amm/reserves',{cache:'no-store'})]);
+  if(!p.ok||!r.ok)throw new Error('تعذر قراءة حالة مجمعات الإجماع');
+  const pd=await p.json(),rd=await r.json();pools=pd.pools||[];reserves=rd.reserves||[];
+  $('pool').innerHTML='';
+  const funded=pools.filter(p=>{const x=reserves.find(v=>v.pool_id===p.pool_id);return x&&x.reserve0_base_units>0&&x.reserve1_base_units>0});
+  if(!funded.length){$('pool').innerHTML='<option value="">لا توجد مجمعات ممولة حالياً</option>';setStatus('تم الاتصال بالعقدة، لكن لا توجد احتياطيات AMM مؤكدة لعرض سعر.');return}
+  for(const p of funded){const o=document.createElement('option');o.value=p.pool_id;o.textContent=p.pool_id+' · '+assetName(p.asset0)+' / '+assetName(p.asset1);$('pool').append(o)}
+  updateAssets();$('quote').disabled=false;
+  setStatus('تم تحميل '+funded.length+' مجمع ممول من UTXO المؤكدة عند ارتفاع '+pd.height+'.');
+ }catch(e){setStatus(e.message||'تعذر الاتصال بالعقدة.')}
+}
+function updateAssets(){const p=pools.find(x=>x.pool_id===$('pool').value);$('from').innerHTML='';if(!p)return;for(const id of [p.asset0,p.asset1]){const o=document.createElement('option');o.value=id;o.textContent=assetName(id);$('from').append(o)}}
+$('pool').addEventListener('change',updateAssets);
+$('quote').addEventListener('click',async()=>{
+ const p=$('pool').value,from=$('from').value,amount=$('amount').value,slippage=$('slippage').value;
+ if(!p||!from||!Number.isSafeInteger(Number(amount))||Number(amount)<=0){setStatus('أدخل مبلغاً صحيحاً بوحدات الأصل الأساسية.');return}
+ $('quote').disabled=true;$('output').textContent='جارٍ الحساب…';
+ try{
+  const q=new URLSearchParams({pool_id:p,from,amount_in_base_units:String(amount),slippage_bps:String(slippage)});
+  const r=await fetch('/api/v1/swap/quote?'+q.toString(),{cache:'no-store'});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw new Error(raw||'تعذر قراءة رد العقدة')}
+  if(!r.ok)throw new Error(d.error||d.message||'تعذر حساب السعر');
+  const v=d.quote;$('output').textContent=Number(v.amount_out_base_units).toLocaleString('en-US')+' وحدات أساسية';
+  setStatus('الأصل المستلم: '+assetName(v.asset_out)+'\nالرسوم: '+v.fee_amount_base_units+' وحدة\nالحد الأدنى: '+v.minimum_amount_out_base_units+' وحدة\nارتفاع السلسلة: '+d.height+'\nالمصدر: '+d.state_source+'\nالتنفيذ: غير متاح — '+d.execution_reason);
+ }catch(e){$('output').textContent='—';setStatus(e.message||'فشل عرض السعر')}finally{$('quote').disabled=false}
+});
+load();
 </script></body></html>
