@@ -92,6 +92,26 @@ async function proxy(req, path) {
     }
     headers["content-type"] = "application/json";
   }
+  if (isBitcoinMainnetBroadcast) {
+    if (!MAINNET_OBSERVER_TOKEN) {
+      return Response.json({error:"Bitcoin Mainnet observer authorization is not configured"},{status:503,headers:noStore});
+    }
+    try {
+      const upstream = await fetch(MAINNET_OBSERVER + "/bridge/btc/broadcast", {
+        method:"POST",
+        headers:{authorization:"Bearer " + MAINNET_OBSERVER_TOKEN,"content-type":"application/json",accept:"application/json"},
+        body,
+        signal:AbortSignal.timeout(20000)
+      });
+      const raw = await upstream.text();
+      let data;
+      try { data = JSON.parse(raw); } catch { data = {error:"invalid Bitcoin observer response"}; }
+      return Response.json(data,{status:upstream.status,headers:noStore});
+    } catch (e) {
+      return Response.json({error:"Bitcoin Mainnet observer unavailable",detail:String(e)},{status:502,headers:noStore});
+    }
+  }
+
   if (isMiningStart) {
     if (miningInProgress) return Response.json({error:"another mining request is already running"}, {status:409, headers:noStore});
     if (Date.now() - lastMiningStartedAt < 15000) {
@@ -130,11 +150,11 @@ Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
-    if (url.pathname === "/api/mainnet/status") {
+    if (url.pathname === "/api/mainnet/status" || url.pathname === "/api/v1/bitcoin/mainnet/status") {
       if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
       if (!MAINNET_OBSERVER_TOKEN) return Response.json({ok:false,error:"Mainnet observer token is not configured"},{status:503,headers:noStore});
       try {
-        const r = await fetch(MAINNET_OBSERVER + "/status", {
+        const r = await fetch(MAINNET_OBSERVER + "/bridge/btc/status", {
           headers: {authorization:"Bearer " + MAINNET_OBSERVER_TOKEN, accept:"application/json"},
           signal: AbortSignal.timeout(15000)
         });
