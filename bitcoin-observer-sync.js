@@ -72,18 +72,28 @@ async function bitcoinRpc(method,params=[]){
 function btcToSats(v){const s=String(v);if(!/^\\d+(?:\\.\\d{1,8})?$/.test(s))throw new Error("invalid BTC amount");const [a,b=""]=s.split(".");return (BigInt(a)*100000000n+BigInt((b+"00000000").slice(0,8))).toString();}
 async function discoverAddressUtxos(address){
  const encoded=encodeURIComponent(address);
- const urls=["https://mempool.space/api/address/"+encoded+"/utxo","https://blockstream.info/api/address/"+encoded+"/utxo"];
- let lastError=null;
- for(const url of urls){
-  try{
-   const res=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
-   if(!res.ok)throw new Error("UTXO index HTTP "+res.status);
-   const rows=await res.json();
-   if(!Array.isArray(rows)||rows.length>10000)throw new Error("UTXO index response invalid or oversized");
-   return rows;
-  }catch(e){lastError=e;}
+ const providers=[
+  "https://mempool.space/api/address/"+encoded+"/utxo",
+  "https://blockstream.info/api/address/"+encoded+"/utxo"
+ ];
+ const results=[];
+ for(const url of providers){
+  const res=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw new Error("Independent UTXO index unavailable (HTTP "+res.status+")");
+  const rows=await res.json();
+  if(!Array.isArray(rows)||rows.length>10000)throw new Error("Independent UTXO index response invalid or oversized");
+  results.push(rows.map(x=>({
+   key:String(x.txid||"").toLowerCase()+":"+String(x.vout)+":"+String(x.value)+":"+
+    String(x.status?.block_height)+":"+String(x.status?.block_hash||"").toLowerCase(),
+   txid:String(x.txid||"").toLowerCase(),vout:Number(x.vout),value:String(x.value),
+   status:x.status
+  })).sort((a,b)=>a.key.localeCompare(b.key)));
  }
- throw new Error("Bitcoin Mainnet UTXO discovery unavailable: "+String(lastError?.message||lastError));
+ const left=results[0].map(x=>x.key),right=results[1].map(x=>x.key);
+ if(left.length!==right.length||left.some((x,i)=>x!==right[i])){
+  throw new Error("Independent Bitcoin Mainnet UTXO indexes disagree; reserve total withheld");
+ }
+ return results[0];
 }
 async function syncReserveUtxosOnce(){
  if(!RESERVE_ADDRESS)throw new Error("BITCOIN_MAINNET_RESERVE_ADDRESS is not configured");
