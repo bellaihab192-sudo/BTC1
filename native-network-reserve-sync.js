@@ -127,7 +127,7 @@ export async function syncNativeNetworkReserveOnce() {
            verified_total_satoshis, verified_available_satoshis, utxo_count,
            block_height, block_hash, status, last_verified_at, updated_at)
          VALUES ('bitcoin-mainnet-dex', $1, $2, 'btc-native', 'native-utxo-reserve',
-           $3, $4, $5, $6, $7, 'verified', now(), now())
+           $3, $4, $5, $6, $7, $8, CASE WHEN $8='verified' THEN now() ELSE NULL END, now())
          ON CONFLICT (dex_id, reserve_address_id) DO UPDATE SET
            verified_total_satoshis=EXCLUDED.verified_total_satoshis,
            verified_available_satoshis=EXCLUDED.verified_available_satoshis,
