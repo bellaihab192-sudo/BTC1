@@ -69,7 +69,16 @@ async function bitcoinRpc(method,params=[]){
  if(!res.ok) { const detail=(await res.text()).slice(0,500); throw new Error("Bitcoin RPC HTTP "+res.status+": "+detail); }
  const data=await res.json(); if(data.error) throw new Error("Bitcoin RPC "+data.error.code+": "+data.error.message); return data.result;
 }
-function btcToSats(v){const s=String(v);if(!/^\\d+(?:\\.\\d{1,8})?$/.test(s))throw new Error("invalid BTC amount");const [a,b=""]=s.split(".");return (BigInt(a)*100000000n+BigInt((b+"00000000").slice(0,8))).toString();}
+export function btcToSats(value) {
+  if (typeof value !== "string" && typeof value !== "number") throw new TypeError("invalid BTC amount");
+  if (typeof value === "number" && (!Number.isFinite(value) || value < 0 || value > 21000000)) {
+    throw new TypeError("invalid BTC amount");
+  }
+  const decimal = typeof value === "number" ? value.toFixed(8) : value;
+  if (!/^\d+(?:\.\d{1,8})?$/.test(decimal)) throw new TypeError("invalid BTC amount");
+  const [whole, fraction = ""] = decimal.split(".");
+  return (BigInt(whole) * 100000000n + BigInt(fraction.padEnd(8, "0"))).toString();
+}
 async function discoverAddressUtxos(address){
  const encoded=encodeURIComponent(address);
  const providers=[
