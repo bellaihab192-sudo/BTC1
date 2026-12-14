@@ -110,6 +110,10 @@ export async function getExchangeOrderBook(marketId, depth = 25) {
 }
 
 export async function placeLimitOrder({ userId, marketId, side, price, quantity, idempotencyKey }) {
+  // Fail closed until matching, ledger reconciliation, and operational release
+  // checks have been run against the production database.
+  if (Bun.env.EXCHANGE_TRADING_ENABLED !== "true")
+    throw Object.assign(new Error("order entry is disabled pending production safety verification"), { status: 503 });
   if (!userId || !marketId || !["buy","sell"].includes(side)) throw Object.assign(new Error("invalid order"),{status:400});
   if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 128)
     throw Object.assign(new Error("Idempotency-Key header required"),{status:400});
@@ -330,9 +334,11 @@ export async function getExchangeHealth() {
       (SELECT count(*)::int FROM staking_programs WHERE status='active') AS active_staking_programs
   `;
   const tradingReady = row.database_name === "btc_exchange" && row.trading_assets >= 2 && row.active_markets > 0;
+  const orderEntryEnabled = Bun.env.EXCHANGE_TRADING_ENABLED === "true";
   return {
     database: row.database_name, schema: "ready",
     trading: tradingReady ? "configured" : "disabled",
+    orderEntryEnabled,
     activeMarkets: row.active_markets, tradingAssets: row.trading_assets,
     depositNetworks: row.deposit_networks, withdrawalNetworks: row.withdrawal_networks,
     bridgeNetworks: row.bridge_networks, activeStakingPrograms: row.active_staking_programs
