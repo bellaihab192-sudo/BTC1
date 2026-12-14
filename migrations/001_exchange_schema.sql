@@ -42,7 +42,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ledger_system_account_unique
 
 -- Every ledger posting must resolve to a real account. Apply after the
 -- financial-rails migration and after ledger_accounts has been created.
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -55,7 +55,7 @@ BEGIN
       FOREIGN KEY (account_id) REFERENCES ledger_accounts(id);
   END IF;
 END;
-$;
+$$;
 
 -- Reuse the canonical double-entry ledger from db/financial_rails.sql.
 -- Apply that migration first; exchange trades reference ledger_journals.
