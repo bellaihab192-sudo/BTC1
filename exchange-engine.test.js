@@ -61,6 +61,10 @@ describe("spot limit matching core", () => {
   });
 });
 
+
+describe("additional matching safety cases", () => {
+  const base = { marketId: "BTC-USD", status: "open" };
+
   test("uses deterministic order-id tie break when timestamps are equal", () => {
     const result = matchLimitOrder(
       { id: "t2", ...base, side: "buy", price: "10", quantity: "2", createdAt: 1 },
@@ -132,3 +136,5 @@ describe("spot limit matching core", () => {
     expect(result.remainingQuantity).toBe("1");
   });
 
+
+});
