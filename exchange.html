@@ -49,6 +49,11 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <table class="table"><thead><tr><th>الطلب</th><th>المبلغ بالساتوشي</th><th>الحالة</th><th>TXID</th><th>التأكيدات</th></tr></thead><tbody id="bitcoinMiningPayoutRows"><tr><td colspan="5" class="empty">لا توجد طلبات دفع.</td></tr></tbody></table>
 </div>
 <p id="miningPayoutLedgerMessage" class="muted" style="font-size:11px">الأرصدة الداخلية منفصلة عن BTC Mainnet. لا يوجد تحويل تلقائي أو سعر تحويل مفترض.</p>
+<div class="metric" style="margin-top:14px">
+ <small>احتياطي جسر Bitcoin Mainnet</small>
+ <strong id="bitcoinReserveObserved">جارٍ التحقق…</strong>
+ <p id="bitcoinReserveMessage" class="muted" style="font-size:11px;margin:6px 0 0">المراقبة لا تعني أن الأموال قابلة للصرف.</p>
+</div>
 </section>
 <section class="panel" style="margin:14px 0">
 <h2>حالة الشبكات والخدمات — بيانات مباشرة من Neon</h2>
@@ -198,6 +203,16 @@ $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;up
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
 $("submitOrder").addEventListener("click",async()=>{if(!canTrade())return;const button=$("submitOrder");button.disabled=true;$("orderMessage").textContent="جارٍ إرسال الأمر والتحقق من الرصيد…";try{const response=await fetch("/api/v1/exchange/orders",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({marketId:selectedMarket,side,price:$("orderPrice").value,quantity:$("orderQuantity").value})});const data=await response.json();if(!response.ok)throw Error(data.error||"تعذر تنفيذ الأمر");$("orderMessage").textContent="تم قبول الأمر: "+data.status+" — المنفذ "+data.filledQuantity;await loadBook();await loadTradeTape();await loadOrderTracking();}catch(error){$("orderMessage").textContent=error.message;}finally{updateForm();}});
+async function loadBitcoinReserveStatus(){
+ const amount=$("bitcoinReserveObserved"),message=$("bitcoinReserveMessage");
+ try{
+  const data=await read("/api/v1/exchange/mining/reserve-status");
+  if(!data.configured){amount.textContent="العنوان غير مضبوط";message.textContent="لم يتم ضبط عنوان احتياطي Bitcoin Mainnet.";return;}
+  amount.textContent=(Number(data.grossConfirmedReceivedSats||0)/100000000).toFixed(8)+" BTC مرصود إجمالاً";
+  message.textContent="العنوان "+data.address+" · مخرجات مؤكدة ≥6: "+data.observationCount+
+   " · رصيد UTXO الحالي غير متحقق، ولا يمكن اعتبار هذا المبلغ احتياطياً قابلاً للصرف. الدفع معطّل.";
+ }catch(error){amount.textContent="تعذر التحقق";message.textContent=error.message;}
+}
 async function loadMiningPayoutLedger(){
  const rewards=$("networkMiningRewardRows"),requests=$("bitcoinMiningPayoutRows"),message=$("miningPayoutLedgerMessage");
  if(!authenticated){rewards.innerHTML='<tr><td colspan="4" class="empty">سجّل الدخول لعرض المكافآت.</td></tr>';requests.innerHTML='<tr><td colspan="5" class="empty">سجّل الدخول لعرض الطلبات.</td></tr>';return;}
@@ -227,7 +242,7 @@ async function refreshAccount(){try{const me=await read("/api/account/me");authe
 $("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
-refreshAccount().then(loadHistory);load();loadHealth();$("generateDepositAddress").addEventListener("click",async()=>{
+refreshAccount().then(loadHistory);load();loadHealth();loadBitcoinReserveStatus();$("generateDepositAddress").addEventListener("click",async()=>{
 if(!authenticated){$("depositAddressMessage").textContent="سجّل الدخول أولاً لإنشاء عنوان خاص بحسابك.";return;}
 const button=$("generateDepositAddress");button.disabled=true;
 try{
