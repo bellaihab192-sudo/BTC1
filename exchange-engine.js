@@ -4,12 +4,12 @@
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,18})?$/;
 const SCALE = 10n ** 18n;
 
-function units(value, field) {
+function units(value, field, allowZero = false) {
   const s = String(value);
   if (!DECIMAL.test(s)) throw new TypeError(`invalid ${field}`);
   const [whole, fraction = ""] = s.split(".");
   const result = BigInt(whole) * SCALE + BigInt((fraction + "0".repeat(18)).slice(0, 18));
-  if (result <= 0n) throw new TypeError(`invalid ${field}`);
+  if (allowZero ? result < 0n : result <= 0n) throw new TypeError(`invalid ${field}`);
   return result;
 }
 
@@ -41,7 +41,7 @@ export function matchLimitOrder(incoming, restingOrders) {
   const candidates = restingOrders
     .filter(o => o && o.id !== incoming.id && o.marketId === incoming.marketId &&
       o.side === opposite && ["open", "partially_filled"].includes(o.status ?? "open") &&
-      units(o.remainingQuantity ?? o.quantity, "resting quantity") > 0n &&
+      units(o.remainingQuantity ?? o.quantity, "resting quantity", true) > 0n &&
       (incoming.side === "buy"
         ? units(o.price, "resting price") <= incomingPrice
         : units(o.price, "resting price") >= incomingPrice))
@@ -58,7 +58,7 @@ export function matchLimitOrder(incoming, restingOrders) {
   const trades = [];
   for (const maker of candidates) {
     if (remaining === 0n) break;
-    const makerRemaining = units(maker.remainingQuantity ?? maker.quantity, "resting quantity");
+    const makerRemaining = units(maker.remainingQuantity ?? maker.quantity, "resting quantity", true);
     const quantity = remaining < makerRemaining ? remaining : makerRemaining;
     trades.push({
       makerOrderId: maker.id,
