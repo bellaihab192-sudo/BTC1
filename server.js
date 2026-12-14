@@ -181,7 +181,7 @@ Bun.serve({
       const page = await Bun.file("index.html").text();
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
     }
-    if (["/explorer","/wallet","/swap"].includes(url.pathname)) {
+    if (["/explorer","/wallet","/swap","/exchange"].includes(url.pathname)) {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
       try {
         const page = await Bun.file(url.pathname.slice(1) + ".html").text();
