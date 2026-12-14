@@ -20,7 +20,7 @@ jobs:
         with:
           bun-version: latest
       - name: Run exchange engine tests
-        run: bun test exchange-engine.test.js
+        run: bun test
   postgres-schema:
     runs-on: ubuntu-latest
     services:
@@ -39,12 +39,6 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - name: Check out financial foundation migration
-        uses: actions/checkout@v4
-        with:
-          repository: bellaihab192-sudo/BTC1
-          ref: integration/financial-rails-foundation
-          path: financial-foundation
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
@@ -52,7 +46,7 @@ jobs:
       - name: Apply financial foundation migration
         env:
           PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f financial-foundation/db/financial_rails.sql
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f db/financial_rails.sql
       - name: Apply exchange schema and ledger constraints
         env:
           PGPASSWORD: btc-ci-password
