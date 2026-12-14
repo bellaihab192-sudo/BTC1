@@ -70,6 +70,20 @@ describe("PostgreSQL exchange execution", () => {
     expect(buy.trades).toBe(1);
     const replay=await placeLimitOrder(buyArgs);
     expect(replay).toEqual(buy);
+    await expect(placeLimitOrder({...buyArgs,quantity:"0.5"})).rejects.toMatchObject({status:409});
+    const feeRows=await sql`SELECT buyer_fee::text,seller_fee::text FROM exchange_trades WHERE taker_order_id=${buy.orderId}`;
+    expect(feeRows).toHaveLength(1);
+    // No fee schedule has been approved: ensure the engine records zero fees
+    // rather than silently inventing a charge.
+    expect(feeRows[0]).toEqual({buyer_fee:"0.000000000000000000",seller_fee:"0.000000000000000000"});
+    const unbalanced=await sql`
+      SELECT count(*)::int AS n FROM ledger_journals j
+      WHERE j.reference_type IN ('exchange_order_reserve','exchange_trade','exchange_order_cancel')
+        AND EXISTS (
+          SELECT 1 FROM ledger_postings p WHERE p.journal_id=j.id
+          GROUP BY p.asset_key HAVING SUM(p.amount_base_units)<>0
+        )`;
+    expect(unbalanced[0].n).toBe(0);
     expect(await balance(buyer,BASE,"user_available")).toBe(100000000n);
     expect(await balance(buyer,QUOTE,"user_available")).toBe(200n);
     expect(await balance(seller,QUOTE,"user_available")).toBe(1000n);
@@ -81,5 +95,10 @@ describe("PostgreSQL exchange execution", () => {
     expect(await balance(seller,BASE,"user_available")).toBe(100000000n);
     const again=await cancelLimitOrder({userId:seller,orderId:sell.orderId});
     expect(again.status).toBe("cancelled");
+    await expect(placeLimitOrder({
+      userId:buyer,marketId:MARKET,side:"buy",price:"10",quantity:"1",
+      idempotencyKey:"ci-insufficient-"+buyer
+    })).rejects.toMatchObject({status:409});
+    expect(await balance(buyer,QUOTE,"user_available")).toBe(200n);
   });
 });
