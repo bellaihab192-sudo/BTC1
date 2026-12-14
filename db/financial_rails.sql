@@ -188,4 +188,34 @@ DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
 EXECUTE FUNCTION enforce_posted_journal_balance();
 
+-- Ledger postings are append-only. New postings are accepted only while
+-- their journal is pending; posted history is corrected with a new journal.
+CREATE OR REPLACE FUNCTION guard_ledger_posting_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+DECLARE
+  journal_status TEXT;
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    RAISE EXCEPTION 'ledger postings are append-only';
+  END IF;
+
+  SELECT status INTO journal_status
+  FROM ledger_journals
+  WHERE id = NEW.journal_id
+  FOR UPDATE;
+
+  IF journal_status IS DISTINCT FROM 'pending' THEN
+    RAISE EXCEPTION 'postings may only be added to a pending journal';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS ledger_postings_guard_mutation ON ledger_postings;
+CREATE TRIGGER ledger_postings_guard_mutation
+BEFORE INSERT OR UPDATE OR DELETE ON ledger_postings
+FOR EACH ROW EXECUTE FUNCTION guard_ledger_posting_mutation();
+
 COMMIT;
