@@ -193,7 +193,7 @@ EXECUTE FUNCTION enforce_posted_journal_balance();
 CREATE OR REPLACE FUNCTION guard_ledger_posting_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   journal_status TEXT;
 BEGIN
@@ -211,7 +211,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS ledger_postings_guard_mutation ON ledger_postings;
 CREATE TRIGGER ledger_postings_guard_mutation
