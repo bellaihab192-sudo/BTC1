@@ -1,5 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder } from "./exchange-service.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -160,6 +160,16 @@ Bun.serve({
         }
         if (url.pathname === "/api/v1/exchange/book" && req.method === "GET") {
           return Response.json(await getExchangeOrderBook(url.searchParams.get("market") || "",url.searchParams.get("depth")),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/orders" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({orders:await listUserExchangeOrders(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/balances" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({balances:await listUserExchangeBalances(auth.user.id)},{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/orders" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
