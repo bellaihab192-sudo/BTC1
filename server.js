@@ -1,3 +1,4 @@
+import { handleAccountRequest } from "./account-api.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -148,6 +149,8 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    const accountResponse = await handleAccountRequest(req);
+    if (accountResponse) return accountResponse;
     if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
     if (url.pathname === "/api/mainnet/status" || url.pathname === "/api/v1/bitcoin/mainnet/status") {
