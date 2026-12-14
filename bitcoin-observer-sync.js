@@ -207,9 +207,10 @@ async function scanCustomerDepositAddressesOnce(){
 
 export async function syncBitcoinMainnetObservationsOnce(){
  const reserve=await syncReserveUtxosOnce();
- let settlement=null,observerWarning=null;
- try{settlement=await reconcileBitcoinMainnetDepositsOnce();}catch(e){observerWarning=String(e?.message||e);}
- return {reserve,settlement,observerWarning};
+ let observations=null,settlement=null,observerWarning=null;
+ try{observations=await scanCustomerDepositAddressesOnce();}catch(e){observerWarning=String(e?.message||e);}
+ try{settlement=await reconcileBitcoinMainnetDepositsOnce();}catch(e){observerWarning=[observerWarning,String(e?.message||e)].filter(Boolean).join("; ");}
+ return {reserve,observations,settlement,observerWarning};
 }
 export function startBitcoinMainnetObservationSync() {
   if (started) return;
