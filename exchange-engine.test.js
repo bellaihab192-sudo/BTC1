@@ -50,4 +50,13 @@ describe("spot limit matching core", () => {
       { id: "x", ...base, side: "buy", price: "-1", quantity: "1", createdAt: 1 }, []
     )).toThrow();
   });
+
+  test("preserves 18-decimal quantities without floating-point rounding", () => {
+    const result = matchLimitOrder(
+      { id: "t2", ...base, side: "buy", price: "1", quantity: "0.000000000000000003", createdAt: 1 },
+      [{ id: "m1", ...base, side: "sell", price: "0.1", quantity: "0.000000000000000002", createdAt: 1 }]
+    );
+    expect(result.trades[0].quantity).toBe("0.000000000000000002");
+    expect(result.remainingQuantity).toBe("0.000000000000000001");
+  });
 });
