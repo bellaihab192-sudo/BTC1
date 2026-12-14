@@ -1,7 +1,7 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -218,6 +218,9 @@ Bun.serve({
         }
         if (url.pathname === "/api/v1/exchange/markets" && req.method === "GET") {
           return Response.json({markets:await listExchangeMarkets()},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/market-catalog" && req.method === "GET") {
+          return Response.json({markets:await listExchangeMarketCatalog()},{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/book" && req.method === "GET") {
           return Response.json(await getExchangeOrderBook(url.searchParams.get("market") || "",url.searchParams.get("depth")),{headers:noStore});
