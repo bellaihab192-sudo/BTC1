@@ -104,6 +104,12 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
     SELECT txid, output_index
     FROM bitcoin_mainnet_observations
     WHERE script_pub_key IS NOT NULL
+       OR EXISTS (
+         SELECT 1 FROM chain_deposits d
+         WHERE d.network_id='bitcoin-mainnet'
+           AND d.txid=bitcoin_mainnet_observations.txid
+           AND d.output_index=bitcoin_mainnet_observations.output_index
+       )
     ORDER BY source_observed_at ASC
     LIMIT 1000
   `;
