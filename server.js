@@ -189,6 +189,42 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/mining/payout-request" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 2048) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const rewardId = Number(body?.rewardId);
+          const requestedBtcSats = Number(body?.requestedBtcSats);
+          if (!Number.isSafeInteger(rewardId) || rewardId <= 0 ||
+              !Number.isSafeInteger(requestedBtcSats) || requestedBtcSats <= 0 ||
+              requestedBtcSats > 2100000000000000) {
+            return fail("valid rewardId and requestedBtcSats are required",400);
+          }
+          try {
+            const rows = await observerRegistryDb()`
+              INSERT INTO bitcoin_mainnet_mining_payout_requests
+                (user_id,source_reward_id,payout_address,source_reward_atomic,requested_btc_sats,status)
+              SELECT r.user_id,r.id,a.address,r.reward_atomic,${requestedBtcSats},'awaiting_reserve'
+              FROM network_mining_rewards r
+              JOIN bitcoin_mainnet_mining_payout_addresses a ON a.user_id=r.user_id
+              WHERE r.id=${rewardId} AND r.user_id=${auth.user.id}
+                AND r.network_id='btc-independent-mainnet' AND r.status='matured'
+                AND a.network_id='bitcoin-mainnet' AND a.status='active'
+              RETURNING id,status,payout_address AS "payoutAddress",
+                source_reward_id AS "rewardId",source_reward_atomic AS "sourceRewardAtomic",
+                requested_btc_sats AS "requestedBtcSats",created_at AS "createdAt"`;
+            if (!rows.length) return fail("no matured mining reward or active Bitcoin payout address found",409);
+            return Response.json({request:rows[0],payouts_enabled:false,
+              message:"Request recorded as awaiting_reserve. No BTC was sent and no BTC balance was credited."},
+              {status:201,headers:noStore});
+          } catch(error) {
+            if (error?.code === "23505") return fail("a payout request already exists for this mining reward",409);
+            throw error;
+          }
+        }
         if (url.pathname === "/api/v1/exchange/mining/payout-address" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
