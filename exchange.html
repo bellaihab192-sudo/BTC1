@@ -16,6 +16,14 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <header><div class="nav"><a class="brand" href="/">₿ BTC EXCHANGE</a><nav class="navlinks"><a href="/">الرئيسية</a><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></div></header>
 <main>
 <div class="top"><div><div class="title">منصة التداول الفوري</div><div class="muted">BTC Mainnet · واجهة السوق</div></div><div class="status" id="engineStatus">محرك التداول: غير مفعّل — أوامر التداول متوقفة</div></div>
+<section class="panel" style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+<div style="flex:1;min-width:220px"><h2>حساب التداول</h2><p id="accountState" class="muted">غير مسجل الدخول</p></div>
+<div style="flex:1;min-width:220px"><label for="accountEmail">البريد الإلكتروني</label><input id="accountEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
+<div style="flex:1;min-width:220px"><label for="accountPassword">كلمة المرور (12 حرفاً على الأقل)</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="12" placeholder="••••••••••••"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="tab" id="registerAccount" type="button">إنشاء حساب</button><button class="tab" id="loginAccount" type="button">تسجيل الدخول</button><button class="tab" id="logoutAccount" type="button" hidden>تسجيل الخروج</button></div>
+<div id="accountMessage" class="muted" style="width:100%;font-size:12px"></div>
+<div id="accountBalances" class="muted" style="width:100%;font-size:12px"></div>
+</section>
 <section class="marketbar">
 <div class="metric"><small>الزوج المختار</small><strong id="pair">BTC/USDT</strong></div>
 <div class="metric"><small>السعر المرجعي للمشروع</small><strong>$64,000</strong></div>
@@ -49,6 +57,11 @@ $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;up
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
 $("submitOrder").addEventListener("click",async()=>{if(!canTrade())return;const button=$("submitOrder");button.disabled=true;$("orderMessage").textContent="جارٍ إرسال الأمر والتحقق من الرصيد…";try{const response=await fetch("/api/v1/exchange/orders",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({marketId:selectedMarket,side,price:$("orderPrice").value,quantity:$("orderQuantity").value})});const data=await response.json();if(!response.ok)throw Error(data.error||"تعذر تنفيذ الأمر");$("orderMessage").textContent="تم قبول الأمر: "+data.status+" — المنفذ "+data.filledQuantity;await loadBook();}catch(error){$("orderMessage").textContent=error.message;}finally{updateForm();}});
-load();setInterval(load,15000);
+async function accountAction(path){const email=$("accountEmail").value.trim(),password=$("accountPassword").value;const r=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"تعذر تنفيذ طلب الحساب");return data;}
+async function refreshAccount(){try{const me=await read("/api/account/me");authenticated=true;$("accountState").textContent="مسجل الدخول: "+me.user.email;$("logoutAccount").hidden=false;const b=await read("/api/v1/exchange/balances");$("accountBalances").textContent="أرصدة دفتر التداول: "+((b.balances||[]).map(x=>x.symbol+" متاح "+x.availableBaseUnits+" / محجوز "+x.lockedBaseUnits).join(" · ")||"لا توجد أرصدة ممولة");}catch{authenticated=false;$("accountState").textContent="غير مسجل الدخول";$("logoutAccount").hidden=true;$("accountBalances").textContent="";}updateForm();}
+$("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
+$("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
+$("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
+refreshAccount();load();setInterval(load,15000);
 </script>
 </body></html>
