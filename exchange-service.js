@@ -26,6 +26,13 @@ function fmt(n) {
 }
 function mul(a,b) { return a * b / SCALE; }
 function toBaseUnits(value18, decimals, field) {
+  const d = Number(decimals);
+  if (!Number.isInteger(d) || d < 0 || d > 18) throw Object.assign(new Error("unsupported asset precision"),{status:400});
+  const divisor = 10n ** BigInt(18-d);
+  if (value18 % divisor !== 0n) throw Object.assign(new Error(field + " exceeds asset precision"),{status:400});
+  return value18 / divisor;
+}
+function toBaseUnits(value18, decimals, field) {
   if (!Number.isInteger(Number(decimals)) || Number(decimals) < 0 || Number(decimals) > 18)
     throw Object.assign(new Error("unsupported asset precision"),{status:400});
   const divisor = 10n ** BigInt(18-Number(decimals));
@@ -128,7 +135,8 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
       await tx`INSERT INTO exchange_idempotency_keys (user_id,idempotency_key,request_hash)
         VALUES (${userId},${idempotencyKey},${hashHex})`;
     }
-    const markets = await tx`SELECT m.*, b.symbol AS base_symbol, q.symbol AS quote_symbol
+    const markets = await tx`SELECT m.*, b.symbol AS base_symbol, q.symbol AS quote_symbol,
+      b.decimals AS base_decimals, q.decimals AS quote_decimals
       FROM exchange_markets m JOIN exchange_assets b ON b.id=m.base_asset_id
       JOIN exchange_assets q ON q.id=m.quote_asset_id
       WHERE m.id=${marketId} AND m.status='active' FOR UPDATE OF m`;
@@ -139,7 +147,10 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
         quantityUnits < units(market.min_quantity,"minimum quantity"))
       throw Object.assign(new Error("price or quantity does not meet market increments"),{status:400});
     const accounts = await ensureAccounts(tx,userId,market);
-    const reserve = side==="buy" ? mul(priceUnits,quantityUnits) : quantityUnits;
+    const reserve = side==="buy"
+      ? toBaseUnits(mul(priceUnits,quantityUnits),market.quote_decimals,"quote reserve")
+      : toBaseUnits(quantityUnits,market.base_decimals,"base quantity");
+    toBaseUnits(quantityUnits,market.base_decimals,"base quantity");
     const reserveAsset = side==="buy" ? market.quote_asset_id : market.base_asset_id;
     const availableAccount = side==="buy" ? accounts.quoteAvailable : accounts.baseAvailable;
     const lockedAccount = side==="buy" ? accounts.quoteLocked : accounts.baseLocked;
@@ -178,7 +189,9 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
       const buyerAccounts = await ensureAccounts(tx,buyer.userId,market);
       const sellerAccounts = await ensureAccounts(tx,seller.userId,market);
       const q = units(trade.quantity,"trade quantity"), p = units(trade.price,"trade price");
-      const cost = mul(p,q), buyerReserve = mul(units(buyer.price,"buyer limit price"),q);
+      const baseQuantity = toBaseUnits(q,market.base_decimals,"trade quantity");
+      const cost = toBaseUnits(mul(p,q),market.quote_decimals,"trade quote amount");
+      const buyerReserve = toBaseUnits(mul(units(buyer.price,"buyer limit price"),q),market.quote_decimals,"buyer quote reserve");
       const refund = buyerReserve-cost;
       const tradeId = uuid();
       const buyerQuote = [
@@ -187,8 +200,8 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
         {accountId:sellerAccounts.quoteAvailable,assetKey:market.quote_asset_id,amount:cost}
       ];
       const basePostings = [
-        {accountId:sellerAccounts.baseLocked,assetKey:market.base_asset_id,amount:-q},
-        {accountId:buyerAccounts.baseAvailable,assetKey:market.base_asset_id,amount:q}
+        {accountId:sellerAccounts.baseLocked,assetKey:market.base_asset_id,amount:-baseQuantity},
+        {accountId:buyerAccounts.baseAvailable,assetKey:market.base_asset_id,amount:baseQuantity}
       ];
       const journalId = await journal(tx,"exchange_trade",tradeId,[...buyerQuote,...basePostings]);
       await tx`INSERT INTO exchange_trades (id,market_id,maker_order_id,taker_order_id,price,quantity,ledger_journal_id)
@@ -223,8 +236,9 @@ export async function cancelLimitOrder({ userId, orderId }) {
   if (!userId || !orderId) throw Object.assign(new Error("invalid order"),{status:400});
   const client=db();
   return client.begin(async tx=>{
-    const rows=await tx`SELECT o.*,m.base_asset_id,m.quote_asset_id
+    const rows=await tx`SELECT o.*,m.base_asset_id,m.quote_asset_id,b.decimals AS base_decimals,q.decimals AS quote_decimals
       FROM exchange_orders o JOIN exchange_markets m ON m.id=o.market_id
+      JOIN exchange_assets b ON b.id=m.base_asset_id JOIN exchange_assets q ON q.id=m.quote_asset_id
       WHERE o.id=${orderId} AND o.user_id=${userId} FOR UPDATE OF o`;
     const order=rows[0];
     if(!order) throw Object.assign(new Error("order not found"),{status:404});
