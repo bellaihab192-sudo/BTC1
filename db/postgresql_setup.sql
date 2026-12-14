@@ -59,6 +59,7 @@ BEGIN
      OR to_regclass('public.staking_positions') IS NULL
      OR to_regclass('public.staking_rewards') IS NULL
      OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
+     OR to_regclass('public.platform_chain_deposits') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
