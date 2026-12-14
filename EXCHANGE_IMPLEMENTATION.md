@@ -7,10 +7,10 @@
 - The migration in `migrations/001_exchange_schema.sql` defines the initial PostgreSQL model for accounts, assets, markets, append-only double-entry ledger, orders, trades, and idempotency.
 
 ## Required deployment dependency
-A persistent PostgreSQL database is required before enabling order placement. Railway rejected staging the PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
+A persistent PostgreSQL database is required before enabling order placement. The existing financial-rails PR #1 also depends on `DATABASE_URL`. Railway rejected staging a PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
 
 ## Activation sequence
-1. Provision durable PostgreSQL storage and configure `DATABASE_URL` as a sealed Railway variable on `btc-official-web`.
+1. Integrate and validate PR #1's account/session foundation. Provision durable PostgreSQL storage and configure `DATABASE_URL` as a sealed Railway variable on `btc-official-web`.
 2. Apply the migration and verify ledger balancing, uniqueness, idempotency, and append-only behavior.
 3. Implement authenticated accounts, MFA, session revocation, and role-based administration.
 4. Implement transactional order placement, deterministic price-time matching, cancel/replace, fees, and balance locking using database transactions.
