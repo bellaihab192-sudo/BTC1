@@ -9,8 +9,7 @@
 ## Integration findings (reviewed against PR #1)
 - PR #1 supplies `app_users`, `auth_sessions`, and the financial-rails migration at `db/financial_rails.sql`.
 - PR #1 defines the canonical `ledger_journals` / `ledger_postings` model. The exchange migration now references that ledger rather than creating a second independent ledger.
-- PR #1's ledger postings now reject updates/deletes and accept new postings only while the journal is pending. The PL/pgSQL dollar-quote delimiter was corrected in commit `22ea6df986f0e6015703b1871f72edff82d80c91`; the append-only guard was added in commit `959e01d1c686bbd2f932ecf1465ea89718278855`. PostgreSQL execution and integration tests are still pending.
-- The PL/pgSQL dollar-quote delimiter in PR #1's migration was corrected on its branch in commit `22ea6df986f0e6015703b1871f72edff82d80c91`. PostgreSQL execution and integration tests are still pending.
+- PR #1's ledger postings reject updates/deletes and accept new postings only while the journal is pending. The append-only guard was added in commit `959e01d1c686bbd2f932ecf1465ea89718278855`. The final dollar-quote correction for that guard is in commit `b9bbce97b87e526ab3e025e9e32304027dcf10ac`. PostgreSQL execution and integration tests are still pending.
 
 ## Matching-core progress
 - Added `exchange-engine.js`, a pure price-time matching function for limit orders. It uses 18-decimal fixed-point `BigInt` arithmetic and executes at the resting maker price.
