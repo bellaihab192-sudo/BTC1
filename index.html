@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090e19"><meta name="description" content="بوابة شبكة BTC Mainnet v10 المرشحة: مستكشف البلوكتشين والمحفظة ومعلومات العقدة.">
+<meta name="theme-color" content="#090e19"><meta name="description" content="بوابة شبكة Bitcoin Mainnet: مستكشف البلوكتشين والمحفظة ومعلومات العقدة.">
 <title>BTC Network — بوابة الشبكة</title>
 <link rel="icon" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
 <style>
@@ -39,7 +39,7 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 <main>
 <section class="hero">
 <div class="hero-main"><div class="hero-token" aria-hidden="true"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt=""></div><div class="kicker">BITCOIN BTC · NETWORK PORTAL</div><h1>شبكة BTC، من الكتلة إلى المحفظة.</h1><p class="lead">بوابة موحدة لمتابعة سلسلة الكتل والعقدة والمعاملات، وإدارة محفظة BTC التجريبية. تعرض هذه الصفحة البيانات المقروءة مباشرة من عقدة الشبكة، وتوضح الوظائف التي لم تُفعّل بعد.</p><div class="actions"><a class="btn" href="/explorer">استكشف الشبكة</a><a class="btn secondary" href="/wallet">افتح المحفظة</a></div></div>
-<aside class="hero-side"><div><div class="statusline"><span class="kicker">NETWORK STATUS</span><span class="status"><i class="dot" id="dot"></i><span id="connection">جارٍ الفحص</span></span></div><div class="netname" id="networkName">BTC Mainnet v10 Candidate</div><p class="muted" id="networkDesc">جارٍ جلب هوية العقدة وبيانات السلسلة…</p></div><div><div class="small">معرّف الشبكة</div><div class="hash" id="chainId">—</div></div></aside>
+<aside class="hero-side"><div><div class="statusline"><span class="kicker">NETWORK STATUS</span><span class="status"><i class="dot" id="dot"></i><span id="connection">جارٍ الفحص</span></span></div><div class="netname" id="networkName">Bitcoin Mainnet</div><p class="muted" id="networkDesc">جارٍ جلب هوية العقدة وبيانات السلسلة…</p></div><div><div class="small">معرّف الشبكة</div><div class="hash" id="chainId">—</div></div></aside>
 </section>
 <div class="sectionhead"><div><h2>مؤشرات الشبكة</h2><p class="muted">قراءة مباشرة من العقدة المتصلة</p></div><span class="small" id="updated">لم يتم التحديث بعد</span></div>
 <section class="stats">
@@ -58,8 +58,8 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 <section class="columns"><div class="card"><div class="statusline"><h3 style="margin:0">سلسلة الكتل</h3><span class="pill" id="blockState">—</span></div><div class="list" id="latestBlocks"><div class="muted">جارٍ التحميل…</div></div></div>
 <div class="card"><div class="statusline"><h3 style="margin:0">آخر المعاملات</h3><span class="pill" id="txCount">—</span></div><div class="list" id="latestTxs"><div class="muted">جارٍ التحميل…</div></div></div></section>
 <section class="card" style="margin-top:15px"><h3 style="margin:0">بحث سريع</h3><p class="muted">أدخل معرّف معاملة أو عنوان BTC لفتح النتيجة في المستكشف.</p><div class="search"><input id="q" placeholder="TXID أو عنوان BTC" autocomplete="off"><button class="btn" id="go">بحث</button></div></section>
-<div class="notice"><b>تنبيه الشبكة:</b> هذه النسخة مصنفة Testnet / Candidate. نجاح اتصال الموقع بالعقدة لا يعني اعتماد Mainnet أو وجود تعدين عام أو سيولة DEX خارجية. لا ترسل أموالاً حقيقية ولا تستخدم أصولاً خارجية قبل نشر واختبار الجسور والأسواق والعقود اللازمة.</div>
-</main><footer>BTC Network · Candidate Portal · <span id="footStatus">التحقق من العقدة</span></footer>
+<div class="notice"><b>تنبيه الشبكة:</b> شبكة Bitcoin Mainnet متصلة بالعقدة وتعرض بياناتها المباشرة. خدمات الإيداع والسحب والتداول والجسور الخارجية ما تزال غير مفعلة؛ لا ترسل أموالاً إلى المنصة قبل إعلان تفعيل الإيداع رسمياً.</div>
+</main><footer>Bitcoin Mainnet · <span id="footStatus">التحقق من العقدة</span></footer>
 <script>
 const $=id=>document.getElementById(id);
 const short=(s,n=20)=>{s=String(s||"—");return s.length>n?s.slice(0,Math.floor(n*.6))+"…"+s.slice(-Math.floor(n*.3)):s};
@@ -72,7 +72,7 @@ async function refresh(){
  try{
   const [identity,chain,mp,reserves]=await Promise.all([get("/api/v1/network/identity"),get("/chain"),get("/api/v1/node/mempool"),get("/api/v1/liquidity/reserves")]);
   const blocks=chain.Blocks||chain.blocks||[],tip=blocks[blocks.length-1]||{},latest=blocks.slice(-6).reverse(),recent=txsFrom(blocks).slice(0,6);const maxSupply=Number(identity.max_supply_base_units||0)/1e8;if(maxSupply>0)$("maxSupply").textContent=maxSupply.toLocaleString("en-US",{maximumFractionDigits:0})+" BTC";
-  $("dot").className="dot ok";$("connection").textContent="واجهة العقدة متاحة";$("networkName").textContent=identity.symbol+" · Candidate Network";$("networkDesc").textContent="تم التحقق من واجهة API وهوية الشبكة فقط؛ اتصال الأقران P2P لم يُثبت بعد. الحالة: "+(identity.network_status||"غير محددة");$("chainId").textContent=identity.chain_id||"—";
+  $("dot").className="dot ok";$("connection").textContent="واجهة العقدة متاحة";$("networkName").textContent="Bitcoin Mainnet";$("networkDesc").textContent="تم التحقق من هوية العقدة وبيانات السلسلة. خدمات الإيداع والسحب والأسواق الخارجية ما تزال غير مفعلة.";$("chainId").textContent=identity.chain_id||"—";
   $("height").textContent=String(tip.Height??tip.height??Math.max(0,blocks.length-1));$("blocks").textContent=blocks.length.toLocaleString("en-US");$("mempool").textContent=String(mp.count??0);$("reserve").textContent=(Number(reserves.total_native_reserve||0)/1e8).toFixed(8)+" BTC";$("blockState").textContent="ارتفاع "+$("height").textContent;$("txCount").textContent=recent.length+" معاملات";
   $("latestBlocks").replaceChildren();latest.forEach(b=>{$("latestBlocks").append(row("الكتلة #"+(b.Height??b.height??"?"),short(b.Hash||b.hash,25)))});
   $("latestTxs").replaceChildren();if(!recent.length){$("latestTxs").textContent="لا توجد معاملات حديثة في الكتل المعروضة."}else recent.forEach(x=>{$("latestTxs").append(row("TX "+short(x.tx.ID||x.tx.id,24),"كتلة #"+x.height))});

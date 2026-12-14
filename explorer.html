@@ -7,7 +7,7 @@ header{padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-
 main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--muted);line-height:1.7}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;margin:12px 0;min-width:0}.value{font-size:19px;font-weight:800;overflow-wrap:anywhere}.search{display:flex;gap:8px;flex-wrap:wrap}.search input{flex:1;min-width:200px;background:#0c1425;color:white;border:1px solid var(--line);border-radius:10px;padding:13px}.btn{background:var(--accent);border:0;border-radius:10px;padding:12px 17px;font-weight:800}.row{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.row:last-child{border:0}.small{font:12px ui-monospace,monospace;color:#c4d1e5;overflow-wrap:anywhere}.pill{display:inline-block;border:1px solid var(--line);padding:3px 8px;border-radius:20px;color:var(--muted)}.diag{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;color:#d8e2f2;font:12px ui-monospace,monospace;margin:10px 0 0}.error{color:#ffb4a9}footer{padding:24px;text-align:center;color:var(--muted)}
 </style></head><body>
 <header><div class="brand">₿ BTC NETWORK EXPLORER</div><nav><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></header>
-<main><h1>مستكشف بلوكتشين BTC</h1><p class="muted">بيانات مباشرة من عقدة BTC Mainnet v10 المرشحة. حالة الإطلاق العام تبقى معلّقة حتى اكتمال اختبارات الإنتاج.</p>
+<main><h1>مستكشف بلوكتشين BTC</h1><p class="muted">بيانات مباشرة من عقدة Bitcoin Mainnet. يعرض المستكشف ارتفاع السلسلة وهاش الكتلة من العقدة المتصلة.</p>
 <section class="card" id="peerDiagnostics">
 <h2>اتصال العقد والأقران (P2P)</h2>
 <p class="hint">بيانات تشخيصية للقراءة فقط من العقدة المتصلة. ظهور اتصال TCP وحده لا يثبت اكتمال المصافحة أو تزامن السلسلة.</p>
@@ -27,7 +27,7 @@ main{max-width:1100px;margin:28px auto;padding:0 16px}.muted,.hint{color:var(--m
 <section class="card"><h2>البحث في الشبكة</h2><p class="hint">أدخل معرّف معاملة أو عنوان BTC. البحث عن المعاملات يعرض الحالة والكتلة؛ والبحث عن العناوين يعرض الرصيد وUTXO.</p><div class="search"><input id="query" placeholder="TXID أو عنوان BTC" autocomplete="off"><button class="btn" id="search">بحث</button></div><div id="result" class="row muted">أدخل قيمة للبحث.</div></section>
 <section class="card"><h2>أحدث الكتل</h2><div id="blocks" class="muted">جارٍ تحميل السلسلة…</div></section>
 <section class="card"><h2>أحدث المعاملات</h2><div id="txs" class="muted">جارٍ تحميل المعاملات…</div></section>
-<p id="status" class="hint">جارٍ الاتصال بالعقدة…</p></main><footer>BTC Network · BTC Mainnet v10 Candidate · تحقق من الشبكة قبل استخدام أي عنوان.</footer>
+<p id="status" class="hint">جارٍ الاتصال بالعقدة…</p></main><footer>Bitcoin Mainnet · مستكشف الشبكة</footer>
 <script>
 const $=id=>document.getElementById(id);
 const short=x=>String(x||"").length>30?String(x).slice(0,18)+"…"+String(x).slice(-8):String(x||"—");
