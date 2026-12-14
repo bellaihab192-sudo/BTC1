@@ -12,6 +12,7 @@ on:
       - "exchange-service.integration.test.js"
       - "exchange-service.js"
       - "migrations/001_exchange_schema.sql"
+      - "migrations/002_multichain_custody_staking.sql"
       - ".github/workflows/exchange-tests.yml"
   push:
     branches:
@@ -61,6 +62,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/001_exchange_schema.sql
+      - name: Apply multi-network custody and staking schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/002_multichain_custody_staking.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
