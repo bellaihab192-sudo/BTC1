@@ -194,23 +194,45 @@ Bun.serve({
           if (!address) return Response.json({configured:false,verified:false,payoutsEnabled:false},
             {headers:noStore});
           const inspected = inspectBitcoinMainnetAddress(address);
-          const rows = await observerRegistryDb()`
-            SELECT count(*)::int AS "outputCount",
+          const db = observerRegistryDb();
+          await db`
+            INSERT INTO bitcoin_mainnet_reserve_addresses
+              (address,address_type,script_pub_key,status)
+            VALUES (${inspected.address},${inspected.addressType},${inspected.scriptPubKey},'active')
+            ON CONFLICT (address) DO UPDATE SET
+              address_type=EXCLUDED.address_type,
+              script_pub_key=EXCLUDED.script_pub_key,
+              status='active',
+              updated_at=now()
+          `;
+          const [balance,history,sync] = await Promise.all([
+            db`SELECT verified_unspent_satoshis::text AS "verifiedUnspentSatoshis",
+              verified_unspent_output_count AS "verifiedUnspentOutputCount"
+              FROM bitcoin_mainnet_reserve_balance WHERE address=${inspected.address}`,
+            db`SELECT count(*)::int AS "historicalOutputCount",
               coalesce(sum(amount_satoshis),0)::text AS "grossConfirmedReceivedSats",
               max(confirmations)::int AS "maxConfirmations",
               max(source_observed_at) AS "lastObservedAt"
-            FROM bitcoin_mainnet_observations
-            WHERE script_pub_key=${inspected.scriptPubKey}
-              AND state='confirmed_observation' AND proof_verified=true
-              AND confirmations >= 6
-          `;
+              FROM bitcoin_mainnet_observations
+              WHERE script_pub_key=${inspected.scriptPubKey}
+                AND state='confirmed_observation' AND proof_verified=true
+                AND confirmations >= 6`,
+            db`SELECT status,"node_chain" AS chain,"node_height" AS height,
+              finished_at AS "finishedAt",error_code AS "errorCode"
+              FROM bitcoin_mainnet_reserve_sync_runs ORDER BY started_at DESC LIMIT 1`
+          ]);
+          const verified = BigInt(balance[0]?.verifiedUnspentSatoshis || "0");
           return Response.json({configured:true,address:inspected.address,network:"bitcoin-mainnet",
-            observationCount:rows[0].outputCount,
-            grossConfirmedReceivedSats:rows[0].grossConfirmedReceivedSats,
-            maxConfirmations:rows[0].maxConfirmations || 0,
-            lastObservedAt:rows[0].lastObservedAt,
-            currentUtxoBalanceVerified:false,spendabilityVerified:false,payoutsEnabled:false,
-            note:"This is historical confirmed-output observation only. Spent outputs and current UTXO ownership are not reconciled; this value is not spendable reserve."},
+            historicalOutputCount:history[0].historicalOutputCount,
+            grossConfirmedReceivedSats:history[0].grossConfirmedReceivedSats,
+            maxConfirmations:history[0].maxConfirmations || 0,
+            lastObservedAt:history[0].lastObservedAt,
+            verifiedUnspentSatoshis:verified.toString(),
+            verifiedUnspentOutputCount:balance[0]?.verifiedUnspentOutputCount || 0,
+            reserveSync:sync[0] || null,
+            currentUtxoBalanceVerified:verified > 0,
+            spendabilityVerified:false,payoutsEnabled:false,
+            note:"Only proof-verified, confirmed_unspent UTXOs are counted. Historical observations are not treated as spendable reserve. Payouts remain disabled until independent spendability and custody controls pass."},
             {headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/mining/payout-status" && req.method === "GET") {
