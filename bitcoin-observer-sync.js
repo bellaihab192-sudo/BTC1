@@ -27,7 +27,7 @@ export function validateEvent(ev) {
   if (ev.script_pub_key !== undefined && !/^(?:[0-9a-f]{2})+$/.test(ev.script_pub_key)) return false;
   if (!ev.observed_at || !Number.isFinite(Date.parse(ev.observed_at))) return false;
   if (ev.state === "confirmed_observation" &&
-      (!ev.proof_verified || !ev.block_hash || ev.block_height === undefined ||
+      (ev.confirmations < 1 || !ev.proof_verified || !ev.block_hash || ev.block_height === undefined ||
        ev.amount_satoshis === undefined || !ev.script_pub_key)) return false;
   return true;
 }
