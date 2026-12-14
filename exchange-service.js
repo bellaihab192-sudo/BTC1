@@ -25,7 +25,7 @@ function fmt(n) {
   return fraction ? whole + "." + fraction : String(whole);
 }
 function mul(a,b) { return a * b / SCALE; }
-function toBaseUnits(value18, decimals, field) {
+export function toBaseUnits(value18, decimals, field = "amount") {
   const d = Number(decimals);
   if (!Number.isInteger(d) || d < 0 || d > 18) throw Object.assign(new Error("unsupported asset precision"),{status:400});
   const divisor = 10n ** BigInt(18-d);
