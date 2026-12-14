@@ -399,3 +399,25 @@ export async function listUserStakingPositions(userId, limit = 50) {
     ORDER BY s.created_at DESC LIMIT ${safeHistoryLimit(limit)}
   `;
 }
+
+
+// Return only the authenticated user's active deposit destinations.
+// Script material and custody metadata are intentionally never exposed.
+export async function listUserDepositAddresses(userId, networkId = "bitcoin-mainnet") {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const safeNetwork = typeof networkId === "string" && /^[a-z0-9-]{2,64}$/.test(networkId)
+    ? networkId : "bitcoin-mainnet";
+  const client = db();
+  return client`
+    SELECT d.id::text AS id, d.address, d.memo_tag AS "memoTag",
+      a.symbol AS asset, n.id AS "networkId", n.display_name AS network,
+      d.created_at AS "createdAt"
+    FROM user_deposit_addresses d
+    JOIN exchange_assets a ON a.id=d.asset_id
+    JOIN exchange_networks n ON n.id=d.network_id
+    WHERE d.user_id=${userId} AND d.network_id=${safeNetwork}
+      AND d.status='active'
+    ORDER BY d.created_at DESC
+    LIMIT 50
+  `;
+}
