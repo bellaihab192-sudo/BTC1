@@ -21,6 +21,7 @@ try {
     new URL("./financial_rails.sql", import.meta.url),
     new URL("../migrations/001_exchange_schema.sql", import.meta.url),
     new URL("../migrations/002_multichain_custody_staking.sql", import.meta.url),
+    new URL("../migrations/003_bitcoin_observer_sync.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -40,7 +41,8 @@ try {
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
-      to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards
+      to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
+      to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
