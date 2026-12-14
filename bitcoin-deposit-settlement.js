@@ -11,6 +11,77 @@ function db() {
 
 function uuid() { return crypto.randomUUID(); }
 
+async function recordPlatformDepositObservation(tx, observation) {
+  // Reorg events may omit the output script; reconcile them by the stable
+  // outpoint identity if it was already recorded.
+  if (observation.state === "reorged") {
+    const existing = await tx`
+      SELECT id FROM platform_chain_deposits
+      WHERE network_id='bitcoin-mainnet' AND txid=${observation.txid}
+        AND output_index=${observation.vout}
+      FOR UPDATE
+    `;
+    if (existing[0]) {
+      await tx`
+        UPDATE platform_chain_deposits
+        SET state='reorged', status='reorged', confirmations=0,
+            proof_verified=FALSE, last_observed_at=${new Date(observation.observed_at)},
+            updated_at=now()
+        WHERE id=${existing[0].id}
+      `;
+      return true;
+    }
+  }
+
+  if (!observation.script_pub_key) return false;
+  const addresses = await tx`
+    SELECT p.id, n.confirmations_required
+    FROM platform_deposit_addresses p
+    JOIN exchange_networks n ON n.id=p.network_id
+    JOIN exchange_assets a ON a.id=p.asset_id
+    WHERE p.network_id='bitcoin-mainnet' AND p.asset_id='bitcoin-mainnet'
+      AND p.status='active' AND n.id='bitcoin-mainnet' AND a.id='bitcoin-mainnet'
+      AND lower(p.script_pub_key)=lower(${observation.script_pub_key})
+    LIMIT 1
+    FOR UPDATE OF p
+  `;
+  if (!addresses[0]) return false;
+
+  const address = addresses[0];
+  const confirmed = observation.state === "confirmed_observation" &&
+    observation.proof_verified === true &&
+    observation.confirmations >= Number(address.confirmations_required);
+  const status = observation.state === "reorged" ? "reorged" :
+    confirmed ? "confirmed_unassigned" :
+    observation.confirmations > 0 ? "confirming" : "detected";
+  const observedAt = new Date(observation.observed_at);
+
+  await tx`
+    INSERT INTO platform_chain_deposits
+      (network_id, asset_id, platform_deposit_address_id, txid, output_index,
+       amount_satoshis, state, confirmations, block_hash, block_height,
+       proof_verified, status, first_observed_at, last_observed_at)
+    VALUES
+      ('bitcoin-mainnet', 'bitcoin-mainnet', ${address.id}, ${observation.txid},
+       ${observation.vout}, ${observation.amount_satoshis ?? null},
+       ${observation.state}, ${observation.confirmations},
+       ${observation.block_hash || null}, ${observation.block_height ?? null},
+       ${observation.proof_verified}, ${status}, ${observedAt}, ${observedAt})
+    ON CONFLICT (network_id, txid, output_index) DO UPDATE SET
+      amount_satoshis=COALESCE(EXCLUDED.amount_satoshis, platform_chain_deposits.amount_satoshis),
+      state=EXCLUDED.state,
+      confirmations=EXCLUDED.confirmations,
+      block_hash=COALESCE(EXCLUDED.block_hash, platform_chain_deposits.block_hash),
+      block_height=COALESCE(EXCLUDED.block_height, platform_chain_deposits.block_height),
+      proof_verified=EXCLUDED.proof_verified,
+      status=EXCLUDED.status,
+      last_observed_at=EXCLUDED.last_observed_at,
+      updated_at=now()
+    WHERE EXCLUDED.last_observed_at >= platform_chain_deposits.last_observed_at
+  `;
+  return true;
+}
+
 async function ensureUserAvailableAccount(tx, userId) {
   await tx`
     INSERT INTO ledger_accounts (owner_user_id, asset_id, account_type)
@@ -113,7 +184,7 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
     ORDER BY source_observed_at ASC
     LIMIT 1000
   `;
-  let examined = 0, discovered = 0, credited = 0, reversed = 0, deferred = 0;
+  let examined = 0, discovered = 0, credited = 0, reversed = 0, platformUnassigned = 0, deferred = 0;
 
   for (const candidate of candidates) {
     const result = await client.begin(async tx => {
@@ -146,7 +217,10 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
       } : null;
 
       if (observation.state === "reorged") {
-        if (!deposit) return "deferred";
+        if (!deposit) {
+          return await recordPlatformDepositObservation(tx, observation)
+            ? "platform_unassigned" : "deferred";
+        }
         return await reverseDeposit(tx, deposit) ? "reversed" : "deferred";
       }
 
@@ -163,6 +237,11 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
         LIMIT 1
         FOR UPDATE OF a
       `;
+
+      if (!matches[0]) {
+        return await recordPlatformDepositObservation(tx, observation)
+          ? "platform_unassigned" : "deferred";
+      }
 
       // A temporary observer state (e.g. "confirming" while the next scan
       // refreshes) is not sufficient evidence of a chain reorg. Reverse only
@@ -266,8 +345,9 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
     examined++;
     if (result === "credited") credited++;
     else if (result === "reversed") reversed++;
+    else if (result === "platform_unassigned") platformUnassigned++;
     else deferred++;
   }
 
-  return {examined, discovered, credited, reversed, deferred};
+  return {examined, discovered, credited, reversed, platformUnassigned, deferred};
 }
