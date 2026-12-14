@@ -24,9 +24,10 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Run exchange unit tests
-        run: bun test exchange-engine.test.js
+        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
