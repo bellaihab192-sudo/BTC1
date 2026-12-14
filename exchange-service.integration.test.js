@@ -45,9 +45,9 @@ async function fund(userId, assetId, amount) {
 describe("PostgreSQL exchange execution", () => {
   test("reserves funds, settles maker-price trades, and releases cancelled remainder", async () => {
     if (!enabled) return;
-    await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals)
-      VALUES (${BASE},'CI Bitcoin','CIBTC','ci',8),(${QUOTE},'CI Dollar','CIUSD','ci',2)
-      ON CONFLICT(id) DO UPDATE SET decimals=EXCLUDED.decimals`;
+    await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals,trading_enabled)
+      VALUES (${BASE},'CI Bitcoin','CIBTC','ci',8,TRUE),(${QUOTE},'CI Dollar','CIUSD','ci',2,TRUE)
+      ON CONFLICT(id) DO UPDATE SET decimals=EXCLUDED.decimals,trading_enabled=TRUE`;
     await sql`INSERT INTO exchange_markets(id,base_asset_id,quote_asset_id,price_tick,quantity_step,min_quantity,status)
       VALUES (${MARKET},${BASE},${QUOTE},'0.01','0.00000001','0.00000001','active')
       ON CONFLICT(id) DO UPDATE SET status='active'`;
