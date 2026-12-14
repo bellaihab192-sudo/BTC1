@@ -189,6 +189,27 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/mining/payout-status" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const db = observerRegistryDb();
+          const [rewards,requests] = await Promise.all([
+            db`SELECT id,reward_atomic::text AS "rewardAtomic",status,
+              source_block_hash AS "sourceBlockHash",created_at AS "createdAt",matured_at AS "maturedAt"
+              FROM network_mining_rewards
+              WHERE user_id=${auth.user.id} AND network_id='btc-independent-mainnet'
+              ORDER BY created_at DESC LIMIT 100`,
+            db`SELECT id,source_reward_id AS "rewardId",payout_address AS "payoutAddress",
+              source_reward_atomic::text AS "sourceRewardAtomic",requested_btc_sats::text AS "requestedBtcSats",
+              status,reserve_proof_txid AS "reserveProofTxid",payout_txid AS "payoutTxid",
+              confirmations,created_at AS "createdAt",confirmed_at AS "confirmedAt"
+              FROM bitcoin_mainnet_mining_payout_requests
+              WHERE user_id=${auth.user.id} ORDER BY created_at DESC LIMIT 100`
+          ]);
+          return Response.json({network:"btc-independent-mainnet",payoutNetwork:"bitcoin-mainnet",
+            rewards,requests,conversionRateConfigured:false,payoutsEnabled:false},
+            {headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/mining/payout-request" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
