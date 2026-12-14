@@ -8,6 +8,7 @@ on:
       - "server.js"
       - "account-api.js"
       - "exchange-service.test.js"
+      - "exchange-service.integration.test.js"
       - "exchange-service.js"
       - "migrations/001_exchange_schema.sql"
       - ".github/workflows/exchange-tests.yml"
@@ -57,3 +58,12 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/001_exchange_schema.sql
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install Bun dependencies
+        run: bun install
+      - name: Run PostgreSQL-backed account and exchange tests
+        env:
+          DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
+        run: bun test
