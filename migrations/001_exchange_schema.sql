@@ -2,18 +2,6 @@
 -- Apply only after a persistent PostgreSQL service is provisioned.
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS exchange_users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  email_verified_at TIMESTAMPTZ,
-  mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','active','suspended','closed')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 CREATE TABLE IF NOT EXISTS exchange_assets (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -40,7 +28,7 @@ CREATE TABLE IF NOT EXISTS exchange_markets (
 
 CREATE TABLE IF NOT EXISTS ledger_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_user_id UUID REFERENCES exchange_users(id),
+  owner_user_id UUID REFERENCES app_users(id),
   asset_id TEXT NOT NULL REFERENCES exchange_assets(id),
   account_type TEXT NOT NULL CHECK (account_type IN ('user_available','user_locked','custody','fee_revenue','clearing')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -81,7 +69,7 @@ CREATE INDEX IF NOT EXISTS ledger_entries_transaction_idx
 
 CREATE TABLE IF NOT EXISTS exchange_orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES exchange_users(id),
+  user_id UUID NOT NULL REFERENCES app_users(id),
   market_id TEXT NOT NULL REFERENCES exchange_markets(id),
   client_order_id TEXT,
   side TEXT NOT NULL CHECK (side IN ('buy','sell')),
@@ -119,7 +107,7 @@ CREATE INDEX IF NOT EXISTS exchange_trades_market_created_idx
   ON exchange_trades(market_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS exchange_idempotency_keys (
-  user_id UUID NOT NULL REFERENCES exchange_users(id),
+  user_id UUID NOT NULL REFERENCES app_users(id),
   idempotency_key TEXT NOT NULL,
   request_hash TEXT NOT NULL,
   response JSONB,
