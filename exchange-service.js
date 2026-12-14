@@ -1,0 +1,253 @@
+import postgres from "postgres";
+import { matchLimitOrder } from "./exchange-engine.js";
+
+const DATABASE_URL = Bun.env.DATABASE_URL || "";
+const SCALE = 10n ** 18n;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,18})?$/;
+let sql;
+
+function db() {
+  if (!DATABASE_URL) throw Object.assign(new Error("DATABASE_URL is not configured"), { status: 503 });
+  if (!sql) sql = postgres(DATABASE_URL, { max: 10, idle_timeout: 20, connect_timeout: 10 });
+  return sql;
+}
+function units(value, field, allowZero = false) {
+  const s = String(value);
+  if (!DECIMAL.test(s)) throw Object.assign(new Error("invalid " + field), { status: 400 });
+  const [whole, fraction = ""] = s.split(".");
+  const n = BigInt(whole) * SCALE + BigInt((fraction + "0".repeat(18)).slice(0,18));
+  if (allowZero ? n < 0n : n <= 0n) throw Object.assign(new Error("invalid " + field), { status: 400 });
+  return n;
+}
+function fmt(n) {
+  const whole = n / SCALE;
+  const fraction = (n % SCALE).toString().padStart(18,"0").replace(/0+$/,"");
+  return fraction ? whole + "." + fraction : String(whole);
+}
+function mul(a,b) { return a * b / SCALE; }
+export function toBaseUnits(value18, decimals, field = "amount") {
+  const d = Number(decimals);
+  if (!Number.isInteger(d) || d < 0 || d > 18) throw Object.assign(new Error("unsupported asset precision"),{status:400});
+  const divisor = 10n ** BigInt(18-d);
+  if (value18 % divisor !== 0n) throw Object.assign(new Error(field + " exceeds asset precision"),{status:400});
+  return value18 / divisor;
+}
+function uuid() { return crypto.randomUUID(); }
+
+async function account(tx, userId, assetId, type) {
+  await tx`
+    INSERT INTO ledger_accounts (owner_user_id, asset_id, account_type)
+    VALUES (${userId}, ${assetId}, ${type})
+    ON CONFLICT (owner_user_id, asset_id, account_type)
+      WHERE owner_user_id IS NOT NULL DO NOTHING
+  `;
+  const rows = await tx`
+    SELECT id FROM ledger_accounts
+    WHERE owner_user_id = ${userId} AND asset_id = ${assetId} AND account_type = ${type}
+    FOR UPDATE
+  `;
+  return rows[0].id;
+}
+
+async function journal(tx, referenceType, referenceId, postings) {
+  const journalId = uuid();
+  await tx`INSERT INTO ledger_journals (id, reference_type, reference_id, status)
+    VALUES (${journalId}, ${referenceType}, ${referenceId}, 'pending')`;
+  for (const p of postings) {
+    if (p.amount === 0n) continue;
+    await tx`INSERT INTO ledger_postings (id, journal_id, account_id, asset_key, amount_base_units)
+      VALUES (${uuid()}, ${journalId}, ${p.accountId}, ${p.assetKey}, ${p.amount.toString()})`;
+  }
+  await tx`UPDATE ledger_journals SET status = 'posted' WHERE id = ${journalId}`;
+  return journalId;
+}
+
+async function ensureAccounts(tx, userId, market) {
+  return {
+    baseAvailable: await account(tx,userId,market.base_asset_id,"user_available"),
+    baseLocked: await account(tx,userId,market.base_asset_id,"user_locked"),
+    quoteAvailable: await account(tx,userId,market.quote_asset_id,"user_available"),
+    quoteLocked: await account(tx,userId,market.quote_asset_id,"user_locked")
+  };
+}
+
+async function availableBalance(tx, accountId, assetId) {
+  const rows = await tx`SELECT COALESCE(SUM(amount_base_units),0)::text AS balance
+    FROM ledger_postings WHERE account_id = ${accountId} AND asset_key = ${assetId}`;
+  return BigInt(rows[0].balance);
+}
+
+export async function listExchangeMarkets() {
+  const client = db();
+  return client`
+    SELECT m.id, m.status, b.symbol AS base_symbol, q.symbol AS quote_symbol,
+      m.price_tick::text, m.quantity_step::text, m.min_quantity::text
+    FROM exchange_markets m
+    JOIN exchange_assets b ON b.id = m.base_asset_id
+    JOIN exchange_assets q ON q.id = m.quote_asset_id
+    WHERE m.status = 'active' ORDER BY m.id
+  `;
+}
+
+export async function getExchangeOrderBook(marketId, depth = 25) {
+  if (!marketId || marketId.length > 80) throw Object.assign(new Error("invalid market"),{status:400});
+  const client = db();
+  const safeDepth = Math.max(1,Math.min(50,Number(depth)||25));
+  const rows = await client`
+    SELECT side, price::text, SUM(quantity-filled_quantity)::text AS quantity,
+      COUNT(*)::int AS orders
+    FROM exchange_orders
+    WHERE market_id = ${marketId} AND status IN ('open','partially_filled')
+    GROUP BY side, price
+    ORDER BY side, CASE WHEN side='buy' THEN price END DESC,
+      CASE WHEN side='sell' THEN price END ASC
+  `;
+  return {
+    bids: rows.filter(r=>r.side==="buy").slice(0,safeDepth),
+    asks: rows.filter(r=>r.side==="sell").slice(0,safeDepth)
+  };
+}
+
+export async function placeLimitOrder({ userId, marketId, side, price, quantity, idempotencyKey }) {
+  if (!userId || !marketId || !["buy","sell"].includes(side)) throw Object.assign(new Error("invalid order"),{status:400});
+  if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 128)
+    throw Object.assign(new Error("Idempotency-Key header required"),{status:400});
+  const priceUnits = units(price,"price"), quantityUnits = units(quantity,"quantity");
+  const client = db();
+  return client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${marketId}))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":" + idempotencyKey}))`;
+    const prior = await tx`SELECT response, request_hash FROM exchange_idempotency_keys
+      WHERE user_id=${userId} AND idempotency_key=${idempotencyKey} FOR UPDATE`;
+    const requestHash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode([marketId,side,fmt(priceUnits),fmt(quantityUnits)].join("|")));
+    const hashHex = [...new Uint8Array(requestHash)].map(x=>x.toString(16).padStart(2,"0")).join("");
+    if (prior[0]) {
+      if (prior[0].request_hash !== hashHex) throw Object.assign(new Error("idempotency key reused with different order"),{status:409});
+      if (prior[0].response) return prior[0].response;
+    } else {
+      await tx`INSERT INTO exchange_idempotency_keys (user_id,idempotency_key,request_hash)
+        VALUES (${userId},${idempotencyKey},${hashHex})`;
+    }
+    const markets = await tx`SELECT m.*, b.symbol AS base_symbol, q.symbol AS quote_symbol,
+      b.decimals AS base_decimals, q.decimals AS quote_decimals
+      FROM exchange_markets m JOIN exchange_assets b ON b.id=m.base_asset_id
+      JOIN exchange_assets q ON q.id=m.quote_asset_id
+      WHERE m.id=${marketId} AND m.status='active' FOR UPDATE OF m`;
+    const market = markets[0];
+    if (!market) throw Object.assign(new Error("market unavailable"),{status:404});
+    if (priceUnits % units(market.price_tick,"price tick") !== 0n ||
+        quantityUnits % units(market.quantity_step,"quantity step") !== 0n ||
+        quantityUnits < units(market.min_quantity,"minimum quantity"))
+      throw Object.assign(new Error("price or quantity does not meet market increments"),{status:400});
+    const accounts = await ensureAccounts(tx,userId,market);
+    const reserve = side==="buy"
+      ? toBaseUnits(mul(priceUnits,quantityUnits),market.quote_decimals,"quote reserve")
+      : toBaseUnits(quantityUnits,market.base_decimals,"base quantity");
+    toBaseUnits(quantityUnits,market.base_decimals,"base quantity");
+    const reserveAsset = side==="buy" ? market.quote_asset_id : market.base_asset_id;
+    const availableAccount = side==="buy" ? accounts.quoteAvailable : accounts.baseAvailable;
+    const lockedAccount = side==="buy" ? accounts.quoteLocked : accounts.baseLocked;
+    const balance = await availableBalance(tx,availableAccount,reserveAsset);
+    if (balance < reserve) throw Object.assign(new Error("insufficient available balance"),{status:409});
+    const orderId = uuid();
+    await tx`INSERT INTO exchange_orders (id,user_id,market_id,client_order_id,side,order_type,price,quantity)
+      VALUES (${orderId},${userId},${marketId},${idempotencyKey},${side},'limit',${fmt(priceUnits)},${fmt(quantityUnits)})`;
+    await journal(tx,"exchange_order_reserve",orderId,[
+      {accountId:availableAccount,assetKey:reserveAsset,amount:-reserve},
+      {accountId:lockedAccount,assetKey:reserveAsset,amount:reserve}
+    ]);
+
+    const restingRows = await tx`SELECT id::text,user_id::text,market_id,side,price::text,quantity::text,
+      (quantity-filled_quantity)::text AS remaining_quantity,status,created_at
+      FROM exchange_orders
+      WHERE market_id=${marketId} AND side=${side==="buy"?"sell":"buy"}
+        AND status IN ('open','partially_filled') AND user_id <> ${userId}
+        AND ((${side}='buy' AND price <= ${fmt(priceUnits)}) OR (${side}='sell' AND price >= ${fmt(priceUnits)}))
+      ORDER BY CASE WHEN ${side}='buy' THEN price END ASC,
+        CASE WHEN ${side}='sell' THEN price END DESC, created_at ASC, id ASC
+      FOR UPDATE`;
+    const makerOrders = restingRows.map(r=>({
+      id:r.id, userId:r.user_id, marketId:r.market_id, side:r.side, price:r.price,
+      quantity:r.quantity, remainingQuantity:r.remaining_quantity, status:r.status, createdAt:r.created_at
+    }));
+    const incoming = {id:orderId,userId,marketId,side,price:fmt(priceUnits),quantity:fmt(quantityUnits),
+      remainingQuantity:fmt(quantityUnits),createdAt:new Date().toISOString()};
+    const matched = matchLimitOrder(incoming,makerOrders);
+    let incomingFilled = 0n;
+    const makerFilled = new Map();
+    for (const trade of matched.trades) {
+      const maker = makerOrders.find(o=>o.id===trade.makerOrderId);
+      const buyer = side==="buy" ? incoming : maker;
+      const seller = side==="sell" ? incoming : maker;
+      const buyerAccounts = await ensureAccounts(tx,buyer.userId,market);
+      const sellerAccounts = await ensureAccounts(tx,seller.userId,market);
+      const q = units(trade.quantity,"trade quantity"), p = units(trade.price,"trade price");
+      const baseQuantity = toBaseUnits(q,market.base_decimals,"trade quantity");
+      const cost = toBaseUnits(mul(p,q),market.quote_decimals,"trade quote amount");
+      const buyerReserve = toBaseUnits(mul(units(buyer.price,"buyer limit price"),q),market.quote_decimals,"buyer quote reserve");
+      const refund = buyerReserve-cost;
+      const tradeId = uuid();
+      const buyerQuote = [
+        {accountId:buyerAccounts.quoteLocked,assetKey:market.quote_asset_id,amount:-buyerReserve},
+        {accountId:buyerAccounts.quoteAvailable,assetKey:market.quote_asset_id,amount:refund},
+        {accountId:sellerAccounts.quoteAvailable,assetKey:market.quote_asset_id,amount:cost}
+      ];
+      const basePostings = [
+        {accountId:sellerAccounts.baseLocked,assetKey:market.base_asset_id,amount:-baseQuantity},
+        {accountId:buyerAccounts.baseAvailable,assetKey:market.base_asset_id,amount:baseQuantity}
+      ];
+      const journalId = await journal(tx,"exchange_trade",tradeId,[...buyerQuote,...basePostings]);
+      await tx`INSERT INTO exchange_trades (id,market_id,maker_order_id,taker_order_id,price,quantity,ledger_journal_id)
+        VALUES (${tradeId},${marketId},${trade.makerOrderId},${orderId},${trade.price},${trade.quantity},${journalId})`;
+      incomingFilled += q;
+      makerFilled.set(maker.id,(makerFilled.get(maker.id)||0n)+q);
+    }
+    for (const maker of makerOrders) {
+      const filled = makerFilled.get(maker.id);
+      if (!filled) continue;
+      const newFilled = units(maker.quantity,"maker quantity")-units(maker.remainingQuantity,"maker remaining")+filled;
+      const newRemaining = units(maker.quantity,"maker quantity")-newFilled;
+      await tx`UPDATE exchange_orders SET filled_quantity=${fmt(newFilled)},
+        status=${newRemaining===0n?"filled":"partially_filled"},updated_at=now() WHERE id=${maker.id}`;
+    }
+    const finalFilled = incomingFilled;
+    const remaining = quantityUnits-finalFilled;
+    await tx`UPDATE exchange_orders SET filled_quantity=${fmt(finalFilled)},
+      status=${remaining===0n?"filled":finalFilled>0n?"partially_filled":"open"},updated_at=now()
+      WHERE id=${orderId}`;
+    const response = {orderId,marketId,side,price:fmt(priceUnits),quantity:fmt(quantityUnits),
+      filledQuantity:fmt(finalFilled),remainingQuantity:fmt(remaining),
+      status:remaining===0n?"filled":finalFilled>0n?"partially_filled":"open",
+      trades:matched.trades.length};
+    await tx`UPDATE exchange_idempotency_keys SET response=${tx.json(response)}
+      WHERE user_id=${userId} AND idempotency_key=${idempotencyKey}`;
+    return response;
+  });
+}
+
+export async function cancelLimitOrder({ userId, orderId }) {
+  if (!userId || !orderId) throw Object.assign(new Error("invalid order"),{status:400});
+  const client=db();
+  return client.begin(async tx=>{
+    const rows=await tx`SELECT o.*,m.base_asset_id,m.quote_asset_id,b.decimals AS base_decimals,q.decimals AS quote_decimals
+      FROM exchange_orders o JOIN exchange_markets m ON m.id=o.market_id
+      JOIN exchange_assets b ON b.id=m.base_asset_id JOIN exchange_assets q ON q.id=m.quote_asset_id
+      WHERE o.id=${orderId} AND o.user_id=${userId} FOR UPDATE OF o`;
+    const order=rows[0];
+    if(!order) throw Object.assign(new Error("order not found"),{status:404});
+    if(!["open","partially_filled"].includes(order.status)) return {orderId,status:order.status};
+    const remaining=units(order.quantity,"quantity")-units(order.filled_quantity,"filled quantity",true);
+    const assetId=order.side==="buy"?order.quote_asset_id:order.base_asset_id;
+    const locked=await account(tx,userId,assetId,"user_locked");
+    const available=await account(tx,userId,assetId,"user_available");
+    const release=order.side==="buy"
+      ? toBaseUnits(mul(units(order.price,"price"),remaining),order.quote_decimals,"quote release")
+      : toBaseUnits(remaining,order.base_decimals,"base release");
+    await journal(tx,"exchange_order_cancel",order.id,[
+      {accountId:locked,assetKey:assetId,amount:-release},
+      {accountId:available,assetKey:assetId,amount:release}
+    ]);
+    await tx`UPDATE exchange_orders SET status='cancelled',updated_at=now() WHERE id=${orderId}`;
+    return {orderId,status:"cancelled",released:fmt(release),assetId};
+  });
+}

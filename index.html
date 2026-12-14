@@ -35,7 +35,7 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 @media(max-width:560px){main{padding:22px 14px 40px}.nav{padding:13px 14px}.hero-main{padding:25px 20px}.hero-side{padding:19px}.columns,.cards{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:14px}.stat strong{font-size:20px}nav{gap:12px}.sectionhead{align-items:start;flex-direction:column}.search{flex-direction:column}.btn{width:100%}}
 </style></head>
 <body>
-<header><div class="nav"><a class="brand" href="/"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="BTC"><span>BTC NETWORK</span></a><nav><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="/api/v1/network/identity">هوية الشبكة ↗</a></nav></div></header>
+<header><div class="nav"><a class="brand" href="/"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="BTC"><span>BTC NETWORK</span></a><nav><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="/exchange">منصة التداول</a><a href="/api/v1/network/identity">هوية الشبكة ↗</a></nav></div></header>
 <main>
 <section class="hero">
 <div class="hero-main"><div class="hero-token" aria-hidden="true"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt=""></div><div class="kicker">BITCOIN BTC · NETWORK PORTAL</div><h1>شبكة BTC، من الكتلة إلى المحفظة.</h1><p class="lead">بوابة موحدة لمتابعة سلسلة الكتل والعقدة والمعاملات، وإدارة محفظة BTC التجريبية. تعرض هذه الصفحة البيانات المقروءة مباشرة من عقدة الشبكة، وتوضح الوظائف التي لم تُفعّل بعد.</p><div class="actions"><a class="btn" href="/explorer">استكشف الشبكة</a><a class="btn secondary" href="/wallet">افتح المحفظة</a></div></div>
@@ -49,7 +49,7 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 <div class="stat"><label>احتياطي BTC الأصلي</label><strong id="reserve">—</strong><div class="sub">ساتوشي في UTXO المخصصة</div></div><div class="stat"><label>الحد الأقصى للمعروض</label><strong id="maxSupply">21,000,000 BTC</strong><div class="sub">حد الإصدار في بروتوكول المرشح</div></div><div class="stat"><label>السعر الرسمي المرجعي</label><strong id="targetPrice">$64,000</strong><div class="sub">قيمة مرجعية يحددها المشروع لكل BTC؛ ليست سعراً سوقياً أو سعراً قابلاً للتنفيذ</div></div>
 </section>
 <div class="sectionhead"><div><h2>خدمات الشبكة</h2><p class="muted">افتح الخدمة المطلوبة</p></div></div>
-<section class="cards">
+<section class="cards">\n<a class="card" href="/exchange"><div class="ico">⇄</div><h3>منصة التداول المركزية</h3><p>واجهة الأسواق ودفتر الأوامر ونموذج أوامر التداول؛ التنفيذ الحقيقي سيُفتح بعد تشغيل محرك التداول والحسابات الدائمة.</p><span class="link">فتح منصة التداول ←</span></a>
 <a class="card" href="/explorer"><div class="ico">⌕</div><h3>مستكشف البلوكتشين</h3><p>تتبع الكتل والمعاملات، وابحث عن عنوان BTC وتحقق من الرصيد والتأكيدات.</p><span class="link">فتح المستكشف ←</span></a>
 <a class="card" href="/wallet"><div class="ico">◈</div><h3>محفظة BTC</h3><p>إنشاء محفظة محلية ونسخة احتياطية مشفرة، واستقبال وإرسال المعاملات الموقعة.</p><span class="link">فتح المحفظة ←</span></a>
 <a class="card" href="/swap"><div class="ico">⇄</div><h3>منصة التبديل</h3><p>عرض الأصول ومسارات التداول المتاحة. لا يتم إظهار سعر أو سيولة قبل التحقق الفعلي.</p><span class="link">فتح التبديل ←</span></a>

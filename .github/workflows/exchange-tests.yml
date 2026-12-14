@@ -1,0 +1,72 @@
+name: Exchange engine tests
+
+on:
+  pull_request:
+    paths:
+      - "exchange-engine.js"
+      - "exchange-engine.test.js"
+      - "server.js"
+      - "exchange.html"
+      - "account-api.js"
+      - "exchange-service.test.js"
+      - "exchange-service.integration.test.js"
+      - "exchange-service.js"
+      - "migrations/001_exchange_schema.sql"
+      - ".github/workflows/exchange-tests.yml"
+  push:
+    branches:
+      - "feature/centralized-exchange-ui"
+
+jobs:
+  exchange-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install project dependencies
+        run: bun install
+      - name: Run exchange engine tests
+        run: bun test
+      - name: Build official web server
+        run: bun build server.js --target=bun --outdir /tmp/btc-web-build
+  postgres-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: btc
+          POSTGRES_PASSWORD: btc-ci-password
+          POSTGRES_DB: btc_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U btc -d btc_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply financial foundation migration
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f db/financial_rails.sql
+      - name: Apply exchange schema and ledger constraints
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/001_exchange_schema.sql
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install Bun dependencies
+        run: bun install
+      - name: Run PostgreSQL-backed account and exchange tests
+        env:
+          DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
+        run: bun test

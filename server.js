@@ -1,3 +1,5 @@
+import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -148,6 +150,42 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    const accountResponse = await handleAccountRequest(req);
+    if (accountResponse) return accountResponse;
+    if (url.pathname.startsWith("/api/v1/exchange/")) {
+      const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
+      try {
+        if (url.pathname === "/api/v1/exchange/markets" && req.method === "GET") {
+          return Response.json({markets:await listExchangeMarkets()},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/book" && req.method === "GET") {
+          return Response.json(await getExchangeOrderBook(url.searchParams.get("market") || "",url.searchParams.get("depth")),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/orders" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 8192) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const result = await placeLimitOrder({
+            userId:auth.user.id, marketId:body.marketId, side:body.side,
+            price:body.price, quantity:body.quantity,
+            idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json(result,{status:201,headers:noStore});
+        }
+        const cancelMatch = url.pathname.match(/^[/]api[/]v1[/]exchange[/]orders[/]([0-9a-f-]{36})[/]cancel$/i);
+        if (cancelMatch && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json(await cancelLimitOrder({userId:auth.user.id,orderId:cancelMatch[1]}),{headers:noStore});
+        }
+        return fail("exchange route or method not available",405);
+      } catch (error) {
+        return fail(error?.status && error.status < 500 ? error.message : "exchange service unavailable",error?.status || 500);
+      }
+    }
     if (url.pathname === "/health" || url.pathname === "/healthz")
       return Response.json({status:"ok",service:"btc-official-web"},{headers:noStore});
     if (url.pathname === "/api/mainnet/status" || url.pathname === "/api/v1/bitcoin/mainnet/status") {
@@ -181,7 +219,7 @@ Bun.serve({
       const page = await Bun.file("index.html").text();
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
     }
-    if (["/explorer","/wallet","/swap"].includes(url.pathname)) {
+    if (["/explorer","/wallet","/swap","/exchange"].includes(url.pathname)) {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
       try {
         const page = await Bun.file(url.pathname.slice(1) + ".html").text();

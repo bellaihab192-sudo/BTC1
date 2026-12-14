@@ -1,0 +1,166 @@
+import postgres from "postgres";
+
+const DATABASE_URL = Bun.env.DATABASE_URL || "";
+const SESSION_COOKIE = "btc_session";
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let sql;
+const attempts = new Map();
+
+function db() {
+  if (!DATABASE_URL) return null;
+  if (!sql) sql = postgres(DATABASE_URL, { max: 10, idle_timeout: 20, connect_timeout: 10 });
+  return sql;
+}
+
+function json(data, status = 200, extraHeaders = {}) {
+  return Response.json(data, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff", ...extraHeaders } });
+}
+
+function rateLimited(key) {
+  const now = Date.now();
+  const entry = attempts.get(key);
+  if (!entry || now - entry.startedAt > 10 * 60 * 1000) {
+    attempts.set(key, { startedAt: now, count: 1 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > 10;
+}
+
+function clientKey(req) {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+async function readJson(req) {
+  const type = (req.headers.get("content-type") || "").toLowerCase();
+  if (!type.startsWith("application/json")) return { error: "application/json required" };
+  const raw = await req.text();
+  if (raw.length > 8192) return { error: "request too large" };
+  try { return JSON.parse(raw); } catch { return { error: "invalid JSON" }; }
+}
+
+function cookieValue(req) {
+  const raw = req.headers.get("cookie") || "";
+  for (const part of raw.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE) return rest.join("=");
+  }
+  return "";
+}
+
+async function sha256(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Buffer.from(digest);
+}
+
+function setCookie(token, maxAge = SESSION_TTL_SECONDS) {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+}
+
+function clearCookie() {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+
+async function currentUser(req, client) {
+  const token = cookieValue(req);
+  if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
+  const tokenHash = await sha256(token);
+  const rows = await client`
+    SELECT u.id, u.email, u.created_at
+    FROM auth_sessions s
+    JOIN app_users u ON u.id = s.user_id
+    WHERE s.token_hash = ${tokenHash}
+      AND s.revoked_at IS NULL
+      AND s.expires_at > now()
+      AND u.status = 'active'
+    LIMIT 1
+  `;
+  return rows[0] || null;
+}
+
+export async function authenticateAccountRequest(req) {
+  const client = db();
+  if (!client) return { error: "database unavailable", status: 503 };
+  try {
+    const user = await currentUser(req, client);
+    return user ? { user } : { error: "authentication required", status: 401 };
+  } catch {
+    return { error: "authentication service unavailable", status: 503 };
+  }
+}
+
+export async function handleAccountRequest(req) {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  if (!path.startsWith("/api/account/")) return null;
+  if (!["GET", "POST"].includes(req.method)) return json({ error: "method not allowed" }, 405, { allow: "GET, POST" });
+  const client = db();
+  if (!client) return json({ error: "account service unavailable: DATABASE_URL is not configured" }, 503);
+
+  try {
+    if (path === "/api/account/register" && req.method === "POST") {
+      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!EMAIL_RE.test(email) || email.length > 254) return json({ error: "valid email required" }, 400);
+      if (password.length < 12 || password.length > 256) return json({ error: "password must be 12–256 characters" }, 400);
+      const passwordHash = await Bun.password.hash(password);
+      const userId = crypto.randomUUID();
+      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      const tokenHash = await sha256(token);
+      const sessionId = crypto.randomUUID();
+      const rows = await client.begin(async tx => {
+        const inserted = await tx`
+          INSERT INTO app_users (id, email, password_hash)
+          VALUES (${userId}, ${email}, ${passwordHash})
+          RETURNING id, email, created_at
+        `;
+        await tx`
+          INSERT INTO auth_sessions (id, user_id, token_hash, expires_at)
+          VALUES (${sessionId}, ${userId}, ${tokenHash}, now() + interval '30 days')
+        `;
+        return inserted;
+      });
+      return json({ user: rows[0] }, 201, { "set-cookie": setCookie(token) });
+    }
+
+    if (path === "/api/account/login" && req.method === "POST") {
+      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!EMAIL_RE.test(email) || password.length > 256) return json({ error: "invalid email or password" }, 401);
+      const rows = await client`SELECT id, email, password_hash, created_at FROM app_users WHERE email = ${email} AND status = 'active' LIMIT 1`;
+      if (!rows[0] || !(await Bun.password.verify(password, rows[0].password_hash))) return json({ error: "invalid email or password" }, 401);
+      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      const tokenHash = await sha256(token);
+      await client`
+        INSERT INTO auth_sessions (id, user_id, token_hash, expires_at)
+        VALUES (${crypto.randomUUID()}, ${rows[0].id}, ${tokenHash}, now() + interval '30 days')
+      `;
+      return json({ user: { id: rows[0].id, email: rows[0].email, created_at: rows[0].created_at } }, 200, { "set-cookie": setCookie(token) });
+    }
+
+    if (path === "/api/account/me" && req.method === "GET") {
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      return json({ user });
+    }
+
+    if (path === "/api/account/logout" && req.method === "POST") {
+      const token = cookieValue(req);
+      if (token) await client`UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = ${await sha256(token)} AND revoked_at IS NULL`;
+      return json({ ok: true }, 200, { "set-cookie": clearCookie() });
+    }
+
+    return json({ error: "account route not found" }, 404);
+  } catch (error) {
+    if (error?.code === "23505") return json({ error: "an account with this email already exists" }, 409);
+    return json({ error: "account service error" }, 500);
+  }
+}
