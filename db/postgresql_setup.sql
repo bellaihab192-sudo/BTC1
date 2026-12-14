@@ -44,6 +44,9 @@ WHERE NOT EXISTS (
 \ir ../migrations/013_network_mining_conversion_policy.sql
 \ir ../migrations/014_bitcoin_mainnet_reserve_utxos.sql
 \ir ../migrations/015_native_network_reserve_sync.sql
+\ir ../migrations/016_dex_native_reserve_backing.sql
+\ir ../migrations/017_amm_pools_and_swaps.sql
+\ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 
 DO $$
 BEGIN
