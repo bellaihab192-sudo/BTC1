@@ -34,6 +34,19 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </div>
 <p id="healthMessage" class="muted" style="margin:12px 0 0;font-size:12px">يتم التحقق من حالة قاعدة البيانات وإعدادات الشبكات.</p>
 </section>
+<section class="panel" style="margin:14px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+<h2>سجل العمليات والتخزين</h2>
+<button class="tab" id="refreshHistory" type="button">تحديث السجلات</button>
+</div>
+<p id="historyMessage" class="muted">سجلات الإيداع والسحب والتخزين تظهر بعد تسجيل الدخول. هذه الصفحة للعرض فقط.</p>
+<div class="left" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+<div><h3>الإيداعات</h3><div style="overflow:auto"><table class="table"><thead><tr><th>الشبكة / الأصل</th><th>المبلغ</th><th>التأكيدات</th><th>الحالة</th></tr></thead><tbody id="depositRows"><tr><td colspan="4" class="empty">لا توجد بيانات.</td></tr></tbody></table></div></div>
+<div><h3>السحوبات</h3><div style="overflow:auto"><table class="table"><thead><tr><th>الشبكة / الأصل</th><th>المبلغ</th><th>TXID</th><th>الحالة</th></tr></thead><tbody id="withdrawalRows"><tr><td colspan="4" class="empty">لا توجد بيانات.</td></tr></tbody></table></div></div>
+<div><h3>برامج التخزين ومراكزه</h3><div style="overflow:auto"><table class="table"><thead><tr><th>البرنامج / الأصل</th><th>الحد الأدنى</th><th>العائد (bps)</th><th>الحالة</th></tr></thead><tbody id="programRows"><tr><td colspan="4" class="empty">لا توجد برامج مفعّلة.</td></tr></tbody></table></div></div>
+</div>
+<p class="muted" style="font-size:12px">لا يتم إنشاء رصيد عند اكتشاف معاملة فقط. لا تُحتسب الإيداعات إلا بعد التحقق من الشبكة والتأكيدات والتسوية المحاسبية.</p>
+</section>
 <section class="marketbar">
 <div class="metric"><small>الزوج المختار</small><strong id="pair">BTC/USDT</strong></div>
 <div class="metric"><small>السعر المرجعي للمشروع</small><strong>$64,000</strong></div>
@@ -59,6 +72,27 @@ function canTrade(){return Boolean(authenticated&&selectedMarket&&markets.some(m
 function renderBook(target,rows,kind){const el=$(target);el.replaceChildren();if(!rows.length){el.className="empty";el.textContent="لا توجد أوامر في هذا الجانب.";return;}el.className="";for(const row of rows){const div=document.createElement("div");div.className="bookrow";for(const value of [row.price,row.quantity,(num(row.price)*num(row.quantity)).toFixed(8)]){const span=document.createElement("span");span.textContent=String(value);div.append(span);}el.append(div);}}
 async function loadBook(){if(!selectedMarket)return;try{const book=await read("/api/v1/exchange/book?market="+encodeURIComponent(selectedMarket));renderBook("asks",book.asks||[],"sell");renderBook("bids",book.bids||[],"buy");const bestBid=book.bids?.[0]?.price,bestAsk=book.asks?.[0]?.price;$("mid").textContent=bestBid&&bestAsk?((num(bestBid)+num(bestAsk))/2).toString():(bestBid||bestAsk||"—");}catch{$("asks").textContent="دفتر الأوامر غير متاح.";$("bids").textContent="دفتر الأوامر غير متاح."}}
 function updateForm(){const market=markets.find(m=>m.id===selectedMarket),enabled=canTrade();$("orderPrice").disabled=!enabled;$("orderQuantity").disabled=!enabled;$("submitOrder").disabled=!enabled;$("submitOrder").textContent=enabled?(side==="buy"?"إرسال أمر شراء":"إرسال أمر بيع"):"التداول غير متاح حالياً";if(market){$("orderPrice").step=market.price_tick;$("orderQuantity").step=market.quantity_step;$("orderQuantity").min=market.min_quantity;} }
+function cell(text){const td=document.createElement("td");td.textContent=text==null?"—":String(text);return td;}
+function fillRows(id,rows,columns,empty){
+const body=$(id);body.replaceChildren();
+if(!rows?.length){const tr=document.createElement("tr"),td=cell(empty);td.colSpan=columns;td.className="empty";tr.append(td);body.append(tr);return;}
+for(const row of rows){const tr=document.createElement("tr");for(const value of row)tr.append(cell(value));body.append(tr);}
+}
+function shortTx(tx){return tx?String(tx).slice(0,12)+"…":"—";}
+async function loadHistory(){
+try{
+const programs=await read("/api/v1/exchange/staking/programs");
+fillRows("programRows",(programs.programs||[]).map(p=>[p.display_name+" / "+p.asset,p.minimum_base_units,p.reward_rate_bps,p.status]),4,"لا توجد برامج مسجلة.");
+if(!authenticated){fillRows("depositRows",[],4,"سجل الإيداعات يتطلب تسجيل الدخول.");fillRows("withdrawalRows",[],4,"سجل السحوبات يتطلب تسجيل الدخول.");$( "historyMessage").textContent="سجّل الدخول لعرض سجلات حسابك. برامج التخزين معروضة للقراءة فقط.";return;}
+const [deposits,withdrawals,positions]=await Promise.all([
+read("/api/v1/exchange/deposits"),read("/api/v1/exchange/withdrawals"),read("/api/v1/exchange/staking/positions")
+]);
+fillRows("depositRows",(deposits.deposits||[]).map(d=>[d.network+" / "+d.asset,d.amount_base_units,d.confirmations+"/"+d.required_confirmations,d.status]),4,"لا توجد إيداعات مسجلة.");
+fillRows("withdrawalRows",(withdrawals.withdrawals||[]).map(w=>[w.network+" / "+w.asset,w.amount_base_units,shortTx(w.txid),w.status]),4,"لا توجد طلبات سحب.");
+const pRows=(positions.positions||[]).map(p=>[p.program+" / "+p.asset,p.principal_base_units,p.status,p.unlock_at?new Date(p.unlock_at).toLocaleString():"—"]);
+fillRows("programRows",[...(programs.programs||[]).map(p=>[p.display_name+" / "+p.asset,p.minimum_base_units,p.reward_rate_bps,p.status]),...pRows],4,"لا توجد برامج أو مراكز تخزين.");
+$("historyMessage").textContent="تم تحميل سجلات Neon. العرض لا ينفذ إيداعاً أو سحباً أو عملية تخزين.";
+}catch(error){$("historyMessage").textContent="تعذر تحميل السجلات: "+error.message;}}
 async function loadHealth(){
 try{
 const h=await read("/api/v1/exchange/health");
@@ -86,6 +120,6 @@ async function refreshAccount(){try{const me=await read("/api/account/me");authe
 $("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
 $("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
 $("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
-refreshAccount();load();loadHealth();setInterval(load,15000);setInterval(loadHealth,30000);
+refreshAccount().then(loadHistory);load();loadHealth();$("refreshHistory").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
 </script>
 </body></html>
