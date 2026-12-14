@@ -5,6 +5,10 @@ on:
     paths:
       - "exchange-engine.js"
       - "exchange-engine.test.js"
+      - "server.js"
+      - "account-api.js"
+      - "exchange-service.test.js"
+      - "exchange-service.js"
       - "migrations/001_exchange_schema.sql"
       - ".github/workflows/exchange-tests.yml"
   push:
