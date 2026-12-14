@@ -2,7 +2,7 @@
 -- Run with: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
 --
 -- Provision a persistent PostgreSQL 14+ database first. This script creates
--- btc_exchange and applies the same three schema files used by db/migrate.js.
+-- btc_exchange and applies the same schema files used by db/migrate.js.
 -- It does not provision a hosted database or enable external-chain signing.
 
 \set ON_ERROR_STOP on
@@ -27,6 +27,10 @@ WHERE NOT EXISTS (
 -- Read-only Bitcoin Mainnet observer evidence mirror; no balance credits.
 \ir ../migrations/003_bitcoin_observer_sync.sql
 
+-- Bind customer deposit records to exact Bitcoin output scripts.
+-- This does not generate addresses or enable signing/withdrawals.
+\ir ../migrations/004_bitcoin_deposit_scripts.sql
+
 DO $$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
@@ -45,7 +49,12 @@ BEGIN
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
      OR to_regclass('public.staking_rewards') IS NULL
-     OR to_regclass('public.bitcoin_mainnet_observations') IS NULL THEN
+     OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='user_deposit_addresses'
+         AND column_name='script_pub_key'
+     ) THEN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
 END;
