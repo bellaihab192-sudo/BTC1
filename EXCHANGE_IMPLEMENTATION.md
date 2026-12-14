@@ -11,6 +11,12 @@
 - PR #1 defines `ledger_journals` / `ledger_postings`; this exchange branch currently defines a second ledger model (`ledger_transactions` / `ledger_entries`). These must be consolidated into one authoritative double-entry ledger before order matching is implemented. Do not run both as independent balance systems.
 - The PL/pgSQL dollar-quote delimiter in PR #1's migration was corrected on its branch in commit `22ea6df986f0e6015703b1871f72edff82d80c91`. PostgreSQL execution and integration tests are still pending.
 
+## Matching-core progress
+- Added `exchange-engine.js`, a pure price-time matching function for limit orders. It uses 18-decimal fixed-point `BigInt` arithmetic and executes at the resting maker price.
+- Added `exchange-engine.test.js` for price priority, time priority, market isolation, malformed values, and precision preservation.
+- This is an isolated deterministic calculation core only. It is not wired to public order endpoints, does not reserve balances, and does not persist orders or trades. It must be integrated inside a single serializable/locked PostgreSQL transaction with ledger postings and idempotency before any order can be accepted.
+- The Bun test suite has not been executed in this environment; CI or a Bun runtime must run `bun test` before merge.
+
 ## Required deployment dependency
 A persistent PostgreSQL database is required before enabling order placement. The existing financial-rails PR #1 also depends on `DATABASE_URL`. Railway rejected staging a PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
 
