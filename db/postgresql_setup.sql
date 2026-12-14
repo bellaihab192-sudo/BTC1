@@ -39,6 +39,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
 \ir ../migrations/009_platform_chain_deposit_tracking.sql
 \ir ../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql
+\ir ../migrations/011_network_mining_to_bitcoin_payouts.sql
 
 DO $$
 BEGIN
@@ -62,6 +63,8 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
      OR to_regclass('public.platform_chain_deposits') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NULL
+     OR to_regclass('public.network_mining_rewards') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
