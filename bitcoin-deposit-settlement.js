@@ -158,9 +158,10 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
         FOR UPDATE OF a
       `;
 
-      if (deposit && (observation.state !== "confirmed_observation" ||
-          observation.proof_verified !== true ||
-          (deposit.block_hash && deposit.block_hash !== observation.block_hash))) {
+      if (deposit && deposit.status === "credited" &&
+          (observation.state !== "confirmed_observation" ||
+           observation.proof_verified !== true ||
+           (deposit.block_hash && deposit.block_hash !== observation.block_hash))) {
         return await reverseDeposit(tx, deposit) ? "reversed" : "deferred";
       }
 
