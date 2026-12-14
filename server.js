@@ -1,7 +1,7 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
-import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
+import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -159,6 +159,31 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/internal/observer/bitcoin/events") {
+      if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      if (!MAINNET_OBSERVER_TOKEN || supplied !== MAINNET_OBSERVER_TOKEN) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const declared=Number(req.headers.get("content-length") || 0);
+      if (declared > 1048576) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      const raw=await req.text();
+      if (!raw || raw.length > 1048576) return Response.json({error:"invalid request size"},{status:413,headers:noStore});
+      let payload;
+      try { payload=JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      if (payload?.network !== "bitcoin-mainnet" || !Array.isArray(payload.events) || payload.events.length < 1 || payload.events.length > 500) {
+        return Response.json({error:"bitcoin-mainnet and 1..500 events are required"},{status:400,headers:noStore});
+      }
+      if (!payload.events.every(validateEvent)) return Response.json({error:"one or more Bitcoin Mainnet observations failed validation"},{status:400,headers:noStore});
+      try {
+        const db=observerRegistryDb();
+        await db.begin(async tx => {
+          for (const event of payload.events) await mirrorEvent(tx,event);
+        });
+        return Response.json({network:"bitcoin-mainnet",received:payload.events.length,mirrored:payload.events.length},{headers:noStore});
+      } catch(error) {
+        console.error("Bitcoin Mainnet observation ingestion failed:",error?.message || String(error));
+        return Response.json({error:"observation ingestion failed"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/internal/observer/bitcoin/scripts") {
       if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
