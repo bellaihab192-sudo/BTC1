@@ -5,7 +5,8 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 const legacy = bitcoinAddress.toBase58Check(Buffer.alloc(20, 1), 0x00);
 const p2sh = bitcoinAddress.toBase58Check(Buffer.alloc(20, 2), 0x05);
 const segwit = bitcoinAddress.toBech32(Buffer.alloc(20, 3), 0, "bc");
-const taproot = bitcoinAddress.toBech32(Buffer.alloc(32, 4), 1, "bc");
+// BIP350 valid Mainnet Taproot vector (Bech32m, not legacy Bech32).
+const taproot = "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0";
 
 describe("Bitcoin Mainnet payout destination validation", () => {
   test.each([
