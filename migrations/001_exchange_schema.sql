@@ -40,6 +40,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS ledger_system_account_unique
   ON ledger_accounts(asset_id, account_type)
   WHERE owner_user_id IS NULL;
 
+-- Every ledger posting must resolve to a real account. Apply after the
+-- financial-rails migration and after ledger_accounts has been created.
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'ledger_postings_account_fk'
+      AND conrelid = 'ledger_postings'::regclass
+  ) THEN
+    ALTER TABLE ledger_postings
+      ADD CONSTRAINT ledger_postings_account_fk
+      FOREIGN KEY (account_id) REFERENCES ledger_accounts(id);
+  END IF;
+END;
+$;
+
 -- Reuse the canonical double-entry ledger from db/financial_rails.sql.
 -- Apply that migration first; exchange trades reference ledger_journals.
 
