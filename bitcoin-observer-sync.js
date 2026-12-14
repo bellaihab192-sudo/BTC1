@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { reconcileBitcoinMainnetDepositsOnce } from "./bitcoin-deposit-settlement.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const OBSERVER_URL = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -79,7 +80,8 @@ export async function syncBitcoinMainnetObservationsOnce() {
       mirrored++;
     }
   });
-  return { received: events.length, mirrored };
+  const settlement = await reconcileBitcoinMainnetDepositsOnce();
+  return { received: events.length, mirrored, settlement };
 }
 
 export function startBitcoinMainnetObservationSync() {
