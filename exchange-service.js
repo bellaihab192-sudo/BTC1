@@ -90,6 +90,23 @@ export async function listExchangeMarkets() {
   `;
 }
 
+export async function listExchangeMarketCatalog() {
+  const client = db();
+  return client`
+    SELECT m.id, m.status, b.symbol AS base_symbol, q.symbol AS quote_symbol,
+      b.trading_enabled AS base_trading_enabled,
+      q.trading_enabled AS quote_trading_enabled,
+      b.deposit_enabled AS base_deposit_enabled,
+      q.deposit_enabled AS quote_deposit_enabled,
+      b.withdrawal_enabled AS base_withdrawal_enabled,
+      q.withdrawal_enabled AS quote_withdrawal_enabled
+    FROM exchange_markets m
+    JOIN exchange_assets b ON b.id = m.base_asset_id
+    JOIN exchange_assets q ON q.id = m.quote_asset_id
+    ORDER BY m.id
+  `;
+}
+
 export async function getExchangeOrderBook(marketId, depth = 25) {
   if (!marketId || marketId.length > 80) throw Object.assign(new Error("invalid market"),{status:400});
   const client = db();
