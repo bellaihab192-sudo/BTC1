@@ -18,6 +18,11 @@
 - This is an isolated deterministic calculation core only. It is not wired to public order endpoints, does not reserve balances, and does not persist orders or trades. It must be integrated inside a single serializable/locked PostgreSQL transaction with ledger postings and idempotency before any order can be accepted.
 - The Bun test suite has not been executed in this environment; CI or a Bun runtime must run `bun test` before merge.
 
+## Automated test setup
+- Added `.github/workflows/exchange-tests.yml` to run `bun test exchange-engine.test.js` on relevant pushes and pull requests.
+- Added the `test` script and PostgreSQL driver dependency to `package.json` (the account foundation PR uses the same driver).
+- GitHub has not yet reported a workflow run for the latest commits, so the tests are not marked as passing.
+
 ## Required deployment dependency
 A persistent PostgreSQL database is required before enabling order placement. The existing financial-rails PR #1 also depends on `DATABASE_URL`. Railway rejected staging a PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
 
