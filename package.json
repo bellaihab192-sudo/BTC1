@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "bun run server.js",
+    "start": "bun run db/migrate.js && bun run server.js",
     "test": "bun test"
   },
   "dependencies": {
