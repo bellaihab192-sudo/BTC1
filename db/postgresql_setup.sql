@@ -36,7 +36,8 @@ WHERE NOT EXISTS (
 -- Seed disabled assets and market catalogue entries after base tables exist.
 -- Catalogue entries do not imply prices, liquidity, or trading permission.
 \ir ../migrations/007_exchange_market_catalog.sql
-\\ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
+\ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
+\ir ../migrations/009_platform_chain_deposit_tracking.sql
 
 DO $$
 BEGIN
