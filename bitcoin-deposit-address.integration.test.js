@@ -4,6 +4,7 @@ import { BIP32Factory } from "bip32";
 import * as ecc from "tiny-secp256k1";
 import { networks } from "bitcoinjs-lib";
 import { createUserBitcoinMainnetDepositAddress } from "./exchange-service.js";
+import { reconcileBitcoinMainnetDepositsOnce } from "./bitcoin-deposit-settlement.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const enabled = Boolean(DATABASE_URL);
