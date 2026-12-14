@@ -2,7 +2,7 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS native_network_reserve_addresses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  network_id TEXT NOT NULL REFERENCES exchange_networks(id),
+  network_id TEXT NOT NULL,
   address TEXT NOT NULL,
   address_role TEXT NOT NULL DEFAULT 'bridge_reserve'
     CHECK (address_role IN ('bridge_reserve')),
