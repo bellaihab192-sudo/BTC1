@@ -1,0 +1,174 @@
+import postgres from "postgres";
+
+const DATABASE_URL = Bun.env.DATABASE_URL || "";
+const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
+const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
+const NATIVE_NETWORK_ID = "btc-native";
+const EXPECTED_CHAIN_ID = "btc-mainnet-v10";
+const EXPECTED_GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
+
+let sql;
+let started = false;
+let running = false;
+
+function db() {
+  if (!DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+  if (!sql) sql = postgres(DATABASE_URL, { max: 1, idle_timeout: 15, connect_timeout: 10 });
+  return sql;
+}
+
+function integerString(value, label) {
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(label + " is not a safe non-negative integer");
+    return String(value);
+  }
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
+    throw new Error(label + " is not a non-negative integer");
+  }
+  return value;
+}
+
+export function normalizeNativeReserveSnapshot({ identity, balance, tip, address }) {
+  if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID ||
+      identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
+      String(identity.genesis_hash || "").toLowerCase() !== EXPECTED_GENESIS_HASH) {
+    throw new Error("native node identity does not match the configured Bitcoin Mainnet chain and genesis");
+  }
+  if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
+    throw new Error("native reserve address mismatch");
+  }
+  if (balance.network_id !== EXPECTED_CHAIN_ID) throw new Error("wallet response belongs to a different network");
+  if (!Array.isArray(balance.utxos) || balance.utxos.length > 100000) throw new Error("wallet UTXO response is invalid or oversized");
+
+  const height = Number(balance.height);
+  const tipHeight = Number(tip?.height);
+  if (!Number.isSafeInteger(height) || height < 0 || !Number.isSafeInteger(tipHeight) || tipHeight !== height) {
+    throw new Error("wallet balance and canonical reserve view heights do not match");
+  }
+  const blockHash = String(tip?.tip_hash || "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(blockHash)) throw new Error("canonical node tip hash is missing or invalid");
+
+  const balanceSatoshis = BigInt(integerString(balance.balance_satoshi, "balance_satoshi"));
+  const spendableSatoshis = BigInt(integerString(balance.spendable_balance_satoshi, "spendable_balance_satoshi"));
+  if (spendableSatoshis > balanceSatoshis) throw new Error("spendable balance exceeds total balance");
+
+  let utxoTotal = 0n;
+  for (const utxo of balance.utxos) {
+    const output = utxo?.output;
+    if (!output || (output.asset_id && output.asset_id !== "btc:native")) {
+      throw new Error("reserve UTXO contains an invalid or non-native asset");
+    }
+    const value = BigInt(integerString(output.value, "UTXO output value"));
+    if (value <= 0n) throw new Error("reserve UTXO value must be positive");
+    utxoTotal += value;
+  }
+  if (utxoTotal !== balanceSatoshis) throw new Error("wallet balance does not equal the sum of canonical native UTXOs");
+
+  return {
+    chainId: identity.chain_id,
+    genesisHash: String(identity.genesis_hash).toLowerCase(),
+    networkStatus: typeof identity.network_status === "string" ? identity.network_status.slice(0, 128) : null,
+    height,
+    blockHash,
+    balanceSatoshis: balanceSatoshis.toString(),
+    spendableBalanceSatoshis: spendableSatoshis.toString(),
+    utxoCount: balance.utxos.length
+  };
+}
+
+async function nodeJson(path) {
+  if (!NODE_URL) throw new Error("BTC_NODE_URL is not configured");
+  const headers = { accept: "application/json" };
+  if (NODE_TOKEN) headers["x-token"] = NODE_TOKEN;
+  const response = await fetch(NODE_URL + path, {
+    method: "GET",
+    headers,
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("native node returned HTTP " + response.status + " for " + path);
+  return response.json();
+}
+
+export async function syncNativeNetworkReserveOnce() {
+  const client = db();
+  const rows = await client.unsafe(
+    "SELECT id, network_id, address FROM native_network_reserve_addresses WHERE network_id=$1 AND address_role='bridge_reserve' ORDER BY created_at DESC LIMIT 2",
+    [NATIVE_NETWORK_ID]
+  );
+  if (rows.length !== 1) throw new Error("exactly one registered btc-native bridge reserve address is required");
+  const reserve = rows[0];
+  const [run] = await client.unsafe(
+    "INSERT INTO native_network_reserve_sync_runs (network_id, reserve_address, status) VALUES ($1,$2,'running') RETURNING id",
+    [reserve.network_id, reserve.address]
+  );
+  try {
+    const address = encodeURIComponent(reserve.address);
+    const [identity, balance, tip] = await Promise.all([
+      nodeJson("/api/v1/network/identity"),
+      nodeJson("/api/v1/wallet/balance?address=" + address),
+      nodeJson("/api/v1/liquidity/reserves")
+    ]);
+    const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, address: reserve.address });
+    await client.begin(async tx => {
+      await tx.unsafe(
+        "UPDATE native_network_reserve_addresses SET verification_status='verified', verified_balance_satoshis=$1, verified_spendable_balance_satoshis=$2, verified_utxo_count=$3, last_verified_at=now(), updated_at=now() WHERE id=$4",
+        [snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, reserve.id]
+      );
+      await tx.unsafe(
+        "UPDATE native_network_reserve_sync_runs SET node_chain_id=$1, node_genesis_hash=$2, node_network_status=$3, block_height=$4, block_hash=$5, balance_satoshis=$6, spendable_balance_satoshis=$7, utxo_count=$8, status='succeeded', finished_at=now(), error_code=NULL, error_message=NULL WHERE id=$9",
+        [snapshot.chainId, snapshot.genesisHash, snapshot.networkStatus, snapshot.height, snapshot.blockHash, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, run.id]
+      );
+    });
+    console.log("Native BTC reserve sync succeeded:", {
+      chainId: snapshot.chainId,
+      height: snapshot.height,
+      balanceSatoshis: snapshot.balanceSatoshis,
+      spendableBalanceSatoshis: snapshot.spendableBalanceSatoshis,
+      utxoCount: snapshot.utxoCount
+    });
+    return snapshot;
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 500);
+    await client.unsafe(
+      "UPDATE native_network_reserve_sync_runs SET status='failed', error_code='NATIVE_RESERVE_SYNC_FAILED', error_message=$1, finished_at=now() WHERE id=$2",
+      [message, run.id]
+    ).catch(() => {});
+    throw error;
+  }
+}
+
+export async function getNativeNetworkReserveStatus() {
+  const client = db();
+  const reserves = await client.unsafe(
+    "SELECT network_id, address, address_role, verification_status, verified_balance_satoshis::text AS verified_balance_satoshis, verified_spendable_balance_satoshis::text AS verified_spendable_balance_satoshis, verified_utxo_count, last_verified_at FROM native_network_reserve_addresses WHERE network_id=$1 AND address_role='bridge_reserve' ORDER BY created_at DESC LIMIT 1",
+    [NATIVE_NETWORK_ID]
+  );
+  const runs = await client.unsafe(
+    "SELECT node_chain_id, node_genesis_hash, node_network_status, block_height, block_hash, balance_satoshis::text AS balance_satoshis, spendable_balance_satoshis::text AS spendable_balance_satoshis, utxo_count, status, error_code, error_message, started_at, finished_at FROM native_network_reserve_sync_runs WHERE network_id=$1 ORDER BY started_at DESC LIMIT 1",
+    [NATIVE_NETWORK_ID]
+  );
+  return {
+    reserve: reserves[0] || null,
+    latestSync: runs[0] || null,
+    payoutsEnabled: false,
+    tradingEnabled: false
+  };
+}
+
+export function startNativeNetworkReserveSync() {
+  if (started) return;
+  started = true;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await syncNativeNetworkReserveOnce();
+    } catch (error) {
+      console.error("Native BTC reserve sync failed:", error?.message || String(error));
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  setInterval(tick, 60000);
+}
