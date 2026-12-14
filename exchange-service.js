@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { matchLimitOrder } from "./exchange-engine.js";
+import { deriveBitcoinMainnetDepositAddress } from "./bitcoin-deposit-address.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SCALE = 10n ** 18n;
@@ -411,7 +412,8 @@ export async function listUserDepositAddresses(userId, networkId = "bitcoin-main
   return client`
     SELECT d.id::text AS id, d.address, d.memo_tag AS "memoTag",
       a.symbol AS asset, n.id AS "networkId", n.display_name AS network,
-      d.created_at AS "createdAt"
+      d.created_at AS "createdAt", n.deposit_enabled AS "depositEnabled",
+      d.derivation_index AS "derivationIndex"
     FROM user_deposit_addresses d
     JOIN exchange_assets a ON a.id=d.asset_id
     JOIN exchange_networks n ON n.id=d.network_id
@@ -420,4 +422,83 @@ export async function listUserDepositAddresses(userId, networkId = "bitcoin-main
     ORDER BY d.created_at DESC
     LIMIT 50
   `;
+}
+
+
+/**
+ * Allocate one unique Bitcoin Mainnet receive address per customer from an
+ * account-level BIP84 xpub. This service never handles private keys.
+ * Deposit acceptance remains controlled independently by exchange_networks.
+ */
+export async function createUserBitcoinMainnetDepositAddress(userId) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const accountXpub = Bun.env.BTC_MAINNET_DEPOSIT_XPUB || "";
+  if (!accountXpub) {
+    throw Object.assign(new Error("Bitcoin Mainnet deposit address derivation is not configured; no address was created"), { status: 503 });
+  }
+
+  const client = db();
+  return client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(btc-mainnet-deposit:${userId}))`;
+    const existing = await tx`
+      SELECT d.id::text AS id, d.address, d.derivation_index::text AS "derivationIndex",
+        n.deposit_enabled AS "depositEnabled", n.confirmations_required AS "requiredConfirmations",
+        d.created_at AS "createdAt"
+      FROM user_deposit_addresses d
+      JOIN exchange_networks n ON n.id=d.network_id
+      WHERE d.user_id=${userId} AND d.asset_id='bitcoin-mainnet'
+        AND d.network_id='bitcoin-mainnet' AND d.status='active'
+        AND d.script_pub_key IS NOT NULL
+      LIMIT 1
+      FOR UPDATE OF d
+    `;
+    if (existing[0]) return { ...existing[0], created: false };
+
+    const config = await tx`
+      SELECT a.id AS asset_id, a.decimals, n.confirmations_required, n.deposit_enabled
+      FROM exchange_assets a
+      JOIN exchange_networks n ON n.native_asset_id=a.id
+      WHERE a.id='bitcoin-mainnet' AND n.id='bitcoin-mainnet'
+        AND n.family='bitcoin' AND n.chain_id='mainnet' AND a.decimals=8
+      LIMIT 1
+    `;
+    if (!config[0]) {
+      throw Object.assign(new Error("Bitcoin Mainnet asset/network configuration is missing or invalid"), { status: 503 });
+    }
+
+    await tx`
+      UPDATE user_deposit_addresses SET status='quarantined'
+      WHERE user_id=${userId} AND asset_id='bitcoin-mainnet'
+        AND network_id='bitcoin-mainnet' AND status='active'
+        AND script_pub_key IS NULL
+    `;
+
+    const counter = await tx`
+      INSERT INTO bitcoin_deposit_derivation_counters (network_id, next_index)
+      VALUES ('bitcoin-mainnet', 1)
+      ON CONFLICT (network_id) DO UPDATE
+        SET next_index=bitcoin_deposit_derivation_counters.next_index+1
+      RETURNING (next_index-1)::text AS allocated_index
+    `;
+    const derivationIndex = Number(counter[0].allocated_index);
+    if (!Number.isSafeInteger(derivationIndex) || derivationIndex < 0 || derivationIndex > 0x7fffffff) {
+      throw Object.assign(new Error("Bitcoin deposit address derivation index is exhausted"), { status: 503 });
+    }
+    const derived = deriveBitcoinMainnetDepositAddress(accountXpub, derivationIndex);
+    const inserted = await tx`
+      INSERT INTO user_deposit_addresses
+        (user_id, asset_id, network_id, address, script_pub_key, derivation_index, status)
+      VALUES
+        (${userId}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${derived.address},
+         ${derived.scriptPubKey}, ${derivationIndex}, 'active')
+      RETURNING id::text AS id, address, derivation_index::text AS "derivationIndex",
+        created_at AS "createdAt"
+    `;
+    return {
+      ...inserted[0],
+      depositEnabled: config[0].deposit_enabled,
+      requiredConfirmations: config[0].confirmations_required,
+      created: true
+    };
+  });
 }
