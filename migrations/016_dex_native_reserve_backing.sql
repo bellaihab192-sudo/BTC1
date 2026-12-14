@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS dex_reserve_backings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   dex_id text NOT NULL,
   reserve_address_id uuid NOT NULL REFERENCES native_network_reserve_addresses(id),
-  network_id text NOT NULL REFERENCES exchange_networks(id),
+  network_id text NOT NULL,
   asset_id text NOT NULL REFERENCES exchange_assets(id),
   backing_type text NOT NULL CHECK (backing_type IN ('native-utxo-reserve')),
   verified_total_satoshis numeric(78,0) NOT NULL DEFAULT 0 CHECK (verified_total_satoshis >= 0),
