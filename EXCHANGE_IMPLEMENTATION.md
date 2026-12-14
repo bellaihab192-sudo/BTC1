@@ -15,12 +15,12 @@
 - Added `exchange-engine.js`, a pure price-time matching function for limit orders. It uses 18-decimal fixed-point `BigInt` arithmetic and executes at the resting maker price.
 - Added `exchange-engine.test.js` for price priority, time priority, market isolation, malformed values, and precision preservation.
 - This is an isolated deterministic calculation core only. It is not wired to public order endpoints, does not reserve balances, and does not persist orders or trades. It must be integrated inside a single serializable/locked PostgreSQL transaction with ledger postings and idempotency before any order can be accepted.
-- The Bun test suite has not been executed in this environment; CI or a Bun runtime must run `bun test` before merge.
+- GitHub Actions run `49183874570` completed successfully on commit `1d0edd3599b727496aab6c930945fb458e76fd77`; the `bun test exchange-engine.test.js` step passed. This validates the pure matching-core unit tests only, not database integration or live trading.
 
 ## Automated test setup
 - Added `.github/workflows/exchange-tests.yml` to run `bun test exchange-engine.test.js` on relevant pushes and pull requests.
 - Added the `test` script and PostgreSQL driver dependency to `package.json` (the account foundation PR uses the same driver).
-- GitHub has not yet reported a workflow run for the latest commits, so the tests are not marked as passing.
+- GitHub Actions run `49183874570` passed the matching-core test job. Database integration, concurrency, and PostgreSQL migration tests remain pending.
 
 ## Required deployment dependency
 A persistent PostgreSQL database is required before enabling order placement. The existing financial-rails PR #1 also depends on `DATABASE_URL`. Railway rejected staging a PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
