@@ -25,6 +25,14 @@ function fmt(n) {
   return fraction ? whole + "." + fraction : String(whole);
 }
 function mul(a,b) { return a * b / SCALE; }
+function toBaseUnits(value18, decimals, field) {
+  if (!Number.isInteger(Number(decimals)) || Number(decimals) < 0 || Number(decimals) > 18)
+    throw Object.assign(new Error("unsupported asset precision"),{status:400});
+  const divisor = 10n ** BigInt(18-Number(decimals));
+  if (value18 % divisor !== 0n)
+    throw Object.assign(new Error(field + " exceeds asset precision"),{status:400});
+  return value18 / divisor;
+}
 function uuid() { return crypto.randomUUID(); }
 
 async function account(tx, userId, assetId, type) {
@@ -108,7 +116,7 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
   const priceUnits = units(price,"price"), quantityUnits = units(quantity,"quantity");
   const client = db();
   return client.begin(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${marketId}))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${marketId}))`;\n    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":" + idempotencyKey}))`;
     const prior = await tx`SELECT response, request_hash FROM exchange_idempotency_keys
       WHERE user_id=${userId} AND idempotency_key=${idempotencyKey} FOR UPDATE`;
     const requestHash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode([marketId,side,fmt(priceUnits),fmt(quantityUnits)].join("|")));
@@ -225,7 +233,7 @@ export async function cancelLimitOrder({ userId, orderId }) {
     const assetId=order.side==="buy"?order.quote_asset_id:order.base_asset_id;
     const locked=await account(tx,userId,assetId,"user_locked");
     const available=await account(tx,userId,assetId,"user_available");
-    const release=order.side==="buy"?mul(units(order.price,"price"),remaining):remaining;
+    const release=order.side==="buy"\n      ? toBaseUnits(mul(units(order.price,"price"),remaining),order.quote_decimals,"quote release")\n      : toBaseUnits(remaining,order.base_decimals,"base release");
     await journal(tx,"exchange_order_cancel",order.id,[
       {accountId:locked,assetKey:assetId,amount:-release},
       {accountId:available,assetKey:assetId,amount:release}
