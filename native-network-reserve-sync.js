@@ -109,10 +109,13 @@ export async function syncNativeNetworkReserveOnce() {
       nodeJson("/api/v1/liquidity/reserves")
     ]);
     const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, address: reserve.address });
+    const mainnetActive = snapshot.networkStatus === "mainnet_active";
+    const backingStatus = mainnetActive ? "verified" : "pending";
+    const addressStatus = mainnetActive ? "verified" : "pending_onchain_verification";
     await client.begin(async tx => {
       await tx.unsafe(
-        "UPDATE native_network_reserve_addresses SET verification_status='verified', verified_balance_satoshis=$1, verified_spendable_balance_satoshis=$2, verified_utxo_count=$3, last_verified_at=now(), updated_at=now() WHERE id=$4",
-        [snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, reserve.id]
+        "UPDATE native_network_reserve_addresses SET verification_status=$1, verified_balance_satoshis=$2, verified_spendable_balance_satoshis=$3, verified_utxo_count=$4, last_verified_at=CASE WHEN $1='verified' THEN now() ELSE last_verified_at END, updated_at=now() WHERE id=$5",
+        [addressStatus, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, reserve.id]
       );
       await tx.unsafe(
         "UPDATE native_network_reserve_sync_runs SET node_chain_id=$1, node_genesis_hash=$2, node_network_status=$3, block_height=$4, block_hash=$5, balance_satoshis=$6, spendable_balance_satoshis=$7, utxo_count=$8, status='succeeded', finished_at=now(), error_code=NULL, error_message=NULL WHERE id=$9",
@@ -131,11 +134,11 @@ export async function syncNativeNetworkReserveOnce() {
            utxo_count=EXCLUDED.utxo_count,
            block_height=EXCLUDED.block_height,
            block_hash=EXCLUDED.block_hash,
-           status='verified',
-           last_verified_at=now(),
+           status=EXCLUDED.status,
+           last_verified_at=EXCLUDED.last_verified_at,
            updated_at=now()`,
         [reserve.id, reserve.network_id, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis,
-         snapshot.utxoCount, snapshot.height, snapshot.blockHash]
+         snapshot.utxoCount, snapshot.height, snapshot.blockHash, backingStatus]
       );
     });
     console.log("Native BTC reserve sync succeeded:", {
@@ -152,6 +155,16 @@ export async function syncNativeNetworkReserveOnce() {
       "UPDATE native_network_reserve_sync_runs SET status='failed', error_code='NATIVE_RESERVE_SYNC_FAILED', error_message=$1, finished_at=now() WHERE id=$2",
       [message, run.id]
     ).catch(() => {});
+    await client.begin(async tx => {
+      await tx.unsafe(
+        "UPDATE native_network_reserve_addresses SET verification_status='verification_failed', updated_at=now() WHERE id=$1",
+        [reserve.id]
+      );
+      await tx.unsafe(
+        "UPDATE dex_reserve_backings SET status='failed', updated_at=now() WHERE dex_id='bitcoin-mainnet-dex' AND reserve_address_id=$1",
+        [reserve.id]
+      );
+    }).catch(() => {});
     throw error;
   }
 }
