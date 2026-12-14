@@ -80,6 +80,17 @@ async function currentUser(req, client) {
   return rows[0] || null;
 }
 
+export async function authenticateAccountRequest(req) {
+  const client = db();
+  if (!client) return { error: "database unavailable", status: 503 };
+  try {
+    const user = await currentUser(req, client);
+    return user ? { user } : { error: "authentication required", status: 401 };
+  } catch {
+    return { error: "authentication service unavailable", status: 503 };
+  }
+}
+
 export async function handleAccountRequest(req) {
   const url = new URL(req.url);
   const path = url.pathname;
