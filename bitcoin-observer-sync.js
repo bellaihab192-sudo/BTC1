@@ -70,6 +70,21 @@ async function bitcoinRpc(method,params=[]){
  const data=await res.json(); if(data.error) throw new Error("Bitcoin RPC "+data.error.code+": "+data.error.message); return data.result;
 }
 function btcToSats(v){const s=String(v);if(!/^\\d+(?:\\.\\d{1,8})?$/.test(s))throw new Error("invalid BTC amount");const [a,b=""]=s.split(".");return (BigInt(a)*100000000n+BigInt((b+"00000000").slice(0,8))).toString();}
+async function discoverAddressUtxos(address){
+ const encoded=encodeURIComponent(address);
+ const urls=["https://mempool.space/api/address/"+encoded+"/utxo","https://blockstream.info/api/address/"+encoded+"/utxo"];
+ let lastError=null;
+ for(const url of urls){
+  try{
+   const res=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
+   if(!res.ok)throw new Error("UTXO index HTTP "+res.status);
+   const rows=await res.json();
+   if(!Array.isArray(rows)||rows.length>10000)throw new Error("UTXO index response invalid or oversized");
+   return rows;
+  }catch(e){lastError=e;}
+ }
+ throw new Error("Bitcoin Mainnet UTXO discovery unavailable: "+String(lastError?.message||lastError));
+}
 async function syncReserveUtxosOnce(){
  if(!RESERVE_ADDRESS)throw new Error("BITCOIN_MAINNET_RESERVE_ADDRESS is not configured");
  const address=inspectBitcoinMainnetAddress(RESERVE_ADDRESS),client=db();
@@ -78,16 +93,24 @@ async function syncReserveUtxosOnce(){
  const [run]=await client`INSERT INTO bitcoin_mainnet_reserve_sync_runs(status,node_chain,node_height,reserve_address_count) VALUES('running',${info.chain},${info.blocks},1) RETURNING id`;
  try{
   await client`INSERT INTO bitcoin_mainnet_reserve_addresses(address,address_type,script_pub_key,status) VALUES(${address.address},${address.addressType},${address.scriptPubKey},'active') ON CONFLICT(address) DO UPDATE SET address_type=EXCLUDED.address_type,script_pub_key=EXCLUDED.script_pub_key,status='active',updated_at=now()`;
-  const scan=await bitcoinRpc("scantxoutset",["start",["addr("+address.address+")"]]);
-  if(!scan?.success||!Array.isArray(scan.unspents))throw new Error("UTXO scan incomplete");
+  const discovered=await discoverAddressUtxos(address.address);
+  if(discovered.length>250)throw new Error("Reserve address has more than 250 UTXOs; refusing partial accounting until batched verification is enabled");
   const found=[];
-  for(const u of scan.unspents){
-   if(!/^[0-9a-f]{64}$/i.test(u.txid||"")||!Number.isInteger(u.vout)||u.vout<0||!Number.isInteger(u.height)||u.height<0||! /^(?:[0-9a-f]{2})+$/i.test(u.scriptPubKey||""))continue;
-   const out=await bitcoinRpc("gettxout",[u.txid,u.vout,true]);if(!out||out.scriptPubKey?.hex?.toLowerCase()!==u.scriptPubKey.toLowerCase())continue;
-   const blockHash=await bitcoinRpc("getblockhash",[u.height]);const proof=await bitcoinRpc("gettxoutproof",[[u.txid],blockHash]);const ids=await bitcoinRpc("verifytxoutproof",[proof]);
+  for(const u of discovered){
+   if(!/^[0-9a-f]{64}$/i.test(u.txid||"")||!Number.isInteger(u.vout)||u.vout<0||
+      u.status?.confirmed!==true||!Number.isInteger(u.status?.block_height)||u.status.block_height<0||
+      !/^[0-9a-f]{64}$/i.test(u.status?.block_hash||""))continue;
+   const out=await bitcoinRpc("gettxout",[u.txid,u.vout,true]);
+   if(!out||!out.scriptPubKey?.hex||out.scriptPubKey.hex.toLowerCase()!==address.scriptPubKey.toLowerCase())continue;
+   const blockHash=await bitcoinRpc("getblockhash",[u.status.block_height]);
+   if(blockHash.toLowerCase()!==u.status.block_hash.toLowerCase())continue;
+   const proof=await bitcoinRpc("gettxoutproof",[[u.txid],blockHash]);
+   const ids=await bitcoinRpc("verifytxoutproof",[proof]);
    if(!Array.isArray(ids)||!ids.some(x=>x.toLowerCase()===u.txid.toLowerCase()))continue;
    const conf=Number(out.confirmations||0);if(conf<1)continue;
-   found.push({txid:u.txid.toLowerCase(),vout:u.vout,amount:btcToSats(out.value),script:u.scriptPubKey.toLowerCase(),blockHash:blockHash.toLowerCase(),height:u.height,conf});
+   const amount=btcToSats(out.value);
+   if(BigInt(amount)!==BigInt(u.value))continue;
+   found.push({txid:u.txid.toLowerCase(),vout:u.vout,amount,script:out.scriptPubKey.hex.toLowerCase(),blockHash:blockHash.toLowerCase(),height:u.status.block_height,conf});
   }
   await client.begin(async tx=>{
    for(const u of found)await tx`INSERT INTO bitcoin_mainnet_reserve_utxos(txid,output_index,reserve_address_id,amount_satoshis,script_pub_key,block_hash,block_height,confirmations,status,proof_verified,spent_by_txid,last_verified_at)
