@@ -439,7 +439,7 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
 
   const client = db();
   return client.begin(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(btc-mainnet-deposit:${userId}))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${"btc-mainnet-deposit:" + userId}))`;
     const existing = await tx`
       SELECT d.id::text AS id, d.address, d.derivation_index::text AS "derivationIndex",
         n.deposit_enabled AS "depositEnabled", n.confirmations_required AS "requiredConfirmations",
