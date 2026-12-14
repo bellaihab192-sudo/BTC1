@@ -291,3 +291,27 @@ export async function listUserExchangeBalances(userId) {
     ORDER BY a.symbol,a.id
   `;
 }
+
+
+// Readiness probe for the standalone Exchange service. This verifies the
+// persistent database and the minimum schema required by account/trading APIs.
+export async function checkExchangeDatabase() {
+  const client = db();
+  const [row] = await client`
+    SELECT current_database() AS database_name,
+      to_regclass('public.app_users') IS NOT NULL AS app_users,
+      to_regclass('public.ledger_journals') IS NOT NULL AS ledger_journals,
+      to_regclass('public.exchange_assets') IS NOT NULL AS exchange_assets,
+      to_regclass('public.exchange_markets') IS NOT NULL AS exchange_markets,
+      to_regclass('public.exchange_orders') IS NOT NULL AS exchange_orders,
+      to_regclass('public.exchange_trades') IS NOT NULL AS exchange_trades
+  `;
+  const required = ["app_users","ledger_journals","exchange_assets","exchange_markets","exchange_orders","exchange_trades"];
+  const missing = required.filter((key) => row[key] !== true);
+  if (row.database_name !== "btc_exchange" || missing.length) {
+    throw Object.assign(new Error("Exchange database schema is not ready"), {
+      status: 503, missing, database: row.database_name
+    });
+  }
+  return { database: row.database_name, schema: "ready" };
+}
