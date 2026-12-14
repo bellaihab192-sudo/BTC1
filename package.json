@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "if [ -n \"$DATABASE_URL\" ]; then bun run db/migrate.js; fi; bun run server.js",
+    "start": "bun run db/migrate.js && bun run server.js",
     "test": "bun test"
   },
   "dependencies": {
