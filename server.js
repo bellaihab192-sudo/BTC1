@@ -161,7 +161,7 @@ Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/internal/observer/bitcoin/events") {
       if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       if (!MAINNET_OBSERVER_TOKEN || supplied !== MAINNET_OBSERVER_TOKEN) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const declared=Number(req.headers.get("content-length") || 0);
       if (declared > 1048576) return Response.json({error:"request too large"},{status:413,headers:noStore});
