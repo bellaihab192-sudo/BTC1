@@ -175,7 +175,7 @@ Bun.serve({
           });
           return Response.json(result,{status:201,headers:noStore});
         }
-        const cancelMatch = url.pathname.match(/^\\/api\\/v1\\/exchange\\/orders\\/([0-9a-f-]{36})\\/cancel$/i);
+        const cancelMatch = url.pathname.match(/^[/]api[/]v1[/]exchange[/]orders[/]([0-9a-f-]{36})[/]cancel$/i);
         if (cancelMatch && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
@@ -183,7 +183,7 @@ Bun.serve({
         }
         return fail("exchange route or method not available",405);
       } catch (error) {
-        return fail(error?.message || "exchange service error",error?.status || 500);
+        return fail(error?.status && error.status < 500 ? error.message : "exchange service unavailable",error?.status || 500);
       }
     }
     if (url.pathname === "/health" || url.pathname === "/healthz")
