@@ -22,6 +22,7 @@ try {
     new URL("../migrations/001_exchange_schema.sql", import.meta.url),
     new URL("../migrations/002_multichain_custody_staking.sql", import.meta.url),
     new URL("../migrations/003_bitcoin_observer_sync.sql", import.meta.url),
+    new URL("../migrations/004_bitcoin_deposit_scripts.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -42,7 +43,12 @@ try {
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
-      to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations
+      to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
+      EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='user_deposit_addresses'
+          AND column_name='script_pub_key'
+      ) AS deposit_script_binding
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
