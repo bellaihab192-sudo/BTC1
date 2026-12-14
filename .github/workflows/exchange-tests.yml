@@ -37,17 +37,7 @@ jobs:
       - name: Install project dependencies
         run: bun install
       - name: Run exchange engine tests
-        run: |
-          set +e
-          bun test 2>&1 | tee /tmp/postgres-bun-test.log
-          test_status=${PIPESTATUS[0]}
-          exit "$test_status"
-      - name: Upload PostgreSQL test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: postgres-bun-test-log
-          path: /tmp/postgres-bun-test.log
+        run: bun test
       - name: Build official web server
         run: bun build server.js --target=bun --outdir /tmp/btc-web-build
   postgres-schema:
@@ -104,4 +94,14 @@ jobs:
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
-        run: bun test
+        run: |
+          set +e
+          bun test 2>&1 | tee /tmp/postgres-bun-test.log
+          test_status=${PIPESTATUS[0]}
+          exit "$test_status"
+      - name: Upload PostgreSQL test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-bun-test-log
+          path: /tmp/postgres-bun-test.log
