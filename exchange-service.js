@@ -502,3 +502,55 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
     };
   });
 }
+
+// Public recent executions for the market tape. Fee columns are returned as
+// persisted; this endpoint never estimates or fabricates fee amounts.
+export async function listExchangeTrades(marketId, limit = 50) {
+  if (marketId && (typeof marketId !== "string" || marketId.length > 80))
+    throw Object.assign(new Error("invalid market"), { status: 400 });
+  const safeLimit = safeHistoryLimit(limit);
+  const client = db();
+  return client`
+    SELECT t.id::text AS "tradeId", t.market_id AS "marketId",
+      b.symbol AS "baseSymbol", q.symbol AS "quoteSymbol",
+      t.price::text, t.quantity::text,
+      t.buyer_fee::text AS "buyerFee", t.seller_fee::text AS "sellerFee",
+      t.created_at AS "createdAt"
+    FROM exchange_trades t
+    JOIN exchange_markets m ON m.id=t.market_id
+    JOIN exchange_assets b ON b.id=m.base_asset_id
+    JOIN exchange_assets q ON q.id=m.quote_asset_id
+    WHERE (${marketId}::text IS NULL OR t.market_id=${marketId})
+    ORDER BY t.created_at DESC, t.id DESC
+    LIMIT ${safeLimit}
+  `;
+}
+
+// Authenticated execution history for a customer, with the fee actually
+// recorded for their side of each trade.
+export async function listUserExchangeTrades(userId, limit = 50) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const safeLimit = safeHistoryLimit(limit);
+  const client = db();
+  return client`
+    SELECT t.id::text AS "tradeId", t.market_id AS "marketId",
+      b.symbol AS "baseSymbol", q.symbol AS "quoteSymbol",
+      t.price::text, t.quantity::text,
+      CASE WHEN maker.side='buy' THEN 'buy' ELSE 'sell' END AS side,
+      CASE WHEN maker.user_id=${userId} AND maker.side='buy' THEN t.buyer_fee
+           WHEN maker.user_id=${userId} AND maker.side='sell' THEN t.seller_fee
+           WHEN taker.side='buy' THEN t.buyer_fee ELSE t.seller_fee END::text AS fee,
+      CASE WHEN maker.user_id=${userId} THEN maker.id::text ELSE taker.id::text END AS "orderId",
+      t.created_at AS "createdAt"
+    FROM exchange_trades t
+    JOIN exchange_orders maker ON maker.id=t.maker_order_id
+    JOIN exchange_orders taker ON taker.id=t.taker_order_id
+    JOIN exchange_markets m ON m.id=t.market_id
+    JOIN exchange_assets b ON b.id=m.base_asset_id
+    JOIN exchange_assets q ON q.id=m.quote_asset_id
+    WHERE maker.user_id=${userId} OR taker.user_id=${userId}
+    ORDER BY t.created_at DESC, t.id DESC
+    LIMIT ${safeLimit}
+  `;
+}
+
