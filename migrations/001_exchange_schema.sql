@@ -40,32 +40,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ledger_system_account_unique
   ON ledger_accounts(asset_id, account_type)
   WHERE owner_user_id IS NULL;
 
-CREATE TABLE IF NOT EXISTS ledger_transactions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  reference TEXT NOT NULL UNIQUE,
-  transaction_type TEXT NOT NULL CHECK (transaction_type IN ('deposit','withdrawal','order_lock','order_release','trade','fee','adjustment')),
-  status TEXT NOT NULL CHECK (status IN ('pending','posted','reversed','rejected')),
-  external_reference TEXT,
-  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  posted_at TIMESTAMPTZ
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ledger_external_reference_unique
-  ON ledger_transactions(transaction_type, external_reference)
-  WHERE external_reference IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS ledger_entries (
-  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  transaction_id UUID NOT NULL REFERENCES ledger_transactions(id),
-  account_id UUID NOT NULL REFERENCES ledger_accounts(id),
-  direction TEXT NOT NULL CHECK (direction IN ('debit','credit')),
-  amount NUMERIC(38,18) NOT NULL CHECK (amount > 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS ledger_entries_account_created_idx
-  ON ledger_entries(account_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS ledger_entries_transaction_idx
-  ON ledger_entries(transaction_id);
+-- Reuse the canonical double-entry ledger from db/financial_rails.sql.
+-- Apply that migration first; exchange trades reference ledger_journals.
 
 CREATE TABLE IF NOT EXISTS exchange_orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -99,7 +75,7 @@ CREATE TABLE IF NOT EXISTS exchange_trades (
   quantity NUMERIC(38,18) NOT NULL CHECK (quantity > 0),
   buyer_fee NUMERIC(38,18) NOT NULL DEFAULT 0 CHECK (buyer_fee >= 0),
   seller_fee NUMERIC(38,18) NOT NULL DEFAULT 0 CHECK (seller_fee >= 0),
-  ledger_transaction_id UUID NOT NULL UNIQUE REFERENCES ledger_transactions(id),
+  ledger_journal_id UUID NOT NULL UNIQUE REFERENCES ledger_journals(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (maker_order_id <> taker_order_id)
 );
@@ -114,15 +90,5 @@ CREATE TABLE IF NOT EXISTS exchange_idempotency_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, idempotency_key)
 );
-
--- Ledger rows are append-only. Corrections must use compensating transactions.
-CREATE OR REPLACE FUNCTION reject_ledger_mutation() RETURNS trigger AS $$
-BEGIN
-  RAISE EXCEPTION 'ledger entries are append-only; use a compensating transaction';
-END;
-$$ LANGUAGE plpgsql;
-DROP TRIGGER IF EXISTS ledger_entries_no_update ON ledger_entries;
-CREATE TRIGGER ledger_entries_no_update BEFORE UPDATE OR DELETE ON ledger_entries
-  FOR EACH ROW EXECUTE FUNCTION reject_ledger_mutation();
 
 COMMIT;
