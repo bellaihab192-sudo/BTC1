@@ -1,7 +1,7 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -182,6 +182,17 @@ Bun.serve({
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
+        if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 2048) return fail("request too large",413);
+          let body = {};
+          try { body = raw ? JSON.parse(raw) : {}; } catch { return fail("invalid JSON",400); }
+          if (body.network && body.network !== "bitcoin-mainnet") return fail("only Bitcoin Mainnet address allocation is supported",400);
+          const address = await createUserBitcoinMainnetDepositAddress(auth.user.id);
+          return Response.json({address},{status:address.created?201:200,headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
