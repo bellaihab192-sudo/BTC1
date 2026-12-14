@@ -57,7 +57,7 @@ CREATE INDEX IF NOT EXISTS chain_deposits_pending_idx
   ON chain_deposits(network_id, status, first_seen_at)
   WHERE status IN ('detected','confirming');
 
-CREATE TABLE IF NOT EXISTS withdrawal_requests (
+CREATE TABLE IF NOT EXISTS multichain_withdrawal_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES app_users(id),
   asset_id TEXT NOT NULL REFERENCES exchange_assets(id),
@@ -81,8 +81,8 @@ CREATE TABLE IF NOT EXISTS withdrawal_requests (
   UNIQUE (network_id, txid),
   CHECK (status NOT IN ('broadcast','confirmed') OR txid IS NOT NULL)
 );
-CREATE INDEX IF NOT EXISTS withdrawal_requests_queue_idx
-  ON withdrawal_requests(status, created_at)
+CREATE INDEX IF NOT EXISTS multichain_withdrawal_requests_queue_idx
+  ON multichain_withdrawal_requests(status, created_at)
   WHERE status IN ('requested','reviewing','approved','broadcasting','broadcast');
 
 CREATE TABLE IF NOT EXISTS bridge_transfers (
