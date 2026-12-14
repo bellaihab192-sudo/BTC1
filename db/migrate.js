@@ -25,6 +25,7 @@ try {
     new URL("../migrations/004_bitcoin_deposit_scripts.sql", import.meta.url),
     new URL("../migrations/005_bitcoin_mainnet_deposit_derivation.sql", import.meta.url),
     new URL("../migrations/006_bitcoin_deposit_settlement.sql", import.meta.url),
+    new URL("../migrations/007_exchange_market_catalog.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
