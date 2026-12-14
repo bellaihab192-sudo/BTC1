@@ -36,6 +36,7 @@ WHERE NOT EXISTS (
 -- Seed disabled assets and market catalogue entries after base tables exist.
 -- Catalogue entries do not imply prices, liquidity, or trading permission.
 \ir ../migrations/007_exchange_market_catalog.sql
+\\ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
 
 DO $$
 BEGIN
@@ -48,6 +49,7 @@ BEGIN
      OR to_regclass('public.exchange_markets') IS NULL
      OR to_regclass('public.exchange_orders') IS NULL
      OR to_regclass('public.exchange_trades') IS NULL
+     OR to_regclass('public.platform_deposit_addresses') IS NULL
      OR to_regclass('public.exchange_networks') IS NULL
      OR to_regclass('public.chain_deposits') IS NULL
      OR to_regclass('public.multichain_withdrawal_requests') IS NULL
