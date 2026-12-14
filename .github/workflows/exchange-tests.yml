@@ -1,0 +1,22 @@
+name: Exchange engine tests
+
+on:
+  pull_request:
+    paths:
+      - "exchange-engine.js"
+      - "exchange-engine.test.js"
+      - ".github/workflows/exchange-tests.yml"
+  push:
+    branches:
+      - "feature/centralized-exchange-ui"
+
+jobs:
+  exchange-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Run exchange engine tests
+        run: bun test exchange-engine.test.js
