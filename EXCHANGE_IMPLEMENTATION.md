@@ -6,6 +6,11 @@
 - Order entry is intentionally disabled. There is no production matching engine, customer ledger, authenticated trading account system, or deposit/withdrawal accounting yet.
 - The migration in `migrations/001_exchange_schema.sql` defines the initial PostgreSQL model for accounts, assets, markets, append-only double-entry ledger, orders, trades, and idempotency.
 
+## Integration findings (reviewed against PR #1)
+- PR #1 supplies `app_users`, `auth_sessions`, and the financial-rails migration at `db/financial_rails.sql`.
+- PR #1 defines `ledger_journals` / `ledger_postings`; this exchange branch currently defines a second ledger model (`ledger_transactions` / `ledger_entries`). These must be consolidated into one authoritative double-entry ledger before order matching is implemented. Do not run both as independent balance systems.
+- The PL/pgSQL dollar-quote delimiter in PR #1's migration was corrected on its branch in commit `22ea6df986f0e6015703b1871f72edff82d80c91`. PostgreSQL execution and integration tests are still pending.
+
 ## Required deployment dependency
 A persistent PostgreSQL database is required before enabling order placement. The existing financial-rails PR #1 also depends on `DATABASE_URL`. Railway rejected staging a PostgreSQL template in the Mainnet environment because the project has reached its three-volume limit. Do not remove or repurpose a live chain volume to make room for the exchange database. Resolve the storage quota or provision a supported external PostgreSQL service first.
 
