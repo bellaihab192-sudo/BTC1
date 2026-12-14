@@ -536,7 +536,7 @@ export async function listUserExchangeTrades(userId, limit = 50) {
     SELECT t.id::text AS "tradeId", t.market_id AS "marketId",
       b.symbol AS "baseSymbol", q.symbol AS "quoteSymbol",
       t.price::text, t.quantity::text,
-      CASE WHEN maker.side='buy' THEN 'buy' ELSE 'sell' END AS side,
+      CASE WHEN maker.user_id=${userId} THEN maker.side ELSE taker.side END AS side,
       CASE WHEN maker.user_id=${userId} AND maker.side='buy' THEN t.buyer_fee
            WHEN maker.user_id=${userId} AND maker.side='sell' THEN t.seller_fee
            WHEN taker.side='buy' THEN t.buyer_fee ELSE t.seller_fee END::text AS fee,
