@@ -1,5 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth } from "./exchange-service.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -156,6 +156,24 @@ Bun.serve({
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
+        if (url.pathname === "/api/v1/exchange/deposits" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({withdrawals:await listUserWithdrawals(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/staking/programs" && req.method === "GET") {
+          return Response.json({programs:await listStakingPrograms()},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/staking/positions" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({positions:await listUserStakingPositions(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/markets" && req.method === "GET") {
           return Response.json({markets:await listExchangeMarkets()},{headers:noStore});
         }
