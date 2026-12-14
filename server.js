@@ -1,4 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
+import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
 import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -263,3 +264,5 @@ Bun.serve({
     return new Response("Not found",{status:404,headers:noStore});
   }
 });
+
+startBitcoinMainnetObservationSync();
