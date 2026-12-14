@@ -31,6 +31,7 @@ WHERE NOT EXISTS (
 -- This does not generate addresses or enable signing/withdrawals.
 \ir ../migrations/004_bitcoin_deposit_scripts.sql
 \ir ../migrations/005_bitcoin_mainnet_deposit_derivation.sql
+\ir ../migrations/006_bitcoin_deposit_settlement.sql
 
 DO $$
 BEGIN
@@ -60,6 +61,11 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
          AND column_name='derivation_index'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='chain_deposits'
+         AND column_name='block_hash'
      ) THEN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
