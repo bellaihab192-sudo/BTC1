@@ -11,12 +11,12 @@ function db() {
   if (!sql) sql = postgres(DATABASE_URL, { max: 10, idle_timeout: 20, connect_timeout: 10 });
   return sql;
 }
-function units(value, field) {
+function units(value, field, allowZero = false) {
   const s = String(value);
   if (!DECIMAL.test(s)) throw Object.assign(new Error("invalid " + field), { status: 400 });
   const [whole, fraction = ""] = s.split(".");
   const n = BigInt(whole) * SCALE + BigInt((fraction + "0".repeat(18)).slice(0,18));
-  if (n <= 0n) throw Object.assign(new Error("invalid " + field), { status: 400 });
+  if (allowZero ? n < 0n : n <= 0n) throw Object.assign(new Error("invalid " + field), { status: 400 });
   return n;
 }
 function fmt(n) {
@@ -236,7 +236,7 @@ export async function cancelLimitOrder({ userId, orderId }) {
     const order=rows[0];
     if(!order) throw Object.assign(new Error("order not found"),{status:404});
     if(!["open","partially_filled"].includes(order.status)) return {orderId,status:order.status};
-    const remaining=units(order.quantity,"quantity")-units(order.filled_quantity,"filled quantity");
+    const remaining=units(order.quantity,"quantity")-units(order.filled_quantity,"filled quantity",true);
     const assetId=order.side==="buy"?order.quote_asset_id:order.base_asset_id;
     const locked=await account(tx,userId,assetId,"user_locked");
     const available=await account(tx,userId,assetId,"user_available");
