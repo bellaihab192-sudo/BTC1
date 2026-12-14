@@ -115,6 +115,20 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
           AND a.account_type='user_available'`;
       expect(BigInt(creditedBalance[0].balance)).toBe(12345n);
 
+      // A transient observer "confirming" state on the same credited block
+      // must not reverse a customer balance.
+      await sql`UPDATE bitcoin_mainnet_observations
+        SET state='confirming',proof_verified=FALSE,source_observed_at=now()+interval '1 second'
+        WHERE txid=${txid} AND output_index=0`;
+      await reconcileBitcoinMainnetDepositsOnce();
+      deposits = await sql`SELECT status FROM chain_deposits WHERE txid=${txid}`;
+      expect(deposits[0]?.status).toBe("credited");
+      const transientBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
+        FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
+        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+          AND a.account_type='user_available'`;
+      expect(BigInt(transientBalance[0].balance)).toBe(12345n);
+
       await sql`UPDATE bitcoin_mainnet_observations
         SET state='reorged',block_hash=NULL,block_height=NULL,confirmations=0,
           amount_satoshis=NULL,proof_verified=FALSE,source_observed_at=now()+interval '1 second'
