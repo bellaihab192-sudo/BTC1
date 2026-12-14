@@ -19,6 +19,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Install project dependencies
+        run: bun install
       - name: Run exchange engine tests
         run: bun test
   postgres-schema:
