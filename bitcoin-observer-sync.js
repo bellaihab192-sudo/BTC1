@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { reconcileBitcoinMainnetDepositsOnce } from "./bitcoin-deposit-settlement.js";
+import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const OBSERVER_URL = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -57,33 +58,56 @@ async function mirrorEvent(client, ev) {
   `;
 }
 
-export async function syncBitcoinMainnetObservationsOnce() {
-  if (!OBSERVER_URL || !OBSERVER_TOKEN) throw new Error("MAINNET_OBSERVER_URL and MAINNET_OBSERVER_TOKEN are required");
-  const response = await fetch(OBSERVER_URL + "/bridge/btc/events", {
-    headers: { authorization: "Bearer " + OBSERVER_TOKEN, accept: "application/json" },
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!response.ok) throw new Error("Bitcoin observer events endpoint returned HTTP " + response.status);
-  const payload = await response.json();
-  if (!payload || !Array.isArray(payload.events) || payload.events.length > 10000) {
-    throw new Error("Bitcoin observer returned an invalid or oversized event list");
+const RPC_URL=Bun.env.BITCOIN_RPC_URL||"";
+const RPC_TOKEN=Bun.env.BITCOIN_RPC_TOKEN||"";
+const RESERVE_ADDRESS=Bun.env.BITCOIN_MAINNET_RESERVE_ADDRESS||"";
+const MAINNET_GENESIS="000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
+async function bitcoinRpc(method,params=[]){
+ if(!RPC_URL) throw new Error("BITCOIN_RPC_URL is not configured");
+ const headers={"content-type":"application/json"}; if(RPC_TOKEN) headers["x-token"]=RPC_TOKEN;
+ const res=await fetch(RPC_URL,{method:"POST",headers,body:JSON.stringify({jsonrpc:"1.0",id:"reserve-sync",method,params}),signal:AbortSignal.timeout(45000)});
+ if(!res.ok) throw new Error("Bitcoin RPC HTTP "+res.status);
+ const data=await res.json(); if(data.error) throw new Error("Bitcoin RPC "+data.error.code+": "+data.error.message); return data.result;
+}
+function btcToSats(v){const s=String(v);if(!/^\\d+(?:\\.\\d{1,8})?$/.test(s))throw new Error("invalid BTC amount");const [a,b=""]=s.split(".");return (BigInt(a)*100000000n+BigInt((b+"00000000").slice(0,8))).toString();}
+async function syncReserveUtxosOnce(){
+ if(!RESERVE_ADDRESS)throw new Error("BITCOIN_MAINNET_RESERVE_ADDRESS is not configured");
+ const address=inspectBitcoinMainnetAddress(RESERVE_ADDRESS),client=db();
+ const [info,genesis]=await Promise.all([bitcoinRpc("getblockchaininfo"),bitcoinRpc("getblockhash",[0])]);
+ if(info.chain!=="main"||genesis!==MAINNET_GENESIS||info.initialblockdownload)throw new Error("Bitcoin Mainnet identity/IBD gate failed");
+ const [run]=await client`INSERT INTO bitcoin_mainnet_reserve_sync_runs(status,node_chain,node_height,reserve_address_count) VALUES('running',${info.chain},${info.blocks},1) RETURNING id`;
+ try{
+  await client`INSERT INTO bitcoin_mainnet_reserve_addresses(address,address_type,script_pub_key,status) VALUES(${address.address},${address.addressType},${address.scriptPubKey},'active') ON CONFLICT(address) DO UPDATE SET address_type=EXCLUDED.address_type,script_pub_key=EXCLUDED.script_pub_key,status='active',updated_at=now()`;
+  const scan=await bitcoinRpc("scantxoutset",["start",["addr("+address.address+")"]]);
+  if(!scan?.success||!Array.isArray(scan.unspents))throw new Error("UTXO scan incomplete");
+  const found=[];
+  for(const u of scan.unspents){
+   if(!/^[0-9a-f]{64}$/i.test(u.txid||"")||!Number.isInteger(u.vout)||u.vout<0||!Number.isInteger(u.height)||u.height<0||! /^(?:[0-9a-f]{2})+$/i.test(u.scriptPubKey||""))continue;
+   const out=await bitcoinRpc("gettxout",[u.txid,u.vout,true]);if(!out||out.scriptPubKey?.hex?.toLowerCase()!==u.scriptPubKey.toLowerCase())continue;
+   const blockHash=await bitcoinRpc("getblockhash",[u.height]);const proof=await bitcoinRpc("gettxoutproof",[[u.txid],blockHash]);const ids=await bitcoinRpc("verifytxoutproof",[proof]);
+   if(!Array.isArray(ids)||!ids.some(x=>x.toLowerCase()===u.txid.toLowerCase()))continue;
+   const conf=Number(out.confirmations||0);if(conf<1)continue;
+   found.push({txid:u.txid.toLowerCase(),vout:u.vout,amount:btcToSats(out.value),script:u.scriptPubKey.toLowerCase(),blockHash:blockHash.toLowerCase(),height:u.height,conf});
   }
-  const events = payload.events;
-  if (events.some((ev) => !validateEvent(ev))) {
-    throw new Error("Bitcoin observer event failed schema validation; no events mirrored");
-  }
-  const client = db();
-  let mirrored = 0;
-  await client.begin(async tx => {
-    for (const ev of events) {
-      await mirrorEvent(tx, ev);
-      mirrored++;
-    }
+  await client.begin(async tx=>{
+   for(const u of found)await tx`INSERT INTO bitcoin_mainnet_reserve_utxos(txid,output_index,reserve_address_id,amount_satoshis,script_pub_key,block_hash,block_height,confirmations,status,proof_verified,spent_by_txid,last_verified_at)
+    SELECT ${u.txid},${u.vout},id,${u.amount},${u.script},${u.blockHash},${u.height},${u.conf},CASE WHEN ${u.conf}>=6 THEN 'confirmed_unspent' ELSE 'confirming' END,true,NULL,now()
+    FROM bitcoin_mainnet_reserve_addresses WHERE address=${address.address}
+    ON CONFLICT(txid,output_index) DO UPDATE SET reserve_address_id=EXCLUDED.reserve_address_id,amount_satoshis=EXCLUDED.amount_satoshis,script_pub_key=EXCLUDED.script_pub_key,block_hash=EXCLUDED.block_hash,block_height=EXCLUDED.block_height,confirmations=EXCLUDED.confirmations,status=EXCLUDED.status,proof_verified=true,spent_by_txid=NULL,last_verified_at=now()`;
+   await tx`UPDATE bitcoin_mainnet_reserve_utxos SET status='quarantined',proof_verified=false,last_verified_at=now() WHERE reserve_address_id=(SELECT id FROM bitcoin_mainnet_reserve_addresses WHERE address=${address.address}) AND status IN('confirmed_unspent','confirming') AND NOT (txid,output_index) IN(SELECT * FROM unnest(${found.map(x=>x.txid)}::text[],${found.map(x=>x.vout)}::bigint[]))`;
   });
-  const settlement = await reconcileBitcoinMainnetDepositsOnce();
-  return { received: events.length, mirrored, settlement };
+  const total=found.reduce((n,u)=>n+BigInt(u.amount),0n).toString();
+  await client`UPDATE bitcoin_mainnet_reserve_sync_runs SET finished_at=now(),status='succeeded',utxo_count=${found.length},verified_satoshis=${total} WHERE id=${run.id}`;
+  return {height:info.blocks,utxoCount:found.length,verifiedSatoshis:total};
+ }catch(e){await client`UPDATE bitcoin_mainnet_reserve_sync_runs SET finished_at=now(),status='failed',error_code='RESERVE_SCAN_FAILED',error_message=${String(e?.message||e).slice(0,1000)} WHERE id=${run.id}`;throw e;}
 }
 
+export async function syncBitcoinMainnetObservationsOnce(){
+ const reserve=await syncReserveUtxosOnce();
+ let settlement=null,observerWarning=null;
+ try{settlement=await reconcileBitcoinMainnetDepositsOnce();}catch(e){observerWarning=String(e?.message||e);}
+ return {reserve,settlement,observerWarning};
+}
 export function startBitcoinMainnetObservationSync() {
   if (started) return;
   started = true;
