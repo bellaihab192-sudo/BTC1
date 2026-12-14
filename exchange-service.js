@@ -315,3 +315,25 @@ export async function checkExchangeDatabase() {
   }
   return { database: row.database_name, schema: "ready" };
 }
+
+
+export async function getExchangeHealth() {
+  const client = db();
+  const [row] = await client`
+    SELECT current_database() AS database_name,
+      (SELECT count(*)::int FROM exchange_assets WHERE trading_enabled) AS trading_assets,
+      (SELECT count(*)::int FROM exchange_markets WHERE status='active') AS active_markets,
+      (SELECT count(*)::int FROM exchange_networks WHERE deposit_enabled) AS deposit_networks,
+      (SELECT count(*)::int FROM exchange_networks WHERE withdrawal_enabled) AS withdrawal_networks,
+      (SELECT count(*)::int FROM exchange_networks WHERE bridge_enabled) AS bridge_networks,
+      (SELECT count(*)::int FROM staking_programs WHERE status='active') AS active_staking_programs
+  `;
+  const tradingReady = row.database_name === "btc_exchange" && row.trading_assets >= 2 && row.active_markets > 0;
+  return {
+    database: row.database_name, schema: "ready",
+    trading: tradingReady ? "configured" : "disabled",
+    activeMarkets: row.active_markets, tradingAssets: row.trading_assets,
+    depositNetworks: row.deposit_networks, withdrawalNetworks: row.withdrawal_networks,
+    bridgeNetworks: row.bridge_networks, activeStakingPrograms: row.active_staking_programs
+  };
+}
