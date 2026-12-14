@@ -251,3 +251,43 @@ export async function cancelLimitOrder({ userId, orderId }) {
     return {orderId,status:"cancelled",released:fmt(release),assetId};
   });
 }
+
+
+export async function listUserExchangeOrders(userId, limit = 50) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 50));
+  const client = db();
+  return client`
+    SELECT o.id::text AS "orderId", o.market_id AS "marketId",
+      b.symbol AS "baseSymbol", q.symbol AS "quoteSymbol",
+      o.side, o.order_type AS "orderType", o.price::text,
+      o.quantity::text, o.filled_quantity::text AS "filledQuantity",
+      o.status, o.created_at AS "createdAt", o.updated_at AS "updatedAt"
+    FROM exchange_orders o
+    JOIN exchange_markets m ON m.id=o.market_id
+    JOIN exchange_assets b ON b.id=m.base_asset_id
+    JOIN exchange_assets q ON q.id=m.quote_asset_id
+    WHERE o.user_id=${userId}
+    ORDER BY o.created_at DESC, o.id DESC
+    LIMIT ${safeLimit}
+  `;
+}
+
+export async function listUserExchangeBalances(userId) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const client = db();
+  return client`
+    SELECT a.id AS "assetId", a.symbol, a.name,
+      COALESCE(SUM(p.amount_base_units),0)::text AS "balanceBaseUnits",
+      COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_available'),0)::text AS "availableBaseUnits",
+      COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_locked'),0)::text AS "lockedBaseUnits",
+      a.decimals
+    FROM ledger_accounts la
+    JOIN exchange_assets a ON a.id=la.asset_id
+    LEFT JOIN ledger_postings p ON p.account_id=la.id
+    WHERE la.owner_user_id=${userId}
+      AND la.account_type IN ('user_available','user_locked')
+    GROUP BY a.id,a.symbol,a.name,a.decimals
+    ORDER BY a.symbol,a.id
+  `;
+}
