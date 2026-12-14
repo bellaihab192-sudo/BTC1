@@ -4,6 +4,9 @@ import { placeLimitOrder, cancelLimitOrder } from "./exchange-service.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const enabled = Boolean(DATABASE_URL);
+// The CI-only PostgreSQL fixture explicitly opts into order entry. Production
+// remains fail-closed unless its operator separately enables the release gate.
+if (enabled) Bun.env.EXCHANGE_TRADING_ENABLED = "true";
 const sql = enabled ? postgres(DATABASE_URL,{max:2}) : null;
 const BASE = "ci-btc";
 const QUOTE = "ci-usd";
