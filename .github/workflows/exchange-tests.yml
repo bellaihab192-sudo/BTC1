@@ -14,6 +14,9 @@ on:
       - "migrations/001_exchange_schema.sql"
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
+      - "migrations/006_bitcoin_deposit_settlement.sql"
+      - "bitcoin-deposit-settlement.js"
+      - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
       - "bitcoin-deposit-address.test.js"
       - "bitcoin-deposit-address.integration.test.js"
@@ -25,6 +28,7 @@ on:
     branches:
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
+      - "feature/bitcoin-mainnet-deposit-settlement"
 
 jobs:
   exchange-engine:
@@ -86,6 +90,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/005_bitcoin_mainnet_deposit_derivation.sql
+      - name: Apply Bitcoin Mainnet deposit settlement schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/006_bitcoin_deposit_settlement.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest

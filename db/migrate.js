@@ -24,6 +24,7 @@ try {
     new URL("../migrations/003_bitcoin_observer_sync.sql", import.meta.url),
     new URL("../migrations/004_bitcoin_deposit_scripts.sql", import.meta.url),
     new URL("../migrations/005_bitcoin_mainnet_deposit_derivation.sql", import.meta.url),
+    new URL("../migrations/006_bitcoin_deposit_settlement.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -54,7 +55,12 @@ try {
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='user_deposit_addresses'
           AND column_name='derivation_index'
-      ) AS deposit_derivation_index
+      ) AS deposit_derivation_index,
+      EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='chain_deposits'
+          AND column_name='block_hash'
+      ) AS deposit_block_identity
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
