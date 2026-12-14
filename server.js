@@ -1,4 +1,6 @@
-import { handleAccountRequest } from "./account-api.js";\n\nconst PORT = Number(Bun.env.PORT || 3000);
+import { handleAccountRequest } from "./account-api.js";
+
+const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8080").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
