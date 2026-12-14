@@ -16,6 +16,7 @@ on:
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
       - "bitcoin-deposit-address.js"
       - "bitcoin-deposit-address.test.js"
+      - "bitcoin-deposit-address.integration.test.js"
       - "package.json"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
