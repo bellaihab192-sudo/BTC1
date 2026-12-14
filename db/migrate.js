@@ -23,6 +23,7 @@ try {
     new URL("../migrations/002_multichain_custody_staking.sql", import.meta.url),
     new URL("../migrations/003_bitcoin_observer_sync.sql", import.meta.url),
     new URL("../migrations/004_bitcoin_deposit_scripts.sql", import.meta.url),
+    new URL("../migrations/005_bitcoin_mainnet_deposit_derivation.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -48,7 +49,12 @@ try {
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='user_deposit_addresses'
           AND column_name='script_pub_key'
-      ) AS deposit_script_binding
+      ) AS deposit_script_binding,
+      EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='user_deposit_addresses'
+          AND column_name='derivation_index'
+      ) AS deposit_derivation_index
   `;
 
   if (Object.values(check).some((present) => present !== true)) {

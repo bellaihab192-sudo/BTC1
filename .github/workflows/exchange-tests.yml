@@ -13,10 +13,18 @@ on:
       - "exchange-service.js"
       - "migrations/001_exchange_schema.sql"
       - "migrations/002_multichain_custody_staking.sql"
+      - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
+      - "bitcoin-deposit-address.js"
+      - "bitcoin-deposit-address.test.js"
+      - "bitcoin-deposit-address.integration.test.js"
+      - "package.json"
+      - "db/migrate.js"
+      - "db/postgresql_setup.sql"
       - ".github/workflows/exchange-tests.yml"
   push:
     branches:
       - "feature/centralized-exchange-ui"
+      - "feature/bitcoin-mainnet-deposit-addresses"
 
 jobs:
   exchange-engine:
@@ -66,6 +74,18 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/002_multichain_custody_staking.sql
+      - name: Apply Bitcoin Mainnet observer mirror schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/003_bitcoin_observer_sync.sql
+      - name: Apply Bitcoin deposit script binding schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/004_bitcoin_deposit_scripts.sql
+      - name: Apply Bitcoin Mainnet deposit derivation schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/005_bitcoin_mainnet_deposit_derivation.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
@@ -74,4 +94,14 @@ jobs:
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
-        run: bun test
+        run: |
+          set +e
+          bun test 2>&1 | tee /tmp/postgres-bun-test.log
+          test_status=${PIPESTATUS[0]}
+          exit "$test_status"
+      - name: Upload PostgreSQL test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-bun-test-log
+          path: /tmp/postgres-bun-test.log
