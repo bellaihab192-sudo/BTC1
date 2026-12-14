@@ -144,6 +144,67 @@ async function syncReserveUtxosOnce(){
  }catch(e){await client`UPDATE bitcoin_mainnet_reserve_sync_runs SET finished_at=now(),status='failed',error_code='RESERVE_SCAN_FAILED',error_message=${String(e?.message||e).slice(0,1000)} WHERE id=${run.id}`;throw e;}
 }
 
+
+async function scanCustomerDepositAddressesOnce(){
+ if(!OBSERVER_URL||!OBSERVER_TOKEN)throw new Error("MAINNET_OBSERVER_URL or MAINNET_OBSERVER_TOKEN is not configured");
+ const client=db();
+ const addresses=await client`
+  SELECT address,script_pub_key FROM user_deposit_addresses
+   WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet' AND status='active'
+     AND script_pub_key IS NOT NULL
+  UNION
+  SELECT address,script_pub_key FROM platform_deposit_addresses
+   WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet' AND status='active'
+  ORDER BY address LIMIT 100
+ `;
+ const events=[];
+ for(const item of addresses){
+  const inspected=inspectBitcoinMainnetAddress(item.address);
+  if(inspected.scriptPubKey.toLowerCase()!==item.script_pub_key.toLowerCase())continue;
+  const outputs=await discoverAddressUtxos(item.address);
+  for(const u of outputs){
+   if(!/^[0-9a-f]{64}$/.test(u.txid)||!Number.isInteger(u.vout)||u.vout<0)continue;
+   const out=await bitcoinRpc("gettxout",[u.txid,u.vout,true]);
+   if(!out||!out.scriptPubKey?.hex||out.scriptPubKey.hex.toLowerCase()!==inspected.scriptPubKey.toLowerCase())continue;
+   const amount=btcToSats(out.value);
+   if(BigInt(amount)!==BigInt(u.value))continue;
+   const confirmations=Number(out.confirmations||0);
+   let event={
+    txid:u.txid,vout:u.vout,state:"confirming",confirmations,
+    proof_verified:false,amount_satoshis:Number(amount),
+    script_pub_key:out.scriptPubKey.hex.toLowerCase(),
+    observed_at:new Date().toISOString()
+   };
+   if(confirmations>0){
+    const height=u.status?.block_height;
+    const indexHash=u.status?.block_hash;
+    if(!Number.isInteger(height)||!/^[0-9a-f]{64}$/i.test(indexHash||""))continue;
+    const blockHash=await bitcoinRpc("getblockhash",[height]);
+    if(blockHash.toLowerCase()!==indexHash.toLowerCase())continue;
+    const proof=await bitcoinRpc("gettxoutproof",[[u.txid],blockHash]);
+    const ids=await bitcoinRpc("verifytxoutproof",[proof]);
+    if(!Array.isArray(ids)||!ids.some(x=>x.toLowerCase()===u.txid))continue;
+    event={...event,state:"confirmed_observation",proof_verified:true,
+      block_hash:blockHash.toLowerCase(),block_height:height};
+   }
+   events.push(event);
+   if(events.length>=500)break;
+  }
+  if(events.length>=500)break;
+ }
+ if(events.length===0)return {addresses:addresses.length,events:0,mirrored:0};
+ const response=await fetch(OBSERVER_URL+"/internal/observer/bitcoin/events",{
+  method:"POST",
+  headers:{authorization:"Bearer "+OBSERVER_TOKEN,"content-type":"application/json",accept:"application/json"},
+  body:JSON.stringify({network:"bitcoin-mainnet",events}),
+  signal:AbortSignal.timeout(30000)
+ });
+ if(!response.ok)throw new Error("Bitcoin Mainnet observation receiver HTTP "+response.status+": "+(await response.text()).slice(0,300));
+ const result=await response.json();
+ if(result.network!=="bitcoin-mainnet"||result.mirrored!==events.length)throw new Error("Bitcoin Mainnet observation receiver acknowledgement mismatch");
+ return {addresses:addresses.length,events:events.length,mirrored:result.mirrored};
+}
+
 export async function syncBitcoinMainnetObservationsOnce(){
  const reserve=await syncReserveUtxosOnce();
  let settlement=null,observerWarning=null;
