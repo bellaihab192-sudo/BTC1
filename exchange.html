@@ -25,6 +25,14 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <div id="accountBalances" class="muted" style="width:100%;font-size:12px"></div>
 </section>
 <section class="panel" style="margin:14px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+<h2>عناوين الإيداع الخاصة بك</h2>
+<button class="tab" id="refreshDepositAddresses" type="button">تحديث العناوين</button>
+</div>
+<p id="depositAddressMessage" class="muted">سجّل الدخول لعرض عناوين الإيداع المخصصة لحسابك. لن يتم عرض عنوان احتياطي عام كأنه عنوان إيداع شخصي.</p>
+<div style="overflow:auto"><table class="table"><thead><tr><th>الشبكة</th><th>الأصل</th><th>عنوان الإيداع</th><th>تاريخ الإنشاء</th></tr></thead><tbody id="depositAddressRows"><tr><td colspan="4" class="empty">لا توجد عناوين مخصصة بعد.</td></tr></tbody></table></div>
+</section>
+<section class="panel" style="margin:14px 0">
 <h2>حالة الشبكات والخدمات — بيانات مباشرة من Neon</h2>
 <div class="marketbar" style="margin:0">
 <div class="metric"><small>أسواق التداول النشطة</small><strong id="healthMarkets">جارٍ الفحص…</strong></div>
@@ -83,10 +91,12 @@ async function loadHistory(){
 try{
 const programs=await read("/api/v1/exchange/staking/programs");
 fillRows("programRows",(programs.programs||[]).map(p=>[p.display_name+" / "+p.asset,p.minimum_base_units,p.reward_rate_bps,p.status]),4,"لا توجد برامج مسجلة.");
-if(!authenticated){fillRows("depositRows",[],4,"سجل الإيداعات يتطلب تسجيل الدخول.");fillRows("withdrawalRows",[],4,"سجل السحوبات يتطلب تسجيل الدخول.");$( "historyMessage").textContent="سجّل الدخول لعرض سجلات حسابك. برامج التخزين معروضة للقراءة فقط.";fillRows("positionRows",[],4,"سجّل الدخول لعرض مراكز التخزين.");return;}
-const [deposits,withdrawals,positions]=await Promise.all([
-read("/api/v1/exchange/deposits"),read("/api/v1/exchange/withdrawals"),read("/api/v1/exchange/staking/positions")
+if(!authenticated){fillRows("depositRows",[],4,"سجل الإيداعات يتطلب تسجيل الدخول.");fillRows("withdrawalRows",[],4,"سجل السحوبات يتطلب تسجيل الدخول.");fillRows("depositAddressRows",[],4,"سجّل الدخول لعرض عناوين الإيداع.");$("depositAddressMessage").textContent="سجّل الدخول لعرض عناوين الإيداع الخاصة بك.";$( "historyMessage").textContent="سجّل الدخول لعرض سجلات حسابك. برامج التخزين معروضة للقراءة فقط.";fillRows("positionRows",[],4,"سجّل الدخول لعرض مراكز التخزين.");return;}
+const [addresses,deposits,withdrawals,positions]=await Promise.all([
+read("/api/v1/exchange/deposit-addresses?network=bitcoin-mainnet"),read("/api/v1/exchange/deposits"),read("/api/v1/exchange/withdrawals"),read("/api/v1/exchange/staking/positions")
 ]);
+fillRows("depositAddressRows",(addresses.addresses||[]).map(a=>[a.network+" / "+a.networkId,a.asset,a.address,a.createdAt?new Date(a.createdAt).toLocaleString():"—"]),4,"لا توجد عناوين إيداع مخصصة لحسابك بعد.");
+$("depositAddressMessage").textContent=(addresses.addresses||[]).length?"هذه عناوين مرتبطة بحسابك في قاعدة البيانات. تحقق من الشبكة قبل الإرسال.":"لم يتم إنشاء عنوان إيداع بعد؛ لن نعرض عنوان الخزينة بدلًا منه.");
 fillRows("depositRows",(deposits.deposits||[]).map(d=>[d.network+" / "+d.asset,d.amount_base_units,d.confirmations+"/"+d.required_confirmations,d.status]),4,"لا توجد إيداعات مسجلة.");
 fillRows("withdrawalRows",(withdrawals.withdrawals||[]).map(w=>[w.network+" / "+w.asset,w.amount_base_units,shortTx(w.txid),w.status]),4,"لا توجد طلبات سحب.");
 const pRows=(positions.positions||[]).map(p=>[p.program+" / "+p.asset,p.principal_base_units,p.status,p.unlock_at?new Date(p.unlock_at).toLocaleString():"—"]);
@@ -120,6 +130,6 @@ async function refreshAccount(){try{const me=await read("/api/account/me");authe
 $("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
-refreshAccount().then(loadHistory);load();loadHealth();$("refreshHistory").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
+refreshAccount().then(loadHistory);load();loadHealth();$("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddresses").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
 </script>
 </body></html>
