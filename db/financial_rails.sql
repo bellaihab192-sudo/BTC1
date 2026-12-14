@@ -177,7 +177,7 @@ END;
 $$;
 
 CREATE CONSTRAINT TRIGGER ledger_journal_balance_on_status
-AFTER INSERT OR UPDATE OF status ON ledger_journals
+AFTER INSERT OR UPDATE ON ledger_journals
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
 EXECUTE FUNCTION enforce_posted_journal_balance();
