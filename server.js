@@ -306,4 +306,5 @@ Bun.serve({
   }
 });
 
+// Bitcoin Mainnet customer receive-address allocation is authenticated and xpub-only.
 startBitcoinMainnetObservationSync();
