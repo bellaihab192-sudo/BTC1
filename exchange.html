@@ -92,6 +92,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </main>
 <script>
 const $=id=>document.getElementById(id);
+const escapeHtml=value=>String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\x27/g,"&#39;");
 async function read(path){const r=await fetch(path,{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 let markets=[],selectedMarket="",side="buy",authenticated=false,orderEntryEnabled=false;
 const num=v=>Number(v||0);
