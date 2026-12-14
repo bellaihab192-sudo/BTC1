@@ -35,6 +35,7 @@ try {
     new URL("../migrations/014_bitcoin_mainnet_reserve_utxos.sql", import.meta.url),
     new URL("../migrations/015_native_network_reserve_sync.sql", import.meta.url),
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
+    new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -57,6 +58,8 @@ try {
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
+      to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
+      to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,
