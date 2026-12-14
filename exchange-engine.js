@@ -1,7 +1,7 @@
 // Deterministic spot limit-order matching core using integer fixed-point math.
 // Pure function only: no balances, persistence, custody, or order acceptance.
 // Callers must lock balances and persist all results atomically in PostgreSQL.
-const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,18})?$/;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/;
 const SCALE = 10n ** 18n;
 
 function units(value, field, allowZero = false) {
