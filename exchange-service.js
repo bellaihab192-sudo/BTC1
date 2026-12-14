@@ -337,3 +337,65 @@ export async function getExchangeHealth() {
     bridgeNetworks: row.bridge_networks, activeStakingPrograms: row.active_staking_programs
   };
 }
+
+
+function safeHistoryLimit(value) {
+  const n = Number(value);
+  return Number.isInteger(n) ? Math.max(1, Math.min(100, n)) : 50;
+}
+
+export async function listUserDeposits(userId, limit = 50) {
+  const client = db();
+  return client`
+    SELECT d.id::text, d.txid, d.output_index::text, d.amount_base_units::text,
+      d.confirmations, d.required_confirmations, d.status, d.first_seen_at,
+      d.finalized_at, a.symbol AS asset, n.display_name AS network
+    FROM chain_deposits d
+    JOIN exchange_assets a ON a.id=d.asset_id
+    JOIN exchange_networks n ON n.id=d.network_id
+    WHERE d.user_id=${userId}
+    ORDER BY d.first_seen_at DESC LIMIT ${safeHistoryLimit(limit)}
+  `;
+}
+
+export async function listUserWithdrawals(userId, limit = 50) {
+  const client = db();
+  return client`
+    SELECT w.id::text, w.destination_address, w.amount_base_units::text,
+      w.fee_base_units::text, w.status, w.txid, w.created_at, w.updated_at,
+      a.symbol AS asset, n.display_name AS network
+    FROM multichain_withdrawal_requests w
+    JOIN exchange_assets a ON a.id=w.asset_id
+    JOIN exchange_networks n ON n.id=w.network_id
+    WHERE w.user_id=${userId}
+    ORDER BY w.created_at DESC LIMIT ${safeHistoryLimit(limit)}
+  `;
+}
+
+export async function listStakingPrograms() {
+  const client = db();
+  return client`
+    SELECT p.id, p.display_name, a.symbol AS asset, n.display_name AS network,
+      p.minimum_base_units::text, p.maximum_base_units::text,
+      p.lock_seconds, p.reward_rate_bps, p.status
+    FROM staking_programs p
+    JOIN exchange_assets a ON a.id=p.asset_id
+    JOIN exchange_networks n ON n.id=p.network_id
+    ORDER BY p.status='active' DESC, p.display_name
+  `;
+}
+
+export async function listUserStakingPositions(userId, limit = 50) {
+  const client = db();
+  return client`
+    SELECT s.id::text, s.principal_base_units::text, s.status,
+      s.opened_at, s.unlock_at, s.closed_at, p.display_name AS program,
+      a.symbol AS asset, n.display_name AS network
+    FROM staking_positions s
+    JOIN staking_programs p ON p.id=s.program_id
+    JOIN exchange_assets a ON a.id=p.asset_id
+    JOIN exchange_networks n ON n.id=p.network_id
+    WHERE s.user_id=${userId}
+    ORDER BY s.created_at DESC LIMIT ${safeHistoryLimit(limit)}
+  `;
+}
