@@ -1,7 +1,7 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -182,6 +182,11 @@ Bun.serve({
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
+        if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({addresses:await listUserDepositAddresses(auth.user.id,url.searchParams.get("network") || "bitcoin-mainnet")},{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/deposits" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
