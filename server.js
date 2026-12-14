@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -358,6 +359,30 @@ Bun.serve({
             if (error?.code === "23505") return fail("this Bitcoin address is already assigned to another account",409);
             throw error;
           }
+        }
+        if (url.pathname === "/api/v1/exchange/amm/pools" && req.method === "GET") {
+          return Response.json({pools:await listAmmPools()},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/amm/quote" && req.method === "GET") {
+          return Response.json(await getAmmQuote({
+            poolId:url.searchParams.get("poolId") || "",
+            assetInId:url.searchParams.get("assetInId") || "",
+            amountIn:url.searchParams.get("amountIn") || ""
+          }),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/amm/swap" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 8192) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const result = await executeAmmSwap({
+            userId:auth.user.id, poolId:body.poolId, assetInId:body.assetInId,
+            amountIn:body.amountIn, minAmountOut:body.minAmountOut,
+            idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json(result,{status:201,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
         if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "POST") {
