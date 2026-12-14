@@ -17,6 +17,8 @@
 - This is an isolated deterministic calculation core only. It is not wired to public order endpoints, does not reserve balances, and does not persist orders or trades. It must be integrated inside a single serializable/locked PostgreSQL transaction with ledger postings and idempotency before any order can be accepted.
 - GitHub Actions run `49183874570` completed successfully on commit `1d0edd3599b727496aab6c930945fb458e76fd77`; the `bun test exchange-engine.test.js` step passed. This validates the pure matching-core unit tests only, not database integration or live trading.
 
+- The exchange migration adds a foreign key from canonical `ledger_postings.account_id` to `ledger_accounts.id`, preventing postings against nonexistent ledger accounts. It must be applied after `db/financial_rails.sql`.
+
 ## Automated test setup
 - Added `.github/workflows/exchange-tests.yml` to run `bun test exchange-engine.test.js` on relevant pushes and pull requests.
 - Added the `test` script and PostgreSQL driver dependency to `package.json` (the account foundation PR uses the same driver).
