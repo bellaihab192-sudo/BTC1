@@ -56,4 +56,83 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       else Bun.env.BTC_MAINNET_DEPOSIT_XPUB = previousXpub;
     }
   });
+
+  test("credits only confirmed canonical outputs after flags are enabled and reverses on reorg", async () => {
+    if (!enabled || Bun.env.CI !== "true") return;
+    const previousXpub = Bun.env.BTC_MAINNET_DEPOSIT_XPUB;
+    const accountXpub = bip32.fromSeed(
+      Buffer.from("000102030405060708090a0b0c0d0e0f", "hex"),
+      networks.bitcoin
+    ).derivePath("m/84'/0'/0'").neutered().toBase58();
+    Bun.env.BTC_MAINNET_DEPOSIT_XPUB = accountXpub;
+
+    const userId = crypto.randomUUID();
+    const suffix = crypto.randomUUID();
+    const txid = crypto.randomUUID().replaceAll("-", "").padEnd(64, "0").slice(0, 64);
+    const blockHash = crypto.randomUUID().replaceAll("-", "").padEnd(64, "1").slice(0, 64);
+    let previousAssetFlag = false, previousNetworkFlag = false;
+    try {
+      await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals,deposit_enabled)
+        VALUES ('bitcoin-mainnet','Bitcoin Mainnet',${"BTC-MAINNET-" + suffix.slice(0,8)},'bitcoin-mainnet',8,FALSE)
+        ON CONFLICT(id) DO UPDATE SET decimals=8`;
+      await sql`INSERT INTO exchange_networks(id,display_name,family,chain_id,native_asset_id,confirmations_required,deposit_enabled)
+        VALUES ('bitcoin-mainnet','Bitcoin Mainnet','bitcoin','mainnet','bitcoin-mainnet',6,FALSE)
+        ON CONFLICT(id) DO UPDATE SET family='bitcoin',chain_id='mainnet',
+          native_asset_id='bitcoin-mainnet',confirmations_required=6`;
+      const flags = await sql`SELECT a.deposit_enabled AS asset_flag,n.deposit_enabled AS network_flag
+        FROM exchange_assets a JOIN exchange_networks n ON n.native_asset_id=a.id
+        WHERE a.id='bitcoin-mainnet' AND n.id='bitcoin-mainnet'`;
+      previousAssetFlag = flags[0]?.asset_flag ?? false;
+      previousNetworkFlag = flags[0]?.network_flag ?? false;
+      await sql`INSERT INTO app_users(id,email,password_hash)
+        VALUES (${userId},${userId + "@settlement-ci.invalid"},'test-hash')`;
+
+      const destination = await createUserBitcoinMainnetDepositAddress(userId);
+      const scripts = await sql`SELECT script_pub_key FROM user_deposit_addresses WHERE id=${destination.id}`;
+      const now = new Date();
+      await sql`INSERT INTO bitcoin_mainnet_observations
+        (txid,output_index,state,block_hash,block_height,confirmations,amount_satoshis,
+         script_pub_key,proof_verified,source_observed_at,raw_event)
+        VALUES (${txid},0,'confirmed_observation',${blockHash},900000,6,12345,
+          ${scripts[0].script_pub_key},TRUE,${now},${sql.json({source:"settlement-ci"})})`;
+
+      await reconcileBitcoinMainnetDepositsOnce();
+      let deposits = await sql`SELECT status,ledger_journal_id FROM chain_deposits WHERE txid=${txid}`;
+      expect(deposits[0]?.status).toBe("confirming");
+      expect(deposits[0]?.ledger_journal_id).toBeNull();
+
+      await sql`UPDATE exchange_assets SET deposit_enabled=TRUE WHERE id='bitcoin-mainnet'`;
+      await sql`UPDATE exchange_networks SET deposit_enabled=TRUE WHERE id='bitcoin-mainnet'`;
+      await reconcileBitcoinMainnetDepositsOnce();
+      deposits = await sql`SELECT status,ledger_journal_id FROM chain_deposits WHERE txid=${txid}`;
+      expect(deposits[0]?.status).toBe("credited");
+      expect(deposits[0]?.ledger_journal_id).toBeTruthy();
+
+      await reconcileBitcoinMainnetDepositsOnce();
+      const creditedBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
+        FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
+        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+          AND a.account_type='user_available'`;
+      expect(BigInt(creditedBalance[0].balance)).toBe(12345n);
+
+      await sql`UPDATE bitcoin_mainnet_observations
+        SET state='reorged',block_hash=NULL,block_height=NULL,confirmations=0,
+          amount_satoshis=NULL,proof_verified=FALSE,source_observed_at=now()+interval '1 second'
+        WHERE txid=${txid} AND output_index=0`;
+      await reconcileBitcoinMainnetDepositsOnce();
+      deposits = await sql`SELECT status FROM chain_deposits WHERE txid=${txid}`;
+      expect(deposits[0]?.status).toBe("reorged");
+      const reversedBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
+        FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
+        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+          AND a.account_type='user_available'`;
+      expect(BigInt(reversedBalance[0].balance)).toBe(0n);
+    } finally {
+      await sql`UPDATE exchange_assets SET deposit_enabled=${previousAssetFlag} WHERE id='bitcoin-mainnet'`;
+      await sql`UPDATE exchange_networks SET deposit_enabled=${previousNetworkFlag} WHERE id='bitcoin-mainnet'`;
+      if (previousXpub === undefined) delete Bun.env.BTC_MAINNET_DEPOSIT_XPUB;
+      else Bun.env.BTC_MAINNET_DEPOSIT_XPUB = previousXpub;
+    }
+  });
+
 });
