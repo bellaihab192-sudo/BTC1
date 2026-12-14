@@ -41,8 +41,9 @@ describe("Bitcoin Mainnet observation validation", () => {
     })).toBe(true);
   });
 
-  test("rejects confirmed observations without proof fields", () => {
+  test("rejects confirmed observations without proof fields or confirmations", () => {
     expect(validateEvent({...confirmed, proof_verified: false})).toBe(false);
+    expect(validateEvent({...confirmed, confirmations: 0})).toBe(false);
     expect(validateEvent({...confirmed, block_hash: undefined})).toBe(false);
   });
 
