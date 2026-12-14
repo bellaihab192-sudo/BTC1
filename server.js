@@ -1,5 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
-import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances } from "./exchange-service.js";
+import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -216,12 +216,13 @@ Bun.serve({
     }
     if (url.pathname === "/ready") {
       try {
+        const database = await checkExchangeDatabase();
         const r = await fetch(NODE + "/api/v1/network/identity",{signal:AbortSignal.timeout(5000),headers:{...noStore,...(Bun.env.BTC_NODE_TOKEN?{"x-token":Bun.env.BTC_NODE_TOKEN}:{})}});
-        if (!r.ok) throw Error("node returned HTTP " + r.status);
+        if (!r.ok) throw Error("BTC node returned HTTP " + r.status);
         const identity = await r.json();
-        return Response.json({status:"ready",node:"reachable",network_id:identity.chain_id,symbol:identity.symbol},{headers:noStore});
+        return Response.json({status:"ready",database,node:"reachable",network_id:identity.chain_id,symbol:identity.symbol},{headers:noStore});
       } catch(e) {
-        return Response.json({status:"degraded",node:"unreachable",detail:String(e)},{status:503,headers:noStore});
+        return Response.json({status:"degraded",database:"unverified",detail:e?.message || String(e)},{status:503,headers:noStore});
       }
     }
     if (url.pathname === "/") {
