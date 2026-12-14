@@ -164,14 +164,17 @@ Bun.serve({
       if (!MAINNET_OBSERVER_TOKEN || supplied !== MAINNET_OBSERVER_TOKEN) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       try {
         const rows=await observerRegistryDb()`
-          SELECT lower(script_pub_key) AS script_pub_key
-          FROM user_deposit_addresses
-          WHERE network_id='bitcoin-mainnet' AND status='active' AND script_pub_key IS NOT NULL
-          UNION
-          SELECT lower(script_pub_key) AS script_pub_key
-          FROM platform_deposit_addresses
-          WHERE network_id='bitcoin-mainnet' AND status='active'
-          ORDER BY lower(script_pub_key) LIMIT 10000
+          SELECT script_pub_key
+          FROM (
+            SELECT lower(script_pub_key) AS script_pub_key
+            FROM user_deposit_addresses
+            WHERE network_id='bitcoin-mainnet' AND status='active' AND script_pub_key IS NOT NULL
+            UNION
+            SELECT lower(script_pub_key) AS script_pub_key
+            FROM platform_deposit_addresses
+            WHERE network_id='bitcoin-mainnet' AND status='active'
+          ) AS active_deposit_scripts
+          ORDER BY script_pub_key LIMIT 10000
         `;
         const scripts=rows.map(row=>row.script_pub_key).filter(value=>typeof value==="string" && /^(?:[0-9a-f]{2})+$/.test(value));
         return Response.json({network:"bitcoin-mainnet",scripts},{headers:noStore});
