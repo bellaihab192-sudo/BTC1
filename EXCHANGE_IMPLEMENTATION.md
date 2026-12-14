@@ -1,3 +1,10 @@
+## Account foundation integration
+- The account API, account API tests, financial-rails SQL migration, and account documentation from PR #1 have been copied into this exchange branch to resolve overlapping edits to `server.js`.
+- `server.js` now routes `/api/account/*` to the account handler before the public RPC proxy.
+- The CI test job installs dependencies and runs the complete Bun test suite, including account API routing tests.
+- PostgreSQL 16 successfully applied both migrations in CI run `49184460972`; the Bun job in that run exposed a missing dependency-install step, which has now been added and is being revalidated.
+- This does not mean a persistent production database exists; Railway Mainnet storage remains unchanged and account routes return HTTP 503 without `DATABASE_URL`.
+
 # Centralized Exchange — implementation status
 
 ## Current state
