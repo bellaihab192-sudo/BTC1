@@ -45,7 +45,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ledger_system_account_unique
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_accounts_id_asset_unique
   ON ledger_accounts(id, asset_id);
 
-DO $
+DO $$
 BEGIN
   ALTER TABLE ledger_postings
     DROP CONSTRAINT IF EXISTS ledger_postings_account_fk;
@@ -56,7 +56,7 @@ BEGIN
     FOREIGN KEY (account_id, asset_key)
     REFERENCES ledger_accounts(id, asset_id);
 END;
-$;
+$$;
 
 -- Reuse the canonical double-entry ledger from db/financial_rails.sql.
 -- Apply that migration first; exchange trades reference ledger_journals.
