@@ -6,6 +6,7 @@ on:
       - "exchange-engine.js"
       - "exchange-engine.test.js"
       - "server.js"
+      - "exchange.html"
       - "account-api.js"
       - "exchange-service.test.js"
       - "exchange-service.integration.test.js"
@@ -28,6 +29,8 @@ jobs:
         run: bun install
       - name: Run exchange engine tests
         run: bun test
+      - name: Build official web server
+        run: bun build server.js --target=bun --outdir /tmp/btc-web-build
   postgres-schema:
     runs-on: ubuntu-latest
     services:
