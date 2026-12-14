@@ -3,7 +3,7 @@ import { matchLimitOrder } from "./exchange-engine.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SCALE = 10n ** 18n;
-const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,18})?$/;
+const DECIMAL = /^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,18})?$/;
 let sql;
 
 function db() {
@@ -30,14 +30,6 @@ function toBaseUnits(value18, decimals, field) {
   if (!Number.isInteger(d) || d < 0 || d > 18) throw Object.assign(new Error("unsupported asset precision"),{status:400});
   const divisor = 10n ** BigInt(18-d);
   if (value18 % divisor !== 0n) throw Object.assign(new Error(field + " exceeds asset precision"),{status:400});
-  return value18 / divisor;
-}
-function toBaseUnits(value18, decimals, field) {
-  if (!Number.isInteger(Number(decimals)) || Number(decimals) < 0 || Number(decimals) > 18)
-    throw Object.assign(new Error("unsupported asset precision"),{status:400});
-  const divisor = 10n ** BigInt(18-Number(decimals));
-  if (value18 % divisor !== 0n)
-    throw Object.assign(new Error(field + " exceeds asset precision"),{status:400});
   return value18 / divisor;
 }
 function uuid() { return crypto.randomUUID(); }
