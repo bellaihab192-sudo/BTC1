@@ -164,11 +164,21 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
         FOR UPDATE OF a
       `;
 
+      // A temporary observer state (e.g. "confirming" while the next scan
+      // refreshes) is not sufficient evidence of a chain reorg. Reverse only
+      // on an explicit reorg event, or a newly proof-verified canonical block
+      // identity that differs from the block originally credited.
+      if (deposit && deposit.status === "credited" &&
+          observation.state === "confirmed_observation" &&
+          observation.proof_verified === true &&
+          deposit.block_hash && observation.block_hash &&
+          deposit.block_hash !== observation.block_hash) {
+        return await reverseDeposit(tx, deposit) ? "reversed" : "deferred";
+      }
       if (deposit && deposit.status === "credited" &&
           (observation.state !== "confirmed_observation" ||
-           observation.proof_verified !== true ||
-           (deposit.block_hash && deposit.block_hash !== observation.block_hash))) {
-        return await reverseDeposit(tx, deposit) ? "reversed" : "deferred";
+           observation.proof_verified !== true)) {
+        return "deferred";
       }
 
       if (!matches[0] || !observation.amount_satoshis || BigInt(observation.amount_satoshis) <= 0n) {
