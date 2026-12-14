@@ -66,7 +66,7 @@ async function bitcoinRpc(method,params=[]){
  if(!RPC_URL) throw new Error("BITCOIN_RPC_URL is not configured");
  const headers={"content-type":"application/json"}; if(RPC_TOKEN) headers["x-token"]=RPC_TOKEN;
  const res=await fetch(RPC_URL,{method:"POST",headers,body:JSON.stringify({jsonrpc:"1.0",id:"reserve-sync",method,params}),signal:AbortSignal.timeout(45000)});
- if(!res.ok) throw new Error("Bitcoin RPC HTTP "+res.status);
+ if(!res.ok) { const detail=(await res.text()).slice(0,500); throw new Error("Bitcoin RPC HTTP "+res.status+": "+detail); }
  const data=await res.json(); if(data.error) throw new Error("Bitcoin RPC "+data.error.code+": "+data.error.message); return data.result;
 }
 function btcToSats(v){const s=String(v);if(!/^\\d+(?:\\.\\d{1,8})?$/.test(s))throw new Error("invalid BTC amount");const [a,b=""]=s.split(".");return (BigInt(a)*100000000n+BigInt((b+"00000000").slice(0,8))).toString();}
