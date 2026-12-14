@@ -24,6 +24,9 @@ WHERE NOT EXISTS (
 -- These are persistence schemas only; they do not activate chain adapters.
 \ir ../migrations/002_multichain_custody_staking.sql
 
+-- Read-only Bitcoin Mainnet observer evidence mirror; no balance credits.
+\ir ../migrations/003_bitcoin_observer_sync.sql
+
 DO $$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
@@ -41,7 +44,8 @@ BEGIN
      OR to_regclass('public.bridge_transfers') IS NULL
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
-     OR to_regclass('public.staking_rewards') IS NULL THEN
+     OR to_regclass('public.staking_rewards') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_observations') IS NULL THEN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
 END;
