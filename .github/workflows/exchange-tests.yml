@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "exchange-engine.js"
+      - "amm-engine.js"
+      - "amm-engine.test.js"
+      - "amm-service.js"
+      - "migrations/017_amm_pools_and_swaps.sql"
       - "exchange-engine.test.js"
       - "server.js"
       - "exchange.html"
@@ -95,6 +99,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/006_bitcoin_deposit_settlement.sql
+      - name: Apply AMM pools and swap settlement schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/017_amm_pools_and_swaps.sql
       - name: Apply disabled exchange market catalogue
         env:
           PGPASSWORD: btc-ci-password
