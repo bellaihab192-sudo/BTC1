@@ -115,7 +115,8 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
   const priceUnits = units(price,"price"), quantityUnits = units(quantity,"quantity");
   const client = db();
   return client.begin(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${marketId}))`;\n    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":" + idempotencyKey}))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${marketId}))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":" + idempotencyKey}))`;
     const prior = await tx`SELECT response, request_hash FROM exchange_idempotency_keys
       WHERE user_id=${userId} AND idempotency_key=${idempotencyKey} FOR UPDATE`;
     const requestHash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode([marketId,side,fmt(priceUnits),fmt(quantityUnits)].join("|")));
@@ -239,7 +240,9 @@ export async function cancelLimitOrder({ userId, orderId }) {
     const assetId=order.side==="buy"?order.quote_asset_id:order.base_asset_id;
     const locked=await account(tx,userId,assetId,"user_locked");
     const available=await account(tx,userId,assetId,"user_available");
-    const release=order.side==="buy"\n      ? toBaseUnits(mul(units(order.price,"price"),remaining),order.quote_decimals,"quote release")\n      : toBaseUnits(remaining,order.base_decimals,"base release");
+    const release=order.side==="buy"
+      ? toBaseUnits(mul(units(order.price,"price"),remaining),order.quote_decimals,"quote release")
+      : toBaseUnits(remaining,order.base_decimals,"base release");
     await journal(tx,"exchange_order_cancel",order.id,[
       {accountId:locked,assetKey:assetId,amount:-release},
       {accountId:available,assetKey:assetId,amount:release}
