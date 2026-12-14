@@ -111,8 +111,8 @@ export async function syncBitcoinMainnetObservationsOnce(){
 export function startBitcoinMainnetObservationSync() {
   if (started) return;
   started = true;
-  if (!OBSERVER_URL || !OBSERVER_TOKEN) {
-    console.warn("Bitcoin Mainnet observation mirror disabled: observer URL/token are not configured");
+  if (!RPC_URL || !RESERVE_ADDRESS) {
+    console.warn("Bitcoin Mainnet reserve scanner disabled: RPC URL or reserve address is not configured");
     return;
   }
   (async () => {
@@ -120,9 +120,7 @@ export function startBitcoinMainnetObservationSync() {
     for (;;) {
       try {
         const result = await syncBitcoinMainnetObservationsOnce();
-        if (result.received > 0) {
-          console.log("Bitcoin Mainnet observer events mirrored to PostgreSQL:", result);
-        }
+        console.log("Bitcoin Mainnet reserve UTXO scan:", result);
         delay = 60000;
       } catch (error) {
         console.warn("Bitcoin Mainnet observer sync deferred:", error?.message || String(error));
