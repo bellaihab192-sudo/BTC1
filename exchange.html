@@ -24,6 +24,16 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <div id="accountMessage" class="muted" style="width:100%;font-size:12px"></div>
 <div id="accountBalances" class="muted" style="width:100%;font-size:12px"></div>
 </section>
+<section class="panel" style="margin:14px 0">
+<h2>حالة الشبكات والخدمات — بيانات مباشرة من Neon</h2>
+<div class="marketbar" style="margin:0">
+<div class="metric"><small>أسواق التداول النشطة</small><strong id="healthMarkets">جارٍ الفحص…</strong></div>
+<div class="metric"><small>أصول التداول المفعّلة</small><strong id="healthAssets">جارٍ الفحص…</strong></div>
+<div class="metric"><small>شبكات الإيداع / السحب</small><strong id="healthTransfers">جارٍ الفحص…</strong></div>
+<div class="metric"><small>الجسور / برامج التخزين</small><strong id="healthExtras">جارٍ الفحص…</strong></div>
+</div>
+<p id="healthMessage" class="muted" style="margin:12px 0 0;font-size:12px">يتم التحقق من حالة قاعدة البيانات وإعدادات الشبكات.</p>
+</section>
 <section class="marketbar">
 <div class="metric"><small>الزوج المختار</small><strong id="pair">BTC/USDT</strong></div>
 <div class="metric"><small>السعر المرجعي للمشروع</small><strong>$64,000</strong></div>
@@ -49,6 +59,20 @@ function canTrade(){return Boolean(authenticated&&selectedMarket&&markets.some(m
 function renderBook(target,rows,kind){const el=$(target);el.replaceChildren();if(!rows.length){el.className="empty";el.textContent="لا توجد أوامر في هذا الجانب.";return;}el.className="";for(const row of rows){const div=document.createElement("div");div.className="bookrow";for(const value of [row.price,row.quantity,(num(row.price)*num(row.quantity)).toFixed(8)]){const span=document.createElement("span");span.textContent=String(value);div.append(span);}el.append(div);}}
 async function loadBook(){if(!selectedMarket)return;try{const book=await read("/api/v1/exchange/book?market="+encodeURIComponent(selectedMarket));renderBook("asks",book.asks||[],"sell");renderBook("bids",book.bids||[],"buy");const bestBid=book.bids?.[0]?.price,bestAsk=book.asks?.[0]?.price;$("mid").textContent=bestBid&&bestAsk?((num(bestBid)+num(bestAsk))/2).toString():(bestBid||bestAsk||"—");}catch{$("asks").textContent="دفتر الأوامر غير متاح.";$("bids").textContent="دفتر الأوامر غير متاح."}}
 function updateForm(){const market=markets.find(m=>m.id===selectedMarket),enabled=canTrade();$("orderPrice").disabled=!enabled;$("orderQuantity").disabled=!enabled;$("submitOrder").disabled=!enabled;$("submitOrder").textContent=enabled?(side==="buy"?"إرسال أمر شراء":"إرسال أمر بيع"):"التداول غير متاح حالياً";if(market){$("orderPrice").step=market.price_tick;$("orderQuantity").step=market.quantity_step;$("orderQuantity").min=market.min_quantity;} }
+async function loadHealth(){
+try{
+const h=await read("/api/v1/exchange/health");
+$("healthMarkets").textContent=String(h.activeMarkets);
+$("healthAssets").textContent=String(h.tradingAssets);
+$("healthTransfers").textContent=String(h.depositNetworks)+" / "+String(h.withdrawalNetworks);
+$("healthExtras").textContent=String(h.bridgeNetworks)+" / "+String(h.activeStakingPrograms);
+const ready=h.trading==="configured";
+$("healthMessage").textContent="قاعدة البيانات: "+h.database+" — المخطط: "+h.schema+" — التداول: "+(ready?"مهيأ، بانتظار تمويل فعلي":"متوقف حتى تهيئة الأسواق والأصول").replace("configured","مهيأ");
+}catch{
+$("healthMarkets").textContent="—";$("healthAssets").textContent="—";$("healthTransfers").textContent="—";$("healthExtras").textContent="—";
+$("healthMessage").textContent="تعذر قراءة تشخيص المنصة حالياً؛ لم يتم افتراض أن أي شبكة أو خدمة مفعّلة.";
+}
+}
 async function load(){$("lastPrice").textContent="لا توجد صفقات موثقة";$("volume").textContent="—";
 try{const result=await read("/api/v1/exchange/markets");markets=result.markets||[];const select=$("marketSelect");select.replaceChildren();for(const market of markets){const option=document.createElement("option");option.value=market.id;option.textContent=market.base_symbol+"/"+market.quote_symbol;select.append(option);}selectedMarket=markets[0]?.id||"";select.disabled=!markets.length; if(markets[0])$("pair").textContent=markets[0].base_symbol+"/"+markets[0].quote_symbol;}catch{markets=[];selectedMarket="";}
 try{await read("/api/account/me");authenticated=true;}catch{authenticated=false;}
@@ -62,6 +86,6 @@ async function refreshAccount(){try{const me=await read("/api/account/me");authe
 $("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
 $("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
 $("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();}catch(e){$("accountMessage").textContent=e.message;}});
-refreshAccount();load();setInterval(load,15000);
+refreshAccount();load();loadHealth();setInterval(load,15000);setInterval(loadHealth,30000);
 </script>
 </body></html>
