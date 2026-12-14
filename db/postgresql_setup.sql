@@ -1,19 +1,12 @@
 -- BTC Exchange PostgreSQL bootstrap
 -- Run with: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
 --
--- This file creates the PostgreSQL DATABASE and applies the currently compatible
--- core schema. It does not create a hosted PostgreSQL server or persist data in
--- GitHub. Provision PostgreSQL in Railway first, then run this script against it.
---
--- IMPORTANT: migrations/002_multichain_custody_staking.sql is intentionally NOT
--- included yet: it declares withdrawal_requests with a different shape from
--- db/financial_rails.sql. Applying both as-is would silently retain the first
--- table definition and leave the multi-chain withdrawal schema incomplete.
--- Resolve that migration collision before enabling multi-chain custody/withdrawals.
+-- Provision a persistent PostgreSQL 14+ database first. This script creates
+-- btc_exchange and applies the same three schema files used by db/migrate.js.
+-- It does not provision a hosted database or enable external-chain signing.
 
 \set ON_ERROR_STOP on
 
--- Create the application database if it does not already exist.
 SELECT format('CREATE DATABASE %I', 'btc_exchange')
 WHERE NOT EXISTS (
   SELECT 1 FROM pg_database WHERE datname = 'btc_exchange'
@@ -21,23 +14,37 @@ WHERE NOT EXISTS (
 
 \connect btc_exchange
 
--- Base financial records and double-entry ledger.
+-- Base financial records, authentication, and balanced double-entry ledger.
 \ir financial_rails.sql
 
--- Spot exchange assets, markets, accounts, orders and trades.
+-- Spot markets, accounts, orders, trades, and idempotency records.
 \ir ../migrations/001_exchange_schema.sql
 
--- Post-apply sanity checks.
+-- Network registry, deposit/withdrawal records, bridge tracking, and staking.
+-- These are persistence schemas only; they do not activate chain adapters.
+\ir ../migrations/002_multichain_custody_staking.sql
+
 DO $$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
+     OR to_regclass('public.auth_sessions') IS NULL
      OR to_regclass('public.ledger_journals') IS NULL
+     OR to_regclass('public.ledger_postings') IS NULL
+     OR to_regclass('public.ledger_accounts') IS NULL
      OR to_regclass('public.exchange_assets') IS NULL
+     OR to_regclass('public.exchange_markets') IS NULL
      OR to_regclass('public.exchange_orders') IS NULL
-     OR to_regclass('public.exchange_trades') IS NULL THEN
+     OR to_regclass('public.exchange_trades') IS NULL
+     OR to_regclass('public.exchange_networks') IS NULL
+     OR to_regclass('public.chain_deposits') IS NULL
+     OR to_regclass('public.multichain_withdrawal_requests') IS NULL
+     OR to_regclass('public.bridge_transfers') IS NULL
+     OR to_regclass('public.staking_programs') IS NULL
+     OR to_regclass('public.staking_positions') IS NULL
+     OR to_regclass('public.staking_rewards') IS NULL THEN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
 END;
 $$;
 
-SELECT 'btc_exchange schema initialized' AS result;
+SELECT 'btc_exchange core, exchange, multichain, and staking schemas initialized' AS result;
