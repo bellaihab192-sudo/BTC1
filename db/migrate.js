@@ -20,6 +20,7 @@ try {
   const migrations = [
     new URL("./financial_rails.sql", import.meta.url),
     new URL("../migrations/001_exchange_schema.sql", import.meta.url),
+    new URL("../migrations/002_multichain_custody_staking.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -33,14 +34,20 @@ try {
       to_regclass('public.ledger_journals') IS NOT NULL AS ledger_journals,
       to_regclass('public.exchange_assets') IS NOT NULL AS exchange_assets,
       to_regclass('public.exchange_orders') IS NOT NULL AS exchange_orders,
-      to_regclass('public.exchange_trades') IS NOT NULL AS exchange_trades
+      to_regclass('public.exchange_trades') IS NOT NULL AS exchange_trades,
+      to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
+      to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
+      to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
+      to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
+      to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
+      to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
     throw new Error("PostgreSQL schema verification failed");
   }
 
-  console.log("BTC Exchange PostgreSQL schema is ready:", database.name);
+  console.log("BTC Exchange PostgreSQL core, multichain, and staking schemas are ready:", database.name);
 } finally {
   await sql.end({ timeout: 5 });
 }
