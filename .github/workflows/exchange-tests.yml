@@ -5,6 +5,7 @@ on:
     paths:
       - "exchange-engine.js"
       - "exchange-engine.test.js"
+      - "migrations/001_exchange_schema.sql"
       - ".github/workflows/exchange-tests.yml"
   push:
     branches:
