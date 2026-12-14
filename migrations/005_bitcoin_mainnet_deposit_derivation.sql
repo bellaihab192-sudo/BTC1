@@ -20,7 +20,7 @@ END;
 $$;
 
 CREATE TABLE IF NOT EXISTS bitcoin_deposit_derivation_counters (
-  network_id TEXT PRIMARY KEY REFERENCES exchange_networks(id),
+  network_id TEXT PRIMARY KEY,
   next_index BIGINT NOT NULL DEFAULT 0 CHECK (next_index >= 0)
 );
 
