@@ -34,6 +34,7 @@ try {
     new URL("../migrations/013_network_mining_conversion_policy.sql", import.meta.url),
     new URL("../migrations/014_bitcoin_mainnet_reserve_utxos.sql", import.meta.url),
     new URL("../migrations/015_native_network_reserve_sync.sql", import.meta.url),
+    new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
