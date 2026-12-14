@@ -1,4 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
+import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
@@ -188,6 +189,37 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/mining/payout-address" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const rows = await observerRegistryDb()`SELECT address, address_type AS "addressType", network_id AS network, status, created_at AS "createdAt", updated_at AS "updatedAt"
+            FROM bitcoin_mainnet_mining_payout_addresses WHERE user_id=${auth.user.id}`;
+          return Response.json({address:rows[0] || null},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/mining/payout-address" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 2048) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const destination = inspectBitcoinMainnetAddress(body?.address);
+          try {
+            const rows = await observerRegistryDb()`INSERT INTO bitcoin_mainnet_mining_payout_addresses
+              (user_id,address,address_type,script_pub_key,network_id,status,updated_at)
+              VALUES (${auth.user.id},${destination.address},${destination.addressType},${destination.scriptPubKey},'bitcoin-mainnet','active',now())
+              ON CONFLICT (user_id) DO UPDATE SET address=EXCLUDED.address,
+                address_type=EXCLUDED.address_type,script_pub_key=EXCLUDED.script_pub_key,
+                network_id='bitcoin-mainnet',status='active',updated_at=now()
+              RETURNING address,address_type AS "addressType",network_id AS network,status,created_at AS "createdAt",updated_at AS "updatedAt"`;
+            return Response.json({address:rows[0],validation:"valid-bitcoin-mainnet-address",payouts_enabled:false,
+              message:"Destination saved. This does not start Bitcoin mining or issue a payout; an independently funded Bitcoin Mainnet payout worker is still required."},
+              {status:200,headers:noStore});
+          } catch (error) {
+            if (error?.code === "23505") return fail("this Bitcoin address is already assigned to another account",409);
+            throw error;
+          }
+        }
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
         if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
