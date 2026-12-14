@@ -206,8 +206,11 @@ Bun.serve({
               FROM bitcoin_mainnet_mining_payout_requests
               WHERE user_id=${auth.user.id} ORDER BY created_at DESC LIMIT 100`
           ]);
+          const policies = await observerRegistryDb()`SELECT policy_version AS "policyVersion",enabled,updated_at AS "updatedAt"
+            FROM network_mining_btc_conversion_policy WHERE id=1`;
           return Response.json({network:"btc-independent-mainnet",payoutNetwork:"bitcoin-mainnet",
-            rewards,requests,conversionRateConfigured:false,payoutsEnabled:false},
+            rewards,requests,conversionRateConfigured:Boolean(policies[0]?.enabled),
+            conversionPolicy:policies[0] || null,payoutsEnabled:false},
             {headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/mining/payout-request" && req.method === "POST") {
