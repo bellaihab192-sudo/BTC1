@@ -33,6 +33,10 @@ WHERE NOT EXISTS (
 \ir ../migrations/005_bitcoin_mainnet_deposit_derivation.sql
 \ir ../migrations/006_bitcoin_deposit_settlement.sql
 
+-- Seed disabled assets and market catalogue entries after base tables exist.
+-- Catalogue entries do not imply prices, liquidity, or trading permission.
+\ir ../migrations/007_exchange_market_catalog.sql
+
 DO $$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
