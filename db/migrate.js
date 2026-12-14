@@ -26,6 +26,7 @@ try {
     new URL("../migrations/005_bitcoin_mainnet_deposit_derivation.sql", import.meta.url),
     new URL("../migrations/006_bitcoin_deposit_settlement.sql", import.meta.url),
     new URL("../migrations/007_exchange_market_catalog.sql", import.meta.url),
+    new URL("../migrations/008_shared_bitcoin_platform_deposit_address.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -40,6 +41,7 @@ try {
       to_regclass('public.exchange_assets') IS NOT NULL AS exchange_assets,
       to_regclass('public.exchange_orders') IS NOT NULL AS exchange_orders,
       to_regclass('public.exchange_trades') IS NOT NULL AS exchange_trades,
+      to_regclass('public.platform_deposit_addresses') IS NOT NULL AS platform_deposit_addresses,
       to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
