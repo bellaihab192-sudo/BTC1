@@ -8,6 +8,8 @@ on:
       - "amm-engine.test.js"
       - "amm-service.js"
       - "migrations/017_amm_pools_and_swaps.sql"
+      - "migrations/018_require_launched_mainnet_for_reserve.sql"
+      - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
       - "exchange.html"
@@ -103,6 +105,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/017_amm_pools_and_swaps.sql
+      - name: Require launched mainnet for reserve verification
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/018_require_launched_mainnet_for_reserve.sql
       - name: Apply disabled exchange market catalogue
         env:
           PGPASSWORD: btc-ci-password
