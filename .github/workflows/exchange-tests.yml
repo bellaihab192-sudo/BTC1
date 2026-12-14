@@ -101,6 +101,18 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/006_bitcoin_deposit_settlement.sql
+      - name: Create native reserve address registry
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/014a_native_network_reserve_addresses.sql
+      - name: Apply native reserve sync schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/015_native_network_reserve_sync.sql
+      - name: Apply DEX reserve backing schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/016_dex_native_reserve_backing.sql
       - name: Apply AMM pools and swap settlement schema
         env:
           PGPASSWORD: btc-ci-password
