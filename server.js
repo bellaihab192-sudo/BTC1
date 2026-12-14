@@ -189,6 +189,30 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/mining/reserve-status" && req.method === "GET") {
+          const address = Bun.env.BITCOIN_MAINNET_RESERVE_ADDRESS || "";
+          if (!address) return Response.json({configured:false,verified:false,payoutsEnabled:false},
+            {headers:noStore});
+          const inspected = inspectBitcoinMainnetAddress(address);
+          const rows = await observerRegistryDb()`
+            SELECT count(*)::int AS "outputCount",
+              coalesce(sum(amount_satoshis),0)::text AS "grossConfirmedReceivedSats",
+              max(confirmations)::int AS "maxConfirmations",
+              max(source_observed_at) AS "lastObservedAt"
+            FROM bitcoin_mainnet_observations
+            WHERE script_pub_key=${inspected.scriptPubKey}
+              AND state='confirmed_observation' AND proof_verified=true
+              AND confirmations >= 6
+          `;
+          return Response.json({configured:true,address:inspected.address,network:"bitcoin-mainnet",
+            observationCount:rows[0].outputCount,
+            grossConfirmedReceivedSats:rows[0].grossConfirmedReceivedSats,
+            maxConfirmations:rows[0].maxConfirmations || 0,
+            lastObservedAt:rows[0].lastObservedAt,
+            currentUtxoBalanceVerified:false,spendabilityVerified:false,payoutsEnabled:false,
+            note:"This is historical confirmed-output observation only. Spent outputs and current UTXO ownership are not reconciled; this value is not spendable reserve."},
+            {headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/mining/payout-status" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
