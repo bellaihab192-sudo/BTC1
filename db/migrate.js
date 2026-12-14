@@ -31,6 +31,7 @@ try {
     new URL("../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql", import.meta.url),
     new URL("../migrations/011_network_mining_to_bitcoin_payouts.sql", import.meta.url),
     new URL("../migrations/012_link_btc_payouts_to_mining_rewards.sql", import.meta.url),
+    new URL("../migrations/013_network_mining_conversion_policy.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
