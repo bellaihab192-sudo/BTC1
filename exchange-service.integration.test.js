@@ -100,5 +100,25 @@ describe("PostgreSQL exchange execution", () => {
       idempotencyKey:"ci-insufficient-"+buyer
     })).rejects.toMatchObject({status:409});
     expect(await balance(buyer,QUOTE,"user_available")).toBe(200n);
+
+    // Concurrent orders must not reserve the same available balance twice.
+    const concurrentBuyer=crypto.randomUUID();
+    await sql`INSERT INTO app_users(id,email,password_hash)
+      VALUES (${concurrentBuyer},${concurrentBuyer+'@ci.invalid'},'test-hash')`;
+    await fund(concurrentBuyer,QUOTE,"1000");
+    const concurrentOrders=await Promise.allSettled([
+      placeLimitOrder({userId:concurrentBuyer,marketId:MARKET,side:"buy",price:"10",quantity:"0.75",idempotencyKey:"ci-race-a-"+concurrentBuyer}),
+      placeLimitOrder({userId:concurrentBuyer,marketId:MARKET,side:"buy",price:"10",quantity:"0.75",idempotencyKey:"ci-race-b-"+concurrentBuyer})
+    ]);
+    const accepted=concurrentOrders.filter(r=>r.status==="fulfilled");
+    const rejected=concurrentOrders.filter(r=>r.status==="rejected");
+    expect(accepted).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatchObject({status:409});
+    expect(await balance(concurrentBuyer,QUOTE,"user_available")).toBe(250n);
+    expect(await balance(concurrentBuyer,QUOTE,"user_locked")).toBe(750n);
+    await cancelLimitOrder({userId:concurrentBuyer,orderId:accepted[0].value.orderId});
+    expect(await balance(concurrentBuyer,QUOTE,"user_available")).toBe(1000n);
+    expect(await balance(concurrentBuyer,QUOTE,"user_locked")).toBe(0n);
   });
 });
