@@ -30,6 +30,7 @@ WHERE NOT EXISTS (
 -- Bind customer deposit records to exact Bitcoin output scripts.
 -- This does not generate addresses or enable signing/withdrawals.
 \ir ../migrations/004_bitcoin_deposit_scripts.sql
+\ir ../migrations/005_bitcoin_mainnet_deposit_derivation.sql
 
 DO $$
 BEGIN
@@ -54,6 +55,11 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
          AND column_name='script_pub_key'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='user_deposit_addresses'
+         AND column_name='derivation_index'
      ) THEN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
