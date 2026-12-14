@@ -26,6 +26,7 @@ on:
       - ".github/workflows/exchange-tests.yml"
   push:
     branches:
+      - "main"
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
       - "feature/bitcoin-mainnet-deposit-settlement"
