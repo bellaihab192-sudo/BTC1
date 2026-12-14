@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS liquidity_snapshots (
 CREATE OR REPLACE FUNCTION enforce_posted_journal_balance()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   target_journal UUID;
   target_status TEXT;
@@ -174,7 +174,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END;
-$;
+$$;
 
 CREATE CONSTRAINT TRIGGER ledger_journal_balance_on_status
 AFTER INSERT OR UPDATE OF status ON ledger_journals
