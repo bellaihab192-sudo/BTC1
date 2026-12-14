@@ -218,27 +218,31 @@ Bun.serve({
           let body;
           try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
           const rewardId = Number(body?.rewardId);
-          const requestedBtcSats = Number(body?.requestedBtcSats);
-          if (!Number.isSafeInteger(rewardId) || rewardId <= 0 ||
-              !Number.isSafeInteger(requestedBtcSats) || requestedBtcSats <= 0 ||
-              requestedBtcSats > 2100000000000000) {
-            return fail("valid rewardId and requestedBtcSats are required",400);
+          if (!Number.isSafeInteger(rewardId) || rewardId <= 0 || Object.hasOwn(body || {}, "requestedBtcSats")) {
+            return fail("a valid rewardId is required; payout amount is calculated only by the approved server-side policy",400);
           }
           try {
-            const rows = await observerRegistryDb()`
+            const db = observerRegistryDb();
+            const policy = await db`SELECT policy_version AS "policyVersion" FROM network_mining_btc_conversion_policy WHERE id=1 AND enabled=true`;
+            if (!policy.length) return fail("Bitcoin payout conversion policy is not configured and approved; requests are disabled",409);
+            const rows = await db`
               INSERT INTO bitcoin_mainnet_mining_payout_requests
                 (user_id,source_reward_id,payout_address,source_reward_atomic,requested_btc_sats,status)
-              SELECT r.user_id,r.id,a.address,r.reward_atomic,${requestedBtcSats},'awaiting_reserve'
+              SELECT r.user_id,r.id,a.address,r.reward_atomic,
+                floor(r.reward_atomic * p.sats_numerator / p.reward_atomic_denominator)::bigint,'awaiting_reserve'
               FROM network_mining_rewards r
               JOIN bitcoin_mainnet_mining_payout_addresses a ON a.user_id=r.user_id
+              CROSS JOIN network_mining_btc_conversion_policy p
               WHERE r.id=${rewardId} AND r.user_id=${auth.user.id}
                 AND r.network_id='btc-independent-mainnet' AND r.status='matured'
                 AND a.network_id='bitcoin-mainnet' AND a.status='active'
+                AND p.id=1 AND p.enabled=true
+                AND floor(r.reward_atomic * p.sats_numerator / p.reward_atomic_denominator) BETWEEN 1 AND 2100000000000000
               RETURNING id,status,payout_address AS "payoutAddress",
                 source_reward_id AS "rewardId",source_reward_atomic AS "sourceRewardAtomic",
                 requested_btc_sats AS "requestedBtcSats",created_at AS "createdAt"`;
-            if (!rows.length) return fail("no matured mining reward or active Bitcoin payout address found",409);
-            return Response.json({request:rows[0],payouts_enabled:false,
+            if (!rows.length) return fail("no eligible matured reward, active Bitcoin address, or valid conversion result found",409);
+            return Response.json({request:rows[0],policyVersion:policy[0].policyVersion,payoutsEnabled:false,
               message:"Request recorded as awaiting_reserve. No BTC was sent and no BTC balance was credited."},
               {status:201,headers:noStore});
           } catch(error) {
