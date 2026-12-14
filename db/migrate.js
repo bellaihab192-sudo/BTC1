@@ -28,6 +28,7 @@ try {
     new URL("../migrations/007_exchange_market_catalog.sql", import.meta.url),
     new URL("../migrations/008_shared_bitcoin_platform_deposit_address.sql", import.meta.url),
     new URL("../migrations/009_platform_chain_deposit_tracking.sql", import.meta.url),
+    new URL("../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -51,6 +52,7 @@ try {
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
+      to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       EXISTS (
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='user_deposit_addresses'
