@@ -34,6 +34,17 @@ function compareTime(a, b) {
 export function matchLimitOrder(incoming, restingOrders) {
   if (!incoming || !["buy", "sell"].includes(incoming.side)) throw new TypeError("invalid side");
   if (!incoming.id || !incoming.marketId) throw new TypeError("order id and marketId required");
+  // Validate timestamps independently of Array.sort: its comparator is not
+  // guaranteed to run for a single candidate, so malformed dates could pass.
+  timestamp(incoming.createdAt);
+  for (const order of restingOrders) {
+    if (order && order.id !== incoming.id && order.marketId === incoming.marketId &&
+        order.side === (incoming.side === "buy" ? "sell" : "buy") &&
+        ["open", "partially_filled"].includes(order.status ?? "open")) {
+      if (!order.id) throw new TypeError("resting order id required");
+      timestamp(order.createdAt);
+    }
+  }
   const incomingPrice = units(incoming.price, "price");
   let remaining = units(incoming.remainingQuantity ?? incoming.quantity, "quantity");
   const opposite = incoming.side === "buy" ? "sell" : "buy";
