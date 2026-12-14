@@ -160,7 +160,7 @@ Bun.serve({
     const url = new URL(req.url);
     if (url.pathname === "/internal/observer/bitcoin/scripts") {
       if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       if (!MAINNET_OBSERVER_TOKEN || supplied !== MAINNET_OBSERVER_TOKEN) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       try {
         const rows=await observerRegistryDb()`
