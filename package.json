@@ -7,6 +7,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "postgres": "^3.4.7"
+    "postgres": "^3.4.7",
+    "bitcoinjs-lib": "^6.1.7",
+    "bip32": "^4.0.0",
+    "tiny-secp256k1": "^2.2.3"
   }
 }
