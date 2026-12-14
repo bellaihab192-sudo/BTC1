@@ -14,7 +14,7 @@ function db() {
   return sql;
 }
 
-function validateEvent(ev) {
+export function validateEvent(ev) {
   if (!ev || typeof ev !== "object") return false;
   if (!/^[0-9a-f]{64}$/.test(ev.txid || "")) return false;
   if (!Number.isSafeInteger(ev.vout) || ev.vout < 0 || ev.vout > 0xffffffff) return false;
@@ -32,7 +32,7 @@ function validateEvent(ev) {
   return true;
 }
 
-async function mirrorEvent(client, ev) {
+export async function mirrorEvent(client, ev) {
   const observedAt = new Date(ev.observed_at);
   await client`
     INSERT INTO bitcoin_mainnet_observations
