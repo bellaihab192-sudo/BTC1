@@ -37,7 +37,7 @@ async function fund(userId, assetId, amount) {
     await tx`INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
       VALUES (${crypto.randomUUID()},${journalId},${available},${assetId},${amount})`;
     await tx`INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
-      VALUES (${crypto.randomUUID()},${journalId},${rows[0].id},${assetId},${-BigInt(amount).toString()})`;
+      VALUES (${crypto.randomUUID()},${journalId},${rows[0].id},${assetId},${(-BigInt(amount)).toString()})`;
     await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
   });
 }
