@@ -74,6 +74,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/002_multichain_custody_staking.sql
+      - name: Apply Bitcoin Mainnet observer mirror schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/003_bitcoin_observer_sync.sql
+      - name: Apply Bitcoin deposit script binding schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/004_bitcoin_deposit_scripts.sql
       - name: Apply Bitcoin Mainnet deposit derivation schema
         env:
           PGPASSWORD: btc-ci-password
