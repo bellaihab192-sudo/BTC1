@@ -75,10 +75,10 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <script>
 const $=id=>document.getElementById(id);
 async function read(path){const r=await fetch(path,{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
-let markets=[],selectedMarket="",side="buy",authenticated=false;
+let markets=[],selectedMarket="",side="buy",authenticated=false,orderEntryEnabled=false;
 const num=v=>Number(v||0);
 function setSide(next){side=next;document.querySelectorAll("[data-side]").forEach(b=>b.classList.toggle("active",b.dataset.side===side));}
-function canTrade(){return Boolean(authenticated&&selectedMarket&&markets.some(m=>m.id===selectedMarket));}
+function canTrade(){return Boolean(orderEntryEnabled&&authenticated&&selectedMarket&&markets.some(m=>m.id===selectedMarket));}
 function renderBook(target,rows,kind){const el=$(target);el.replaceChildren();if(!rows.length){el.className="empty";el.textContent="لا توجد أوامر في هذا الجانب.";return;}el.className="";for(const row of rows){const div=document.createElement("div");div.className="bookrow";for(const value of [row.price,row.quantity,(num(row.price)*num(row.quantity)).toFixed(8)]){const span=document.createElement("span");span.textContent=String(value);div.append(span);}el.append(div);}}
 async function loadTradeTape(){
 try{
@@ -154,7 +154,8 @@ $("healthMessage").textContent="تعذر قراءة تشخيص المنصة حا
 async function load(){$("lastPrice").textContent="لا توجد صفقات موثقة";$("volume").textContent="—";
 try{const result=await read("/api/v1/exchange/markets");markets=result.markets||[];const select=$("marketSelect");select.replaceChildren();for(const market of markets){const option=document.createElement("option");option.value=market.id;option.textContent=market.base_symbol+"/"+market.quote_symbol;select.append(option);}selectedMarket=markets[0]?.id||"";select.disabled=!markets.length; if(markets[0])$("pair").textContent=markets[0].base_symbol+"/"+markets[0].quote_symbol;}catch{markets=[];selectedMarket="";}
 try{await read("/api/account/me");authenticated=true;}catch{authenticated=false;}
-await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: متصل — يتطلب تأكيد الأوامر":"محرك التداول: متوقف أو الحساب غير مسجل";updateForm();await loadBook();}
+try{const health=await read("/api/v1/exchange/health");orderEntryEnabled=health.orderEntryEnabled===true;}catch{orderEntryEnabled=false;}
+await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: جاهز لإرسال الأوامر":"إدخال الأوامر معطّل حتى اجتياز فحوصات الأمان والتسوية";updateForm();await loadBook();}
 $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;updateForm();loadBook();});
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
