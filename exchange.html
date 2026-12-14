@@ -42,6 +42,13 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </div>
 <p id="miningPayoutStatus" class="muted" style="margin:10px 0 0;font-size:12px">سجّل الدخول لإضافة عنوان استلام مكافآت التعدين.</p>
 <p class="muted" style="font-size:11px">لن تُعرض أي مكافأة على أنها مدفوعة إلا بعد بث معاملة BTC فعلية وتأكيدها على Bitcoin Mainnet. لا تشارك المفتاح الخاص.</p>
+<div style="overflow:auto;margin-top:14px">
+<h3>مكافآت الشبكة المستقلة</h3>
+<table class="table"><thead><tr><th>رقم المكافأة</th><th>المقدار بوحدات الشبكة</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody id="networkMiningRewardRows"><tr><td colspan="4" class="empty">سجّل الدخول لعرض المكافآت.</td></tr></tbody></table>
+<h3 style="margin-top:16px">طلبات الدفع إلى Bitcoin Mainnet</h3>
+<table class="table"><thead><tr><th>الطلب</th><th>المبلغ بالساتوشي</th><th>الحالة</th><th>TXID</th><th>التأكيدات</th></tr></thead><tbody id="bitcoinMiningPayoutRows"><tr><td colspan="5" class="empty">لا توجد طلبات دفع.</td></tr></tbody></table>
+</div>
+<p id="miningPayoutLedgerMessage" class="muted" style="font-size:11px">الأرصدة الداخلية منفصلة عن BTC Mainnet. لا يوجد تحويل تلقائي أو سعر تحويل مفترض.</p>
 </section>
 <section class="panel" style="margin:14px 0">
 <h2>حالة الشبكات والخدمات — بيانات مباشرة من Neon</h2>
@@ -190,6 +197,16 @@ $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;up
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
 $("submitOrder").addEventListener("click",async()=>{if(!canTrade())return;const button=$("submitOrder");button.disabled=true;$("orderMessage").textContent="جارٍ إرسال الأمر والتحقق من الرصيد…";try{const response=await fetch("/api/v1/exchange/orders",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({marketId:selectedMarket,side,price:$("orderPrice").value,quantity:$("orderQuantity").value})});const data=await response.json();if(!response.ok)throw Error(data.error||"تعذر تنفيذ الأمر");$("orderMessage").textContent="تم قبول الأمر: "+data.status+" — المنفذ "+data.filledQuantity;await loadBook();await loadTradeTape();await loadOrderTracking();}catch(error){$("orderMessage").textContent=error.message;}finally{updateForm();}});
+async function loadMiningPayoutLedger(){
+ const rewards=$("networkMiningRewardRows"),requests=$("bitcoinMiningPayoutRows"),message=$("miningPayoutLedgerMessage");
+ if(!authenticated){rewards.innerHTML='<tr><td colspan="4" class="empty">سجّل الدخول لعرض المكافآت.</td></tr>';requests.innerHTML='<tr><td colspan="5" class="empty">سجّل الدخول لعرض الطلبات.</td></tr>';return;}
+ try{
+  const data=await read("/api/v1/exchange/mining/payout-status");
+  rewards.innerHTML=(data.rewards||[]).map(x=>'<tr><td>'+escapeHtml(String(x.id))+'</td><td>'+escapeHtml(x.rewardAtomic)+'</td><td>'+escapeHtml(x.status)+'</td><td>'+escapeHtml(new Date(x.createdAt).toLocaleString())+'</td></tr>').join("")||'<tr><td colspan="4" class="empty">لا توجد مكافآت مسجلة.</td></tr>';
+  requests.innerHTML=(data.requests||[]).map(x=>'<tr><td>'+escapeHtml(String(x.id))+'</td><td>'+escapeHtml(x.requestedBtcSats)+'</td><td>'+escapeHtml(x.status)+'</td><td>'+escapeHtml(x.payoutTxid||"—")+'</td><td>'+escapeHtml(String(x.confirmations))+'</td></tr>').join("")||'<tr><td colspan="5" class="empty">لا توجد طلبات دفع.</td></tr>';
+  message.textContent="حالة التحويل: "+(data.conversionRateConfigured?"سعر التحويل مضبوط":"سعر التحويل غير مضبوط")+" · الدفع الحقيقي "+(data.payoutsEnabled?"مفعّل":"غير مفعّل")+" · لا تُضاف BTC قبل التحقق من معاملة مؤكدة.";
+ }catch(error){message.textContent="تعذر تحميل سجل مكافآت التعدين: "+error.message;}
+}
 async function loadMiningPayoutAddress(){
  const status=$("miningPayoutStatus"),field=$("miningPayoutAddress"),button=$("saveMiningPayoutAddress");
  if(!authenticated){status.textContent="سجّل الدخول لإضافة عنوان استلام مكافآت التعدين.";field.disabled=true;button.disabled=true;return;}
@@ -205,7 +222,7 @@ $("saveMiningPayoutAddress").addEventListener("click",async()=>{
  finally{button.disabled=!authenticated;}
 });
 async function accountAction(path){const email=$("accountEmail").value.trim(),password=$("accountPassword").value;const r=await fetch(path,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});const data=await r.json();if(!r.ok)throw Error(data.error||"تعذر تنفيذ طلب الحساب");return data;}
-async function refreshAccount(){try{const me=await read("/api/account/me");authenticated=true;$("accountState").textContent="مسجل الدخول: "+me.user.email;$("logoutAccount").hidden=false;$("generateDepositAddress").disabled=false;const b=await read("/api/v1/exchange/balances");$("accountBalances").textContent="أرصدة دفتر التداول: "+((b.balances||[]).map(x=>x.symbol+" متاح "+x.availableBaseUnits+" / محجوز "+x.lockedBaseUnits).join(" · ")||"لا توجد أرصدة ممولة");}catch{authenticated=false;$("accountState").textContent="غير مسجل الدخول";$("logoutAccount").hidden=true;$("generateDepositAddress").disabled=true;$("accountBalances").textContent="";}updateForm();await loadMiningPayoutAddress();}
+async function refreshAccount(){try{const me=await read("/api/account/me");authenticated=true;$("accountState").textContent="مسجل الدخول: "+me.user.email;$("logoutAccount").hidden=false;$("generateDepositAddress").disabled=false;const b=await read("/api/v1/exchange/balances");$("accountBalances").textContent="أرصدة دفتر التداول: "+((b.balances||[]).map(x=>x.symbol+" متاح "+x.availableBaseUnits+" / محجوز "+x.lockedBaseUnits).join(" · ")||"لا توجد أرصدة ممولة");}catch{authenticated=false;$("accountState").textContent="غير مسجل الدخول";$("logoutAccount").hidden=true;$("generateDepositAddress").disabled=true;$("accountBalances").textContent="";}updateForm();await loadMiningPayoutAddress();await loadMiningPayoutLedger();}
 $("registerAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/register");$("accountMessage").textContent="تم إنشاء الحساب وتسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("loginAccount").addEventListener("click",async()=>{try{await accountAction("/api/account/login");$("accountMessage").textContent="تم تسجيل الدخول.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
 $("logoutAccount").addEventListener("click",async()=>{try{const r=await fetch("/api/account/logout",{method:"POST",credentials:"same-origin"});if(!r.ok)throw Error("تعذر تسجيل الخروج");$("accountMessage").textContent="تم تسجيل الخروج.";await refreshAccount();await loadHistory();}catch(e){$("accountMessage").textContent=e.message;}});
