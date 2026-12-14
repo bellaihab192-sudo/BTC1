@@ -41,6 +41,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql
 \ir ../migrations/011_network_mining_to_bitcoin_payouts.sql
 \ir ../migrations/012_link_btc_payouts_to_mining_rewards.sql
+\ir ../migrations/013_network_mining_conversion_policy.sql
 
 DO $$
 BEGIN
