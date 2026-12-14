@@ -176,12 +176,14 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS ledger_journal_balance_on_status ON ledger_journals;
 CREATE CONSTRAINT TRIGGER ledger_journal_balance_on_status
 AFTER INSERT OR UPDATE ON ledger_journals
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
 EXECUTE FUNCTION enforce_posted_journal_balance();
 
+DROP TRIGGER IF EXISTS ledger_posting_balance_on_change ON ledger_postings;
 CREATE CONSTRAINT TRIGGER ledger_posting_balance_on_change
 AFTER INSERT OR UPDATE OR DELETE ON ledger_postings
 DEFERRABLE INITIALLY DEFERRED
