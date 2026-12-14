@@ -1,4 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
+import postgres from "postgres";
 import { startBitcoinMainnetObservationSync } from "./bitcoin-observer-sync.js";
 import { listExchangeMarkets, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
@@ -7,6 +8,12 @@ const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "")
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
+let observerRegistrySql;
+function observerRegistryDb() {
+ if (!Bun.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
+ if (!observerRegistrySql) observerRegistrySql=postgres(Bun.env.DATABASE_URL,{max:1,idle_timeout:10,connect_timeout:10});
+ return observerRegistrySql;
+}
 const MAX_TX_BYTES = 1 << 20;
 let miningInProgress = false;
 let lastMiningStartedAt = 0;
@@ -151,6 +158,24 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/internal/observer/bitcoin/scripts") {
+      if (req.method !== "GET") return Response.json({error:"GET required"},{status:405,headers:noStore});
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      if (!MAINNET_OBSERVER_TOKEN || supplied !== MAINNET_OBSERVER_TOKEN) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      try {
+        const rows=await observerRegistryDb()`
+          SELECT DISTINCT lower(script_pub_key) AS script_pub_key
+          FROM user_deposit_addresses
+          WHERE network_id='bitcoin-mainnet' AND status='active' AND script_pub_key IS NOT NULL
+          ORDER BY lower(script_pub_key) LIMIT 10000
+        `;
+        const scripts=rows.map(row=>row.script_pub_key).filter(value=>typeof value==="string" && /^(?:[0-9a-f]{2})+$/.test(value));
+        return Response.json({network:"bitcoin-mainnet",scripts},{headers:noStore});
+      } catch(error) {
+        console.error("Bitcoin deposit script registry unavailable:",error?.message || String(error));
+        return Response.json({error:"deposit script registry unavailable"},{status:503,headers:noStore});
+      }
+    }
     const accountResponse = await handleAccountRequest(req);
     if (accountResponse) return accountResponse;
     if (url.pathname.startsWith("/api/v1/exchange/")) {
