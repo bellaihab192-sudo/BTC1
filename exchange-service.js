@@ -85,7 +85,7 @@ export async function listExchangeMarkets() {
     FROM exchange_markets m
     JOIN exchange_assets b ON b.id = m.base_asset_id
     JOIN exchange_assets q ON q.id = m.quote_asset_id
-    WHERE m.status = 'active' ORDER BY m.id
+    WHERE m.status = 'active' AND b.trading_enabled = TRUE AND q.trading_enabled = TRUE ORDER BY m.id
   `;
 }
 
@@ -132,7 +132,7 @@ export async function placeLimitOrder({ userId, marketId, side, price, quantity,
       b.decimals AS base_decimals, q.decimals AS quote_decimals
       FROM exchange_markets m JOIN exchange_assets b ON b.id=m.base_asset_id
       JOIN exchange_assets q ON q.id=m.quote_asset_id
-      WHERE m.id=${marketId} AND m.status='active' FOR UPDATE OF m`;
+      WHERE m.id=${marketId} AND m.status='active' AND b.trading_enabled=TRUE AND q.trading_enabled=TRUE FOR UPDATE OF m`;
     const market = markets[0];
     if (!market) throw Object.assign(new Error("market unavailable"),{status:404});
     if (priceUnits % units(market.price_tick,"price tick") !== 0n ||
