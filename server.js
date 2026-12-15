@@ -313,10 +313,10 @@ Bun.serve({
       if (!rpcUrl || !expectedChainId) return Response.json({error:"EVM RPC and explicitly approved expected Chain ID are required"},{status:409,headers:noStore});
       try {
         const sql=observerRegistryDb();
-        const rows=await sql.unsafe("SELECT id,network_key,verification_status,token_name,token_symbol,decimals,initial_supply::text AS initial_supply,owner_address FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
+        const rows=await sql.unsafe("SELECT id,network_key,verification_status,token_name,token_symbol,decimals,initial_supply::text AS initial_supply,owner_address,contract_address,deployment_tx_hash FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
         const token=rows[0];
         if (!token) return Response.json({error:"token draft not found"},{status:404,headers:noStore});
-        if (token.network_key !== "bitcoin-mainnet" || token.verification_status !== "deployed_unverified" || !token.initial_supply || !token.owner_address || token.decimals===null) return Response.json({error:"token must have a submitted deployment and complete constructor metadata"},{status:409,headers:noStore});
+        if (token.network_key !== "bitcoin-mainnet" || token.verification_status !== "deployed_unverified" || !token.initial_supply || !token.owner_address || token.decimals===null || token.contract_address?.toLowerCase()!==contractAddress.toLowerCase() || token.deployment_tx_hash?.toLowerCase()!==deploymentTxHash.toLowerCase()) return Response.json({error:"submitted deployment and constructor metadata must match the registered token draft"},{status:409,headers:noStore});
         const artifact=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address});
         const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,expectedToken:{name:token.token_name,symbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address,runtimeBytecode:artifact.runtimeBytecode}});
         const meta=JSON.stringify({verification:"eth_chainId + successful deployment receipt + non-empty eth_getCode"});
