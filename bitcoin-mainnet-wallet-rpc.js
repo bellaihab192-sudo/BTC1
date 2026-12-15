@@ -238,7 +238,7 @@ export class BitcoinMainnetWalletRpc {
   }
 
   async signFinalizePreparedWithdrawalPsbt({
-    psbt, inputs, destinationScriptPubKey, amountSatoshis
+    psbt, inputs, destinationScriptPubKey, amountSatoshis, expectedFeeSatoshis
   }) {
     if (typeof psbt !== "string" || psbt.length < 20 || psbt.length > 800000 ||
         !Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100 ||
@@ -246,7 +246,8 @@ export class BitcoinMainnetWalletRpc {
           !Number.isSafeInteger(input.vout) || input.vout < 0) ||
         new Set(inputs.map(input => input.txid.toLowerCase() + ":" + input.vout)).size !== inputs.length ||
         typeof destinationScriptPubKey !== "string" || !/^([0-9a-f]{2})+$/i.test(destinationScriptPubKey) ||
-        !Number.isSafeInteger(amountSatoshis) || amountSatoshis < 1) {
+        !Number.isSafeInteger(amountSatoshis) || amountSatoshis < 1 ||
+        !Number.isSafeInteger(expectedFeeSatoshis) || expectedFeeSatoshis < 1) {
       throw Object.assign(new Error("invalid reserved withdrawal PSBT parameters"), { status: 400 });
     }
     await this.readiness();
@@ -271,23 +272,44 @@ export class BitcoinMainnetWalletRpc {
         decodedInputs.some((outpoint, index) => outpoint !== expectedInputs[index])) {
       throw Object.assign(new Error("finalized withdrawal inputs do not match the exact reserved Mainnet UTXOs"), { status: 503 });
     }
-    const matches = Array.isArray(decoded?.vout) ? decoded.vout.filter(output => {
-      const script = output?.scriptPubKey?.hex;
-      const value = output?.value;
-      return typeof script === "string" && script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
-        typeof value === "number" && Number.isFinite(value) &&
-        Number.isSafeInteger(Math.round(value * 100000000)) &&
-        BigInt(Math.round(value * 100000000)) === BigInt(amountSatoshis);
-    }) : [];
-    if (matches.length !== 1 || typeof decoded?.txid !== "string" ||
+    const destinationOutputs = Array.isArray(decoded?.vout)
+      ? decoded.vout.filter(output =>
+          typeof output?.scriptPubKey?.hex === "string" &&
+          output.scriptPubKey.hex.toLowerCase() === destinationScriptPubKey.toLowerCase())
+      : [];
+    const destinationValue = Number(destinationOutputs[0]?.value);
+    if (destinationOutputs.length !== 1 || !Number.isFinite(destinationValue) ||
+        !Number.isSafeInteger(Math.round(destinationValue * 100000000)) ||
+        BigInt(Math.round(destinationValue * 100000000)) !== BigInt(amountSatoshis)) {
+      throw Object.assign(new Error("finalized withdrawal does not match the exact requested Mainnet destination and amount"), { status: 503 });
+    }
+    let inputTotal = 0n;
+    for (const input of inputs) {
+      const previous = await this.call("gettxout", [input.txid.toLowerCase(), input.vout, true]);
+      const value = Number(previous?.value);
+      if (!Number.isFinite(value) || value <= 0 || !Number.isSafeInteger(Math.round(value * 100000000))) {
+        throw Object.assign(new Error("a reserved Mainnet input is no longer unspent or has invalid value"), { status: 503 });
+      }
+      inputTotal += BigInt(Math.round(value * 100000000));
+    }
+    const outputTotal = (Array.isArray(decoded?.vout) ? decoded.vout : []).reduce((sum, output) => {
+      const value = Number(output?.value);
+      if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(Math.round(value * 100000000))) {
+        throw Object.assign(new Error("finalized Mainnet transaction contains an invalid output value"), { status: 503 });
+      }
+      return sum + BigInt(Math.round(value * 100000000));
+    }, 0n);
+    const actualFee = inputTotal - outputTotal;
+    if (actualFee !== BigInt(expectedFeeSatoshis) || typeof decoded?.txid !== "string" ||
         !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
-      throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination and amount"), { status: 503 });
+      throw Object.assign(new Error("finalized withdrawal fee or transaction id differs from the reserved PSBT quote"), { status: 503 });
     }
     return {
       network: "bitcoin-mainnet",
       txid: decoded.txid.toLowerCase(),
       rawTransactionHex: finalized.hex.toLowerCase(),
       rawTransactionHash: await this.sha256dHex(finalized.hex),
+      feeSatoshis: Number(actualFee),
       inputCount: inputs.length
     };
   }
