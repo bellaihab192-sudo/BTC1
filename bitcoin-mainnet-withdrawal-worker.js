@@ -161,7 +161,8 @@ async function signAndPersist(sql, rpc, withdrawal) {
     psbt: withdrawal.unsigned_psbt,
     inputs,
     destinationScriptPubKey: destination.scriptPubKey,
-    amountSatoshis: Number(withdrawal.amount_satoshis)
+    amountSatoshis: Number(withdrawal.amount_satoshis),
+    expectedFeeSatoshis: Number(withdrawal.draft_fee_satoshis)
   });
   const encrypted = await encryptRawTransaction(signed.rawTransactionHex);
   const saved = await sql`
