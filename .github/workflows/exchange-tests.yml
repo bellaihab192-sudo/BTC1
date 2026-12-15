@@ -15,6 +15,14 @@ on:
       - "migrations/019_network_identity_and_evm_token_registry.sql"
       - "migrations/020_set_bitcoin_mainnet_logo.sql"
       - "migrations/021_require_evm_token_verification_evidence.sql"
+      - "migrations/022_register_verified_network_logo_hash.sql"
+      - "migrations/023_persist_evm_token_logos.sql"
+      - "migrations/024_evm_token_deployment_metadata.sql"
+      - "evm-token-deployment.js"
+      - "evm-token-deployment.test.js"
+      - "evm-contract-verification.js"
+      - "evm-contract-verification.test.js"
+      - "contracts/**"
       - "network-identity.test.js"
       - "evm-network.js"
       - "evm-network.test.js"
@@ -148,6 +156,18 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_require_evm_token_verification_evidence.sql
+      - name: Register Bitcoin Mainnet logo integrity hash
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_register_verified_network_logo_hash.sql
+      - name: Add persistent EVM token logo storage
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_persist_evm_token_logos.sql
+      - name: Add EVM token deployment metadata
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_evm_token_deployment_metadata.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
