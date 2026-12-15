@@ -19,6 +19,7 @@ on:
       - "migrations/023_persist_evm_token_logos.sql"
       - "migrations/024_evm_token_deployment_metadata.sql"
       - "migrations/025_network_profile_evm_chain_identity.sql"
+      - "migrations/026_evm_token_chain_id_full_precision.sql"
       - "evm-token-deployment.js"
       - "evm-token-deployment.test.js"
       - "evm-contract-verification.js"
@@ -173,6 +174,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_network_profile_evm_chain_identity.sql
+      - name: Expand EVM token Chain ID precision
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/026_evm_token_chain_id_full_precision.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
