@@ -80,7 +80,7 @@ function statusLabel(s){return ({draft:"مسودة",pending_deployment:"بانت
 async function load(){
  $("status").textContent="جارٍ تحميل سجل العملات…";
  try{
-  const [profileRes,tokensRes,evmRes,logoRes]=await Promise.all([fetch("/api/v1/network/profile",{cache:"no-store"}),fetch("/api/v1/evm/tokens?networkKey=bitcoin-mainnet",{cache:"no-store"}),fetch("/api/v1/evm/network/status",{cache:"no-store"}),fetch("/api/v1/network/logo/verify",{cache:"no-store"})]);
+  const [profileRes,tokensRes,evmRes,logoRes]=await Promise.all([fetch("/api/v1/network/profile",{cache:"no-store"}),fetch("/api/v1/evm/tokens?networkKey=bitcoin-mainnet&status=all",{cache:"no-store",headers:{"authorization":"Bearer "+$("adminToken").value}}),fetch("/api/v1/evm/network/status",{cache:"no-store"}),fetch("/api/v1/network/logo/verify",{cache:"no-store"})]);
   if(!profileRes.ok||!tokensRes.ok)throw Error("تعذر قراءة واجهات السجل ("+profileRes.status+"/"+tokensRes.status+")");
   const p=(await profileRes.json()).profile||{},data=await tokensRes.json(),tokens=data.tokens||[],evm=evmRes.ok?await evmRes.json():{status:"rpc_error"},logo=logoRes.ok?await logoRes.json():{verified:false};
   $("networkName").textContent=p.displayName||"Bitcoin Mainnet";
@@ -110,7 +110,8 @@ $("registerToken").addEventListener("click",async()=>{
   const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||"فشل التسجيل");
-  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+").";
+  $("deployTokenId").value=data.token.id;$("verifyTokenId").value=data.token.id;
+  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+"). · UUID: "+data.token.id;
   if(logoFile){const form=new FormData();form.append("tokenId",data.token.id);form.append("logo",logoFile);const upload=await fetch("/api/v1/evm/tokens/logo-upload",{method:"POST",headers:{"authorization":"Bearer "+$("adminToken").value},body:form});const logoData=await upload.json();if(!upload.ok)throw Error(logoData.error||"تعذر حفظ الشعار");status.textContent+=" تم حفظ الشعار والتحقق من بصمته SHA-256.";}else{status.textContent+=" لم يُرفق شعار؛ يمكن رفعه لاحقاً.";}
   $("newName").value="";$("newSymbol").value="";$("newDecimals").value="";$("newLogoFile").value="";$("logoPreview").hidden=true;
   await load();
