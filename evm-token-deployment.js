@@ -31,7 +31,7 @@ export async function buildErc20Deployment({tokenName,tokenSymbol,decimals,initi
   const supply=BigInt(initialSupply);
   if(supply<=0n||supply>UINT256_MAX) throw new Error("invalid initial supply");
   const source=await Bun.file(new URL("./contracts/BitcoinMainnetToken.sol",import.meta.url)).text();
-  const input={language:"Solidity",sources:{"BitcoinMainnetToken.sol":{content:source}},settings:{optimizer:{enabled:true,runs:200},outputSelection:{"*":{"*":["evm.bytecode.object"]}}}};
+  const input={language:"Solidity",sources:{"BitcoinMainnetToken.sol":{content:source}},settings:{optimizer:{enabled:true,runs:200},outputSelection:{"*":{"*":["evm.bytecode.object","evm.deployedBytecode.object"]}}}};
   const output=JSON.parse(solc.compile(JSON.stringify(input)));
   const errors=(output.errors||[]).filter(item=>item.severity==="error");
   if(errors.length) throw new Error("ERC-20 compilation failed: "+errors.map(item=>item.message).join("; "));
@@ -43,7 +43,9 @@ export async function buildErc20Deployment({tokenName,tokenSymbol,decimals,initi
   const nameOffset=headWords*WORD_BYTES;
   const symbolOffset=nameOffset+(nameTail.length/2);
   const args=word(nameOffset)+word(symbolOffset)+word(decimals)+word(supply)+word(BigInt(ownerAddress))+nameTail+symbolTail;
+  const runtimeBytecode=output.contracts?.["BitcoinMainnetToken.sol"]?.BitcoinMainnetToken?.evm?.deployedBytecode?.object;
+  if(!runtimeBytecode||!/^[0-9a-f]+$/i.test(runtimeBytecode)) throw new Error("compiled ERC-20 runtime bytecode is unavailable");
   const initCode="0x"+bytecode+args;
   const sourceSha256=createHash("sha256").update(source).digest("hex");
-  return {initCode,initialSupply:supply.toString(),ownerAddress,compilerVersion:solc.version(),sourceSha256,contractName:"BitcoinMainnetToken"};
+  return {initCode,runtimeBytecode:"0x"+runtimeBytecode,initialSupply:supply.toString(),ownerAddress,compilerVersion:solc.version(),sourceSha256,contractName:"BitcoinMainnetToken"};
 }
