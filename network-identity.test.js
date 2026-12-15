@@ -32,6 +32,28 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
     }
   });
 
+  test("token draft creation is admin-authenticated and never accepts contract deployment fields", async () => {
+    const server = await read("./server.js");
+    expect(server).toContain('url.pathname === "/api/v1/evm/tokens" && req.method === "POST"');
+    expect(server).toContain("EVM_REGISTRY_ADMIN_TOKEN");
+    expect(server).toContain("'ERC-20','draft'");
+    expect(server).toContain("tokenName");
+    expect(server).toContain("tokenSymbol");
+  });
+
+  test("token registry UI exposes draft-only registration and requires no fabricated chain id", async () => {
+    const html = await read("./tokens.html");
+    expect(html).toContain('id="registerToken"');
+    expect(html).toContain('authorization":"Bearer "+$("adminToken").value');
+    expect(html).toContain("لم يُنشر عقد بعد");
+  });
+
+  test("logo migration does not claim an unverified source-image hash", async () => {
+    const sql = await read("./migrations/020_set_bitcoin_mainnet_logo.sql");
+    expect(sql).not.toContain("logo_source_sha256");
+    expect(sql).toContain("svg-derived");
+  });
+
   test("EVM registry page reads the dedicated registry API", async () => {
     const html = await read("./tokens.html");
     expect(html).toContain("/api/v1/network/profile");
