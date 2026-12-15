@@ -205,17 +205,22 @@ export class BitcoinMainnetWalletRpc {
       throw Object.assign(new Error("finalized withdrawal inputs do not match the reserved Mainnet UTXOs"), { status: 503 });
     }
     const expectedSatoshis = BigInt(amountSatoshis);
-    const destinationOutputFound = Array.isArray(decoded?.vout) && decoded.vout.some(output => {
-      const script = output?.scriptPubKey?.hex;
-      const value = output?.value;
-      return typeof script === "string" && script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
-        typeof value === "number" && Number.isFinite(value) &&
-        Number.isSafeInteger(Math.round(value * 100000000)) &&
-        BigInt(Math.round(value * 100000000)) === expectedSatoshis;
-    });
-    if (!destinationOutputFound || typeof decoded?.txid !== "string" ||
+    const destinationOutputs = Array.isArray(decoded?.vout)
+      ? decoded.vout.filter(output => {
+          const script = output?.scriptPubKey?.hex;
+          const value = output?.value;
+          return typeof script === "string" &&
+            script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
+            typeof value === "number" && Number.isFinite(value) &&
+            Number.isSafeInteger(Math.round(value * 100000000)) &&
+            BigInt(Math.round(value * 100000000)) === expectedSatoshis;
+        })
+      : [];
+    const feeSatoshis = Math.round(created.fee * 100000000);
+    if (destinationOutputs.length !== 1 || !Number.isSafeInteger(feeSatoshis) ||
+        feeSatoshis < 0 || typeof decoded?.txid !== "string" ||
         !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
-      throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination and amount"), { status: 503 });
+      throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination, amount, or fee"), { status: 503 });
     }
 
     return {
@@ -223,7 +228,7 @@ export class BitcoinMainnetWalletRpc {
       txid: decoded.txid.toLowerCase(),
       rawTransactionHex: finalized.hex.toLowerCase(),
       rawTransactionHash: await this.sha256dHex(finalized.hex),
-      feeSatoshis: Math.round(created.fee * 100000000),
+      feeSatoshis,
       inputCount: inputs.length
     };
   }
