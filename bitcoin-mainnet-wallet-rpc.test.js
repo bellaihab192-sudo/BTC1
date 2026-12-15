@@ -90,6 +90,53 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     await expect(excessive.estimateFeeRateSatPerVbyte()).rejects.toThrow("outside policy bounds");
   });
 
+  test("lists only confirmed spendable UTXOs from the loaded official wallet", async () => {
+    const calls = [];
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        calls.push(request);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          listunspent: [{
+            txid: "ab".repeat(32), vout: 3, amount: 0.25, confirmations: 12,
+            scriptPubKey: "0014" + "11".repeat(20), address: "bc1qexample",
+            spendable: true
+          }]
+        };
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    expect(await rpc.listSpendableUtxos({ minConfirmations: 6 })).toEqual([{
+      txid: "ab".repeat(32), vout: 3, amountSatoshis: 25000000,
+      confirmations: 12, scriptPubKey: "0014" + "11".repeat(20), address: "bc1qexample"
+    }]);
+    expect(calls.at(-1)).toMatchObject({
+      method: "listunspent", params: [6, 9999999, [], true]
+    });
+  });
+
+  test("rejects a non-spendable wallet UTXO", async () => {
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          listunspent: [{
+            txid: "ab".repeat(32), vout: 3, amount: 0.25, confirmations: 12,
+            scriptPubKey: "0014" + "11".repeat(20), spendable: false
+          }]
+        };
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    await expect(rpc.listSpendableUtxos()).rejects.toThrow("unsafe or incomplete UTXO");
+  });
+
   test("rejects an invalid fee confirmation target before RPC access", async () => {
     const { rpc, calls } = rpcWith({});
     await expect(rpc.estimateFeeRateSatPerVbyte(0)).rejects.toThrow("invalid Bitcoin fee confirmation target");
