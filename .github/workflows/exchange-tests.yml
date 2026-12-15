@@ -12,6 +12,10 @@ on:
       - "migrations/016_dex_native_reserve_backing.sql"
       - "migrations/017_amm_pools_and_swaps.sql"
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
+      - "migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql"
+      - "migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql"
+      - "bitcoin-mainnet-wallet-rpc.js"
+      - "bitcoin-mainnet-wallet-rpc.test.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
@@ -84,6 +88,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/001_exchange_schema.sql
+      - name: Seed disabled exchange asset catalogue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - name: Apply multi-network custody and staking schema
         env:
           PGPASSWORD: btc-ci-password
@@ -112,6 +120,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/015_native_network_reserve_sync.sql
+      - name: Apply Bitcoin Mainnet reserve UTXO schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/014_bitcoin_mainnet_reserve_utxos.sql
       - name: Apply DEX reserve backing schema
         env:
           PGPASSWORD: btc-ci-password
@@ -124,10 +136,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/018_require_launched_mainnet_for_reserve.sql
-      - name: Apply disabled exchange market catalogue
+      - name: Apply Bitcoin Mainnet withdrawal request schema
         env:
           PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql
+      - name: Apply atomic Bitcoin Mainnet withdrawal reservation function
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
