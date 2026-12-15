@@ -6,6 +6,7 @@ import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 import { getEvmNetworkStatus } from "./evm-network.js";
+import { verifyEvmContractDeployment } from "./evm-contract-verification.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -192,6 +193,35 @@ Bun.serve({
       } catch (error) {
         console.error("Network profile lookup failed:",error?.message || String(error));
         return Response.json({error:"network profile unavailable"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens/verify" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text();
+      if (raw.length > 8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try { body=JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      const tokenId=String(body.tokenId || "").trim();
+      const contractAddress=String(body.contractAddress || "").trim();
+      const deploymentTxHash=String(body.deploymentTxHash || "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !/^0x[0-9a-fA-F]{40}$/.test(contractAddress) || !/^0x[0-9a-fA-F]{64}$/.test(deploymentTxHash)) return Response.json({error:"invalid verification input"},{status:400,headers:noStore});
+      const rpcUrl=Bun.env.EVM_RPC_URL || "";
+      const expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID || "";
+      if (!rpcUrl || !expectedChainId) return Response.json({error:"EVM RPC and explicitly approved expected Chain ID are required"},{status:409,headers:noStore});
+      try {
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("SELECT id,network_key,verification_status FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
+        const token=rows[0];
+        if (!token) return Response.json({error:"token draft not found"},{status:404,headers:noStore});
+        if (token.network_key !== "bitcoin-mainnet" || token.verification_status === "disabled") return Response.json({error:"token is not eligible for verification"},{status:409,headers:noStore});
+        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash});
+        const meta=JSON.stringify({verification:"eth_chainId + successful deployment receipt + non-empty eth_getCode"});
+        const updated=await sql.unsafe("UPDATE evm_token_registry SET evm_chain_id=$1::bigint,contract_address=$2,deployment_tx_hash=$3,verification_status=$4,verification_source=$5,verified_at=now(),metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid RETURNING id,token_name,token_symbol,evm_chain_id,contract_address,deployment_tx_hash,verification_status,verification_source,verified_at",[evidence.chainId,evidence.contractAddress,evidence.deploymentTxHash,"verified",evidence.verificationSource,meta,tokenId]);
+        return Response.json({token:updated[0],evidence},{headers:noStore});
+      } catch (error) {
+        console.error("EVM contract verification failed:",error?.message || String(error));
+        return Response.json({error:error?.message || "on-chain verification failed"},{status:422,headers:noStore});
       }
     }
     if (url.pathname === "/api/v1/evm/tokens" && req.method === "POST") {
