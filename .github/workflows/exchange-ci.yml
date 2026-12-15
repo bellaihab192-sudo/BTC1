@@ -9,7 +9,10 @@ on:
       - "server.js"
       - "evm-network.js"
       - "evm-contract-verification.js"
-      - "evm-contract-verification.test.js"
+      - "evm-token-deployment.js"
+      - "contracts/**"
+      - "evm-token-deployment.test.js"
+      - "evm-contract-verification.test.js evm-token-deployment.test.js"
       - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
@@ -33,6 +36,7 @@ jobs:
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./evm-contract-verification.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./evm-token-deployment.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
