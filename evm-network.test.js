@@ -52,4 +52,11 @@ describe("EVM RPC identity preflight", () => {
     expect(() => parseEvmChainId("1337")).toThrow();
     expect(() => parseEvmChainId("0x0")).toThrow();
   });
-});
+});\n
+  test("supports the full 256-bit EVM Chain ID range without precision loss", () => {
+    const maximum = "f".repeat(64);
+    expect(parseEvmChainId("0x" + maximum)).toBe(
+      BigInt("0x" + maximum).toString(10)
+    );
+  });
+
