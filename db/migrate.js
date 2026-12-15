@@ -39,6 +39,7 @@ try {
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
     new URL("../migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql", import.meta.url),
+    new URL("../migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -65,6 +66,7 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawals') IS NOT NULL AS bitcoin_mainnet_withdrawals,
       to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_mainnet_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_withdrawal_events') IS NOT NULL AS bitcoin_mainnet_withdrawal_events,
+      to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal(uuid,bigint)') IS NOT NULL AS atomic_bitcoin_mainnet_withdrawal_reservation,
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
