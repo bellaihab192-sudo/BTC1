@@ -1,6 +1,7 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
+import { createHash } from "node:crypto";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
@@ -176,6 +177,22 @@ Bun.serve({
       } catch (error) {
         console.error("EVM network preflight failed:",error?.message || String(error));
         return Response.json({configured:true,status:"rpc_error",error:"EVM RPC preflight failed; check server logs."},{status:502,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/network/logo/verify" && req.method === "GET") {
+      try {
+        const asset=await Bun.file("assets/bitcoin-mainnet-logo.svg").arrayBuffer();
+        const actualHash=createHash("sha256").update(Buffer.from(asset)).digest("hex");
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("SELECT logo_uri,logo_sha256 FROM network_profiles WHERE network_key=$1 LIMIT 1",["bitcoin-mainnet"]);
+        const profile=rows[0];
+        if (!profile) return Response.json({verified:false,status:"profile_missing"},{status:404,headers:noStore});
+        const hashMatches=Boolean(profile.logo_sha256) && profile.logo_sha256===actualHash;
+        const pathMatches=profile.logo_uri==="/assets/bitcoin-mainnet-logo.svg";
+        return Response.json({verified:hashMatches && pathMatches,status:hashMatches && pathMatches?"verified":"logo_hash_mismatch",logoUri:profile.logo_uri,sha256:actualHash,registeredSha256:profile.logo_sha256},{headers:noStore});
+      } catch (error) {
+        console.error("Network logo verification failed:",error?.message || String(error));
+        return Response.json({verified:false,status:"verification_error"},{status:503,headers:noStore});
       }
     }
     if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
