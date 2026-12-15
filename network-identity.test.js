@@ -56,7 +56,7 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
     expect(server).toContain("verification_source");
   });
 
-  test("logo migration does not claim an unverified source-image hash", async () => {
+  test("logo hash migration registers the exact deployed SVG checksum", async () => {\n    const sql = await read("./migrations/022_register_verified_network_logo_hash.sql");\n    expect(sql).toContain("dccacf16ebd34d23869626ca652f66f1c4c32cbbd6d8a0630f5f8a85c25805ca");\n  });\n\n  test("logo migration does not claim an unverified source-image hash", async () => {
     const sql = await read("./migrations/020_set_bitcoin_mainnet_logo.sql");
     expect(sql).not.toContain("logo_source_sha256");
     expect(sql).toContain("svg-derived");
