@@ -387,20 +387,17 @@ export class BitcoinMainnetWalletRpc {
     }
     const expectedSatoshis = BigInt(amountSatoshis);
     const destinationOutputs = Array.isArray(decoded?.vout)
-      ? decoded.vout.filter(output => {
-          const script = output?.scriptPubKey?.hex;
-          const value = output?.value;
-          return typeof script === "string" &&
-            script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
-            typeof value === "number" && Number.isFinite(value) &&
-            Number.isSafeInteger(Math.round(value * 100000000)) &&
-            BigInt(Math.round(value * 100000000)) === expectedSatoshis;
-        })
+      ? decoded.vout.filter(output =>
+          typeof output?.scriptPubKey?.hex === "string" &&
+          output.scriptPubKey.hex.toLowerCase() === destinationScriptPubKey.toLowerCase())
       : [];
+    const destinationValue = Number(destinationOutputs[0]?.value);
     const feeSatoshis = Math.round(created.fee * 100000000);
-    if (destinationOutputs.length !== 1 || !Number.isSafeInteger(feeSatoshis) ||
-        feeSatoshis < 0 || typeof decoded?.txid !== "string" ||
-        !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
+    if (destinationOutputs.length !== 1 || !Number.isFinite(destinationValue) ||
+        !Number.isSafeInteger(Math.round(destinationValue * 100000000)) ||
+        BigInt(Math.round(destinationValue * 100000000)) !== expectedSatoshis ||
+        !Number.isSafeInteger(feeSatoshis) || feeSatoshis < 0 ||
+        typeof decoded?.txid !== "string" || !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
       throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination, amount, or fee"), { status: 503 });
     }
 
