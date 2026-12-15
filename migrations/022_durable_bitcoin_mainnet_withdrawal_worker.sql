@@ -14,7 +14,7 @@ ALTER TABLE bitcoin_mainnet_withdrawals
   ADD COLUMN IF NOT EXISTS signed_raw_tx_tag TEXT,
   ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ;
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -39,7 +39,7 @@ BEGIN
       );
   END IF;
 END;
-$;
+$$;
 
 CREATE INDEX IF NOT EXISTS bitcoin_mainnet_withdrawal_worker_lease_idx
   ON bitcoin_mainnet_withdrawals(status, worker_lease_until, created_at)
