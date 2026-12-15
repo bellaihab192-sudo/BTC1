@@ -366,7 +366,14 @@ Bun.serve({
     if (url.pathname === "/api/v1/evm/tokens" && req.method === "GET") {
       try {
         const networkKey = url.searchParams.get("networkKey") || "bitcoin-mainnet";
-        const status = url.searchParams.get("status");
+        const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+        const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+        const isAdmin=Boolean(registryToken) && supplied===registryToken;
+        const requestedStatus=url.searchParams.get("status") || "verified";
+        const allowedStatuses=new Set(["all","draft","pending_deployment","deployed_unverified","verified","disabled"]);
+        if (isAdmin && !allowedStatuses.has(requestedStatus))
+          return Response.json({error:"invalid registry status filter"},{status:400,headers:noStore});
+        const status=isAdmin ? requestedStatus : "verified";
         const rows = await observerRegistryDb()`SELECT id,network_key AS "networkKey",
           token_name AS "tokenName",token_symbol AS "tokenSymbol",decimals,
           logo_uri AS "logoUri",logo_sha256 AS "logoSha256",
@@ -377,7 +384,7 @@ Bun.serve({
           metadata,created_at AS "createdAt",updated_at AS "updatedAt"
           FROM evm_token_registry
           WHERE network_key=${networkKey}
-            AND (${status || null}::text IS NULL OR verification_status=${status || null})
+            AND (${status === "all"} OR verification_status=${status})
           ORDER BY created_at DESC LIMIT 500`;
         return Response.json({networkKey,tokens:rows},{headers:noStore});
       } catch (error) {
