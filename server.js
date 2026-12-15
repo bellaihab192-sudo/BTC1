@@ -366,7 +366,7 @@ Bun.serve({
     if (url.pathname === "/api/v1/evm/tokens" && req.method === "GET") {
       try {
         const networkKey = url.searchParams.get("networkKey") || "bitcoin-mainnet";
-        const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+        const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
         const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
         const isAdmin=Boolean(registryToken) && supplied===registryToken;
         const requestedStatus=url.searchParams.get("status") || "verified";
