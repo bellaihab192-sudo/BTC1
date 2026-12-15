@@ -12,7 +12,7 @@ on:
       - "evm-token-deployment.js"
       - "contracts/**"
       - "evm-token-deployment.test.js"
-      - "evm-contract-verification.test.js evm-token-deployment.test.js"
+      - "evm-token-deployment.test.js"
       - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Run exchange unit tests
-        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js network-identity.test.js evm-contract-verification.test.js
+        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js network-identity.test.js evm-contract-verification.test.js evm-token-deployment.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
