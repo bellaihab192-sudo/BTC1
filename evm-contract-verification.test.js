@@ -21,5 +21,6 @@ describe("EVM contract on-chain verification",()=>{
  test("rejects failed deployment receipts",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getTransactionReceipt":{...receipt,status:"0x0"}})})).rejects.toThrow("did not succeed");});
  test("rejects contract address mismatch",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getTransactionReceipt":{...receipt,contractAddress:"0x2222222222222222222222222222222222222222"}})})).rejects.toThrow("does not match");});
  test("rejects missing deployed bytecode",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getCode":"0x"})})).rejects.toThrow("No deployed contract bytecode");});
+ test("rejects bytecode that does not match the official token artifact",async()=>{await expect(verifyEvmContractDeployment({...args,expectedToken:{runtimeBytecode:"0x6000"},fetchImpl:fakeFetch()})).rejects.toThrow("official Bitcoin Mainnet ERC-20");});
  test("requires explicit chain approval",async()=>{await expect(verifyEvmContractDeployment({...args,expectedChainId:"",fetchImpl:fakeFetch()})).rejects.toThrow("explicitly approved");});
 });
