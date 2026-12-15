@@ -7,7 +7,9 @@ on:
       - "exchange-*.js"
       - "account-api.js"
       - "server.js"
-      - "evm-network.js"\n      - "evm-contract-verification.js"\n      - "evm-contract-verification.test.js"
+      - "evm-network.js"
+      - "evm-contract-verification.js"
+      - "evm-contract-verification.test.js"
       - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
@@ -29,7 +31,8 @@ jobs:
         run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js network-identity.test.js evm-contract-verification.test.js
       - name: Check JavaScript syntax
         run: |
-          bun build ./server.js --target=bun --outdir=/tmp/exchange-ci\n          bun build ./evm-contract-verification.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./evm-contract-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
