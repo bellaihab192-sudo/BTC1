@@ -280,7 +280,7 @@ Bun.serve({
         if(token.decimals===null) return Response.json({error:"set token decimals before deployment"},{status:409,headers:noStore});
         const initialSupply=parseTokenSupply(amount,Number(token.decimals));
         const deployment=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply,ownerAddress});
-        return Response.json({chainId:network.detectedChainId,...deployment},{headers:noStore});
+        return Response.json({chainId:network.detectedChainId,initCode:deployment.initCode,initialSupply:deployment.initialSupply,ownerAddress:deployment.ownerAddress,compilerVersion:deployment.compilerVersion,sourceSha256:deployment.sourceSha256,contractName:deployment.contractName},{headers:noStore});
       }catch(error){return Response.json({error:error?.message||"deployment preparation failed"},{status:422,headers:noStore});}
     }
     if (url.pathname === "/api/v1/evm/tokens/deployment-submitted" && req.method === "POST") {
@@ -292,7 +292,9 @@ Bun.serve({
       const tokenId=String(body.tokenId||"").trim(),contractAddress=String(body.contractAddress||"").trim(),deploymentTxHash=String(body.deploymentTxHash||"").trim(),ownerAddress=String(body.ownerAddress||"").trim(),initialSupply=String(body.initialSupply||"").trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId)||!/^0x[0-9a-fA-F]{40}$/.test(contractAddress)||!/^0x[0-9a-fA-F]{64}$/.test(deploymentTxHash)||!/^0x[0-9a-fA-F]{40}$/.test(ownerAddress)||!/^[1-9][0-9]*$/.test(initialSupply)) return Response.json({error:"invalid submitted deployment details"},{status:400,headers:noStore});
       try{
-        const rows=await observerRegistryDb().unsafe("UPDATE evm_token_registry SET contract_address=$1,deployment_tx_hash=$2,owner_address=$3,initial_supply=$4::numeric,evm_chain_id=$5::bigint,verification_status='deployed_unverified',metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,contract_address AS \"contractAddress\",deployment_tx_hash AS \"deploymentTxHash\",verification_status AS \"verificationStatus\",evm_chain_id::text AS \"chainId\"",[contractAddress,deploymentTxHash,ownerAddress,initialSupply,String(Bun.env.EVM_EXPECTED_CHAIN_ID||""),JSON.stringify({deploymentContract:"BitcoinMainnetToken",deploymentSource:"website-wallet-signature"}),tokenId]);
+        const rpcUrl=Bun.env.EVM_RPC_URL||"",expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID||"";
+        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash});
+        const rows=await observerRegistryDb().unsafe("UPDATE evm_token_registry SET contract_address=$1,deployment_tx_hash=$2,owner_address=$3,initial_supply=$4::numeric,evm_chain_id=$5::bigint,verification_status='deployed_unverified',metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,contract_address AS \"contractAddress\",deployment_tx_hash AS \"deploymentTxHash\",verification_status AS \"verificationStatus\",evm_chain_id::text AS \"chainId\"",[contractAddress,deploymentTxHash,ownerAddress,initialSupply,evidence.chainId,JSON.stringify({deploymentContract:"BitcoinMainnetToken",deploymentSource:"website-wallet-signature"}),tokenId]);
         if(!rows[0]) return Response.json({error:"draft token not found or already submitted"},{status:409,headers:noStore});
         return Response.json({token:rows[0]},{headers:noStore});
       }catch(error){console.error("EVM deployment submission record failed:",error?.message||String(error));return Response.json({error:"deployment submission could not be recorded"},{status:503,headers:noStore});}
