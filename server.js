@@ -180,6 +180,28 @@ Bun.serve({
         return Response.json({configured:true,status:"rpc_error",error:"EVM RPC preflight failed; check server logs."},{status:502,headers:noStore});
       }
     }
+    if (url.pathname === "/api/v1/network/evm/approve" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const adminToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!adminToken || supplied !== adminToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const expectedChainId=String(Bun.env.EVM_EXPECTED_CHAIN_ID || "").trim();
+      if (!expectedChainId) return Response.json({error:"an explicitly approved EVM_EXPECTED_CHAIN_ID is required"},{status:409,headers:noStore});
+      try {
+        const status=await getEvmNetworkStatus();
+        if (status.status !== "chain_id_match" || !status.detectedChainId || status.detectedChainId !== status.expectedChainId) {
+          return Response.json({error:"live EVM RPC does not match the configured approved Chain ID",networkStatus:status.status},{status:409,headers:noStore});
+        }
+        const rows=await observerRegistryDb().unsafe(
+          'UPDATE network_profiles SET evm_chain_id=$1::bigint,updated_at=now() WHERE network_key=\'bitcoin-mainnet\' RETURNING network_key AS "networkKey",display_name AS "displayName",evm_chain_id::text AS "evmChainId"',
+          [status.detectedChainId]
+        );
+        if (!rows[0]) return Response.json({error:"Bitcoin Mainnet network profile not found"},{status:404,headers:noStore});
+        return Response.json({profile:rows[0],verification:{status:"chain_id_match",source:"live eth_chainId RPC"}},{headers:noStore});
+      } catch (error) {
+        console.error("EVM Chain ID approval failed:",error?.message || String(error));
+        return Response.json({error:"EVM Chain ID approval failed"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/api/v1/network/logo/verify" && req.method === "GET") {
       try {
         const asset=await Bun.file("assets/bitcoin-mainnet-logo.svg").arrayBuffer();
@@ -204,6 +226,7 @@ Bun.serve({
           native_asset_name AS "nativeAssetName",logo_uri AS "logoUri",
           logo_sha256 AS "logoSha256",
           explorer_url AS "explorerUrl",chain_id::text AS "chainId",
+          evm_chain_id::text AS "evmChainId",
           metadata,updated_at AS "updatedAt"
           FROM network_profiles WHERE network_key='bitcoin-mainnet'`;
         if (!rows[0]) return Response.json({error:"network profile unavailable"},{status:404,headers:noStore});
