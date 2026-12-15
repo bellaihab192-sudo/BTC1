@@ -55,6 +55,47 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     await expect(rpc.readiness()).rejects.toThrow("wallet is not loaded");
   });
 
+  test("converts a conservative Mainnet fee estimate to rounded-up sat/vB", async () => {
+    const { rpc, calls } = rpcWith({
+      getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+      getwalletinfo: { walletname: "reserve" },
+      estimatesmartfee: { feerate: 0.00012345, errors: [] }
+    });
+    expect(await rpc.estimateFeeRateSatPerVbyte(6)).toEqual({
+      network: "bitcoin-mainnet",
+      targetBlocks: 6,
+      satPerVbyte: 13,
+      source: "bitcoincore-estimatesmartfee",
+      errors: []
+    });
+    expect(calls.at(-1).request).toMatchObject({
+      method: "estimatesmartfee",
+      params: [6, "CONSERVATIVE"]
+    });
+  });
+
+  test("fails closed when the fee estimate is missing or excessive", async () => {
+    const missing = rpcWith({
+      getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+      getwalletinfo: { walletname: "reserve" },
+      estimatesmartfee: { errors: ["insufficient data"] }
+    }).rpc;
+    await expect(missing.estimateFeeRateSatPerVbyte()).rejects.toThrow("fee estimate is unavailable");
+
+    const excessive = rpcWith({
+      getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+      getwalletinfo: { walletname: "reserve" },
+      estimatesmartfee: { feerate: 0.06 }
+    }).rpc;
+    await expect(excessive.estimateFeeRateSatPerVbyte()).rejects.toThrow("outside policy bounds");
+  });
+
+  test("rejects an invalid fee confirmation target before RPC access", async () => {
+    const { rpc, calls } = rpcWith({});
+    await expect(rpc.estimateFeeRateSatPerVbyte(0)).rejects.toThrow("invalid Bitcoin fee confirmation target");
+    expect(calls).toHaveLength(0);
+  });
+
   test("does not expose RPC error details", async () => {
     const rpc = new BitcoinMainnetWalletRpc({
       endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
