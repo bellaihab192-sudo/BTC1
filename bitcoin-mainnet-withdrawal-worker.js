@@ -99,20 +99,19 @@ async function claimOne(sql) {
   });
 }
 
-async function storeDraft(sql, withdrawal, draft, inputs) {
-  await sql`
-    UPDATE bitcoin_mainnet_withdrawals
-    SET unsigned_psbt=${draft.psbt},
-        draft_inputs=${sql.json(inputs)},
-        draft_fee_satoshis=${draft.feeSatoshis},
-        updated_at=now()
-    WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
-      AND status='requested'
-  `;
-}
-
 async function reserveDraft(sql, withdrawal, draft, inputs) {
   await sql.begin(async tx => {
+    const staged = await tx`
+      UPDATE bitcoin_mainnet_withdrawals
+      SET unsigned_psbt=${draft.psbt},
+          draft_inputs=${tx.json(inputs)},
+          draft_fee_satoshis=${draft.feeSatoshis},
+          updated_at=now()
+      WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
+        AND status='requested'
+      RETURNING id
+    `;
+    if (!staged.length) throw new Error("withdrawal lease was lost before exact UTXO reservation");
     const result = await tx`
       SELECT public.reserve_bitcoin_mainnet_withdrawal_exact(
         ${withdrawal.id}::uuid,
@@ -121,16 +120,6 @@ async function reserveDraft(sql, withdrawal, draft, inputs) {
       ) AS journal_id
     `;
     if (!result[0]?.journal_id) throw new Error("atomic exact-outpoint reservation returned no journal");
-    await tx`
-      UPDATE bitcoin_mainnet_withdrawals
-      SET unsigned_psbt=${draft.psbt},
-          draft_inputs=${tx.json(inputs)},
-          draft_fee_satoshis=${draft.feeSatoshis},
-          worker_lease_until=now()+make_interval(secs => ${LEASE_SECONDS}),
-          updated_at=now()
-      WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
-        AND status='reserved'
-    `;
   });
 }
 
@@ -201,6 +190,17 @@ async function settleBroadcast(sql, withdrawal, txid) {
       FOR UPDATE
     `;
     if (!accounts.length) throw new Error("locked BTC-native ledger account is missing");
+    await tx`
+      INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+      VALUES (NULL,'btc-native','clearing')
+      ON CONFLICT (asset_id,account_type) WHERE owner_user_id IS NULL DO NOTHING
+    `;
+    const clearing = await tx`
+      SELECT id FROM ledger_accounts
+      WHERE owner_user_id IS NULL AND asset_id='btc-native' AND account_type='clearing'
+      FOR UPDATE
+    `;
+    if (!clearing.length) throw new Error("BTC-native clearing ledger account is missing");
     const total = BigInt(rows[0].amount_satoshis) + BigInt(rows[0].network_fee_satoshis);
     const journalId = crypto.randomUUID();
     await tx`
@@ -209,7 +209,9 @@ async function settleBroadcast(sql, withdrawal, txid) {
     `;
     await tx`
       INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
-      VALUES (${crypto.randomUUID()},${journalId},${accounts[0].id},'btc-native',${(-total).toString()})
+      VALUES
+        (${crypto.randomUUID()},${journalId},${accounts[0].id},'btc-native',${(-total).toString()}),
+        (${crypto.randomUUID()},${journalId},${clearing[0].id},'btc-native',${total.toString()})
     `;
     await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
     await tx`
@@ -299,11 +301,11 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
         amountSatoshis: Number(withdrawal.amount_satoshis),
         feeRateSatPerVbyte: fee.satPerVbyte
       });
-      await storeDraft(sql,withdrawal,draft,chosen.inputs);
       if (BigInt(chosen.totalSatoshis) < BigInt(withdrawal.amount_satoshis) + BigInt(draft.feeSatoshis)) {
         throw new Error("wallet PSBT fee quote exceeds the selected verified UTXO value");
       }
       await reserveDraft(sql,withdrawal,draft,chosen.inputs);
+      await rpc.lockReservedUtxos(chosen.inputs);
       withdrawal.status = "reserved";
       withdrawal.unsigned_psbt = draft.psbt;
       withdrawal.draft_inputs = chosen.inputs;
@@ -318,6 +320,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
         `;
         Object.assign(withdrawal,fresh[0] || {});
       }
+      await rpc.lockReservedUtxos(withdrawal.draft_inputs);
       await signAndPersist(sql,rpc,withdrawal);
       withdrawal.status = "signed";
       const signedRow = await sql`
