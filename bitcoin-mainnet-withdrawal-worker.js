@@ -70,6 +70,16 @@ export function chooseInputs(walletRows, verifiedRows, requiredSatoshis, feeRate
   throw Object.assign(new Error("official reserve wallet has insufficient verified spendable UTXOs for this withdrawal and fee"), { status: 409 });
 }
 
+async function renewLease(sql, withdrawal) {
+  const rows = await sql`
+    UPDATE bitcoin_mainnet_withdrawals
+    SET worker_lease_until=now()+make_interval(secs => ${LEASE_SECONDS}),updated_at=now()
+    WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
+    RETURNING id
+  `;
+  if (!rows.length) throw new Error("withdrawal worker lease expired or was taken by another worker");
+}
+
 async function claimOne(sql) {
   return sql.begin(async tx => {
     const rows = await tx`
@@ -133,12 +143,16 @@ async function signAndPersist(sql, rpc, withdrawal) {
   if (destination.scriptPubKey !== withdrawal.destination_script_pub_key) {
     throw Object.assign(new Error("stored withdrawal destination script does not match its Mainnet address"), { status: 409 });
   }
-  await sql`
+  const lease = await sql`
     UPDATE bitcoin_mainnet_withdrawals
-    SET status='signing',updated_at=now()
+    SET status='signing',
+        worker_lease_until=now()+make_interval(secs => ${LEASE_SECONDS}),
+        updated_at=now()
     WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
       AND status IN ('reserved','signing')
+    RETURNING id
   `;
+  if (!lease.length) throw new Error("withdrawal lease was lost before signing");
   await sql`
     INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
     VALUES (${withdrawal.id},'signing_started','system',${sql.json({ inputCount: inputs.length })})
@@ -332,7 +346,9 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
   if (!withdrawal) return { processed: false, reason: "queue-empty" };
   try {
     if (withdrawal.status === "requested") {
+      await renewLease(sql,withdrawal);
       const fee = await rpc.estimateFeeRateSatPerVbyte(6);
+      await renewLease(sql,withdrawal);
       const walletRows = await rpc.listSpendableUtxos({ minConfirmations: 6 });
       const verifiedRows = await sql`
         SELECT u.txid,u.output_index,u.amount_satoshis::text
@@ -347,6 +363,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
           )
       `;
       const chosen = chooseInputs(walletRows,verifiedRows,withdrawal.amount_satoshis,fee.satPerVbyte);
+      await renewLease(sql,withdrawal);
       const draft = await rpc.createWithdrawalPsbtDraft({
         inputs: chosen.inputs,
         destinationAddress: withdrawal.destination_address,
@@ -357,6 +374,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
         throw new Error("wallet PSBT fee quote exceeds the selected verified UTXO value");
       }
       await reserveDraft(sql,withdrawal,draft,chosen.inputs);
+      await renewLease(sql,withdrawal);
       await rpc.lockReservedUtxos(chosen.inputs);
       withdrawal.status = "reserved";
       withdrawal.unsigned_psbt = draft.psbt;
@@ -372,6 +390,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
         `;
         Object.assign(withdrawal,fresh[0] || {});
       }
+      await renewLease(sql,withdrawal);
       await rpc.lockReservedUtxos(withdrawal.draft_inputs);
       await signAndPersist(sql,rpc,withdrawal);
       withdrawal.status = "signed";
@@ -382,12 +401,14 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
       Object.assign(withdrawal,signedRow[0]);
     }
     if (withdrawal.status === "signed") {
+      await renewLease(sql,withdrawal);
       const raw = await decryptRawTransaction(withdrawal);
       const broadcast = await rpc.broadcastFinalizedTransaction(raw);
       await settleBroadcast(sql,withdrawal,broadcast.txid);
       return { processed: true, withdrawalId: withdrawal.id, status: "broadcast", txid: broadcast.txid };
     }
     if (["broadcast","confirmed"].includes(withdrawal.status)) {
+      await renewLease(sql,withdrawal);
       await updateConfirmations(sql,rpc,withdrawal);
       return { processed: true, withdrawalId: withdrawal.id, status: "confirmation-checked" };
     }
