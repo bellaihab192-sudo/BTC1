@@ -179,7 +179,8 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
         const results = {
           getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
           getwalletinfo: { walletname: "reserve" },
-          decoderawtransaction: { txid }
+          decoderawtransaction: { txid },
+          getmempoolentry: { vsize: 120 }
         };
         if (request.method === "sendrawtransaction") {
           return Response.json({ result: null, error: { code: -27, message: "already in mempool" }, id: request.id });
