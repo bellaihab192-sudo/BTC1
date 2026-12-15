@@ -161,6 +161,12 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/assets/bitcoin-mainnet-logo.svg") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
+      return new Response(await Bun.file("assets/bitcoin-mainnet-logo.svg").text(),{
+        headers:{"content-type":"image/svg+xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}
+      });
+    }
     if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
       try {
         const rows = await observerRegistryDb()`SELECT network_key AS "networkKey",
