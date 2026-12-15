@@ -96,6 +96,55 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("signs and finalizes a fixed-input withdrawal and verifies its exact output", async () => {
+    const txid = "ab".repeat(32);
+    const script = "0014" + "11".repeat(20);
+    const calls = [];
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        calls.push(request);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          walletcreatefundedpsbt: { psbt: "cHNidP8BAFICAAAA", fee: 0.00001, changepos: 1 },
+          walletprocesspsbt: { psbt: "cHNidP8BAFICAAAAc2ln", complete: true },
+          finalizepsbt: { hex: "02000000000100", complete: true },
+          decoderawtransaction: { txid, vout: [{ value: 0.001, scriptPubKey: { hex: script } }] }
+        };
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    const result = await rpc.createSignFinalizeWithdrawalPsbt({
+      inputs: [{ txid: "cd".repeat(32), vout: 2 }],
+      destinationAddress: "bc1q" + "a".repeat(38),
+      destinationScriptPubKey: script,
+      amountSatoshis: 100000,
+      feeRateSatPerVbyte: 12
+    });
+    expect(result).toMatchObject({ network: "bitcoin-mainnet", txid, feeSatoshis: 1000, inputCount: 1 });
+    expect(calls.map(call => call.method)).toEqual([
+      "getblockchaininfo", "getwalletinfo", "walletcreatefundedpsbt",
+      "walletprocesspsbt", "finalizepsbt", "decoderawtransaction"
+    ]);
+    expect(calls[2].params[3]).toMatchObject({
+      add_inputs: false, includeWatching: false, lockUnspents: true,
+      replaceable: false, fee_rate: 0.00012
+    });
+  });
+
+  test("rejects duplicate reserved inputs before RPC access", async () => {
+    const { rpc, calls } = rpcWith({});
+    const input = { txid: "ef".repeat(32), vout: 0 };
+    await expect(rpc.createSignFinalizeWithdrawalPsbt({
+      inputs: [input, input], destinationAddress: "bc1q" + "a".repeat(38),
+      destinationScriptPubKey: "0014" + "11".repeat(20),
+      amountSatoshis: 100000, feeRateSatPerVbyte: 10
+    })).rejects.toThrow("invalid reserved Bitcoin Mainnet inputs");
+    expect(calls).toHaveLength(0);
+  });
+
   test("does not expose RPC error details", async () => {
     const rpc = new BitcoinMainnetWalletRpc({
       endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
