@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { verifyEvmContractDeployment } from "./evm-contract-verification.js";
+import { decodeString, verifyEvmContractDeployment } from "./evm-contract-verification.js";
 const address="0x1111111111111111111111111111111111111111";
 const hash="0x"+"a".repeat(64);
 const receipt={transactionHash:hash,contractAddress:address,status:"0x1"};
@@ -23,4 +23,19 @@ describe("EVM contract on-chain verification",()=>{
  test("rejects missing deployed bytecode",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getCode":"0x"})})).rejects.toThrow("No deployed contract bytecode");});
  test("rejects bytecode that does not match the official token artifact",async()=>{await expect(verifyEvmContractDeployment({...args,expectedToken:{runtimeBytecode:"0x6000"},fetchImpl:fakeFetch()})).rejects.toThrow("official Bitcoin Mainnet ERC-20");});
  test("requires explicit chain approval",async()=>{await expect(verifyEvmContractDeployment({...args,expectedChainId:"",fetchImpl:fakeFetch()})).rejects.toThrow("explicitly approved");});
+ test("decodes a well-formed ABI UTF-8 string",()=>{
+  const word=n=>BigInt(n).toString(16).padStart(64,"0");
+  const bytes=Buffer.from("BTC","utf8").toString("hex").padEnd(64,"0");
+  expect(decodeString("0x"+word(32)+word(3)+bytes)).toBe("BTC");
+ });
+ test("rejects an ABI string with an out-of-range offset",()=>{
+  const huge=(1n<<255n).toString(16).padStart(64,"0");
+  expect(()=>decodeString("0x"+huge+ "0".repeat(64))).toThrow("malformed string data");
+ });
+ test("rejects malformed UTF-8 in an ABI string",()=>{
+  const word=n=>BigInt(n).toString(16).padStart(64,"0");
+  const invalid="ff".padEnd(64,"0");
+  expect(()=>decodeString("0x"+word(32)+word(1)+invalid)).toThrow("malformed UTF-8");
+ });
+
 });
