@@ -8,7 +8,7 @@ contract BitcoinMainnetToken {
     string public symbol;
     uint8 public decimals;
     uint256 public totalSupply;
-    address public initialOwner;
+    address public owner;
     mapping(address => uint256) private balances;
     mapping(address => mapping(address => uint256)) private allowances;
 
@@ -26,7 +26,7 @@ contract BitcoinMainnetToken {
         require(bytes(symbol_).length > 0 && bytes(symbol_).length <= 20, "invalid symbol");
         require(initialOwner_ != address(0), "invalid owner");
         name = name_;
-        initialOwner = initialOwner_;
+        owner = initialOwner_;
         symbol = symbol_;
         decimals = decimals_;
         totalSupply = initialSupply_;
