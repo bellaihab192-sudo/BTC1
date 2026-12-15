@@ -213,13 +213,13 @@ Bun.serve({
       }
     }
     if (url.pathname === "/api/v1/evm/tokens/logo-upload" && req.method === "POST") {
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
       if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const declared=Number(req.headers.get("content-length") || 0);
       if (declared > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
       try {
-        const form=await req.formData();
+        const uploadBody=await req.arrayBuffer();\n        if (uploadBody.byteLength > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});\n        const form=await new Response(uploadBody,{headers:{"content-type":req.headers.get("content-type") || ""}}).formData();
         const tokenId=String(form.get("tokenId") || "").trim();
         const file=form.get("logo");
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !(file instanceof File))
@@ -243,7 +243,7 @@ Bun.serve({
         return Response.json({error:"logo upload could not be persisted"},{status:503,headers:noStore});
       }
     }
-    const tokenLogoMatch=url.pathname.match(/^\\/api\\/v1\\/evm\\/tokens\\/([0-9a-f-]{36})\\/logo$/i);
+    const tokenLogoMatch=url.pathname.match(/^\/api\/v1\/evm\/tokens\/([0-9a-f-]{36})\/logo$/i);
     if (tokenLogoMatch && req.method === "GET") {
       try {
         const rows=await observerRegistryDb().unsafe("SELECT logo_data,logo_mime,logo_sha256 FROM evm_token_registry WHERE id=$1::uuid AND network_key='bitcoin-mainnet' LIMIT 1",[tokenLogoMatch[1]]);
