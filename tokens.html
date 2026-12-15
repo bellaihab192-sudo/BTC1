@@ -99,11 +99,13 @@ $("registerToken").addEventListener("click",async()=>{
   const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||"فشل التسجيل");
-  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+"). لم يُنشر عقد بعد.";
-  $("newName").value="";$("newSymbol").value="";$("newDecimals").value="";$("newLogo").value="";
+  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+").";
+  if(logoFile){const form=new FormData();form.append("tokenId",data.token.id);form.append("logo",logoFile);const upload=await fetch("/api/v1/evm/tokens/logo-upload",{method:"POST",headers:{"authorization":"Bearer "+$("adminToken").value},body:form});const logoData=await upload.json();if(!upload.ok)throw Error(logoData.error||"تعذر حفظ الشعار");status.textContent+=" تم حفظ الشعار والتحقق من بصمته SHA-256.";}else{status.textContent+=" لم يُرفق شعار؛ يمكن رفعه لاحقاً.";}
+  $("newName").value="";$("newSymbol").value="";$("newDecimals").value="";$("newLogoFile").value="";$("logoPreview").hidden=true;
   await load();
  }catch(e){status.textContent="تعذر التسجيل: "+e.message;}
 });
+$("newLogoFile").addEventListener("change",()=>{const file=$("newLogoFile").files[0],img=$("logoPreview");if(!file){img.hidden=true;return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>512*1024){img.hidden=true;$("registerStatus").textContent="اختر PNG أو JPEG أو WebP بحجم لا يتجاوز 512 KiB.";return;}img.src=URL.createObjectURL(file);img.hidden=false;});
 $("verifyToken").addEventListener("click",async()=>{
  const status=$("verifyStatus");status.textContent="جارٍ التحقق من بيانات العقد على RPC…";
  try{
