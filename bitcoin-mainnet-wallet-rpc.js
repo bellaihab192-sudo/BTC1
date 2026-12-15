@@ -107,6 +107,31 @@ export class BitcoinMainnetWalletRpc {
     };
   }
 
+  async estimateFeeRateSatPerVbyte(targetBlocks = 6) {
+    if (!Number.isInteger(targetBlocks) || targetBlocks < 1 || targetBlocks > 1008) {
+      throw Object.assign(new Error("invalid Bitcoin fee confirmation target"), { status: 400 });
+    }
+    await this.readiness();
+    const estimate = await this.call("estimatesmartfee", [targetBlocks, "CONSERVATIVE"]);
+    const btcPerKvbyte = Number(estimate?.feerate);
+    if (!Number.isFinite(btcPerKvbyte) || btcPerKvbyte <= 0 || btcPerKvbyte > 0.05) {
+      throw Object.assign(new Error("Bitcoin Mainnet fee estimate is unavailable or outside policy bounds"), { status: 503 });
+    }
+    // Bitcoin Core reports BTC/kvB. Convert to sat/vB and round upward so
+    // the caller never underpays because of fractional satoshis per vbyte.
+    const satPerVbyte = Math.ceil(btcPerKvbyte * 100000);
+    if (!Number.isSafeInteger(satPerVbyte) || satPerVbyte < 1 || satPerVbyte > 5000) {
+      throw Object.assign(new Error("Bitcoin Mainnet fee estimate is outside policy bounds"), { status: 503 });
+    }
+    return {
+      network: "bitcoin-mainnet",
+      targetBlocks,
+      satPerVbyte,
+      source: "bitcoincore-estimatesmartfee",
+      errors: Array.isArray(estimate?.errors) ? estimate.errors.slice(0, 3) : []
+    };
+  }
+
   async broadcastFinalizedTransaction(rawTransactionHex) {
     if (Bun.env.BTC_MAINNET_BROADCAST_ENABLED !== "true") {
       throw Object.assign(new Error("Bitcoin Mainnet broadcasting is disabled"), { status: 503 });
