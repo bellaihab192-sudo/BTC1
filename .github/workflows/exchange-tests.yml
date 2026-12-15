@@ -16,6 +16,8 @@ on:
       - "migrations/020_set_bitcoin_mainnet_logo.sql"
       - "migrations/021_require_evm_token_verification_evidence.sql"
       - "network-identity.test.js"
+      - "evm-network.js"
+      - "evm-network.test.js"
       - "tokens.html"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
