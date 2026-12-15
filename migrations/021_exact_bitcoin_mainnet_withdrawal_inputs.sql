@@ -143,7 +143,13 @@ BEGIN
   SELECT w.id,u.txid,u.output_index,u.amount_satoshis,'reserved'
   FROM bitcoin_mainnet_reserve_utxos u
   JOIN jsonb_to_recordset(p_inputs) AS i(txid TEXT,vout BIGINT)
-    ON lower(i.txid)=u.txid AND i.vout=u.output_index;
+    ON lower(i.txid)=u.txid AND i.vout=u.output_index
+  WHERE u.status='confirmed_unspent' AND u.proof_verified=TRUE
+    AND u.confirmations >= 1 AND u.spent_by_txid IS NULL;
+  GET DIAGNOSTICS v_reserved_count = ROW_COUNT;
+  IF v_reserved_count <> v_input_count THEN
+    RAISE EXCEPTION 'one or more exact wallet UTXOs changed before reservation' USING ERRCODE='40001';
+  END IF;
 
   v_journal := gen_random_uuid();
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
