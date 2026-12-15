@@ -5,6 +5,7 @@ import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { getEvmNetworkStatus } from "./evm-network.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -166,6 +167,15 @@ Bun.serve({
       return new Response(await Bun.file("assets/bitcoin-mainnet-logo.svg").text(),{
         headers:{"content-type":"image/svg+xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}
       });
+    }
+    if (url.pathname === "/api/v1/evm/network/status" && req.method === "GET") {
+      try {
+        const status = await getEvmNetworkStatus();
+        return Response.json(status,{headers:noStore});
+      } catch (error) {
+        console.error("EVM network preflight failed:",error?.message || String(error));
+        return Response.json({configured:true,status:"rpc_error",error:error?.message || "EVM RPC unavailable"},{status:502,headers:noStore});
+      }
     }
     if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
       try {
