@@ -213,7 +213,7 @@ Bun.serve({
       }
     }
     if (url.pathname === "/api/v1/evm/tokens/verify" && req.method === "POST") {
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
       if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const raw=await req.text();
