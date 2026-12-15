@@ -49,7 +49,7 @@ async function decryptRawTransaction(row) {
   return Buffer.from(clear).toString("hex");
 }
 
-function chooseInputs(walletRows, verifiedRows, requiredSatoshis, feeRate) {
+export function chooseInputs(walletRows, verifiedRows, requiredSatoshis, feeRate) {
   const verified = new Map(verifiedRows.map(row => [row.txid + ":" + Number(row.output_index), BigInt(row.amount_satoshis)]));
   const candidates = walletRows.filter(row => verified.has(row.txid + ":" + row.vout) &&
     verified.get(row.txid + ":" + row.vout) === BigInt(row.amountSatoshis))
