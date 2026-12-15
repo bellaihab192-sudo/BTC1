@@ -25,7 +25,6 @@ async function digest(data){return new Uint8Array(await crypto.subtle.digest('SH
 function hex(bytes){return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')}
 async function addressFrom(pub){return 'btc'+hex(await digest(pub))}
 async function doubleHashHex(data){return hex(await digest(await digest(data)))}
-function validAddress(a){return /^btc[0-9a-f]{64}$/.test(a)}
 function satoshis(text){if(!/^\d+(?:\.\d{1,8})?$/.test(text))throw Error('أدخل مبلغاً موجباً حتى 8 منازل عشرية.');const [whole,frac='']=text.split('.');const n=BigInt(whole)*100000000n+BigInt((frac+'00000000').slice(0,8));if(n<=0n||n>2100000000000000n)throw Error('المبلغ خارج النطاق المسموح.');return n}
 async function buildSignedTransaction(to,amount,fee){
  const response=await fetch('/api/v1/wallet/balance?address='+encodeURIComponent(address),{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error||'تعذر قراءة UTXO');
