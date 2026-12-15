@@ -133,6 +133,44 @@ export class BitcoinMainnetWalletRpc {
     };
   }
 
+  async listSpendableUtxos({ minConfirmations = 1, maxConfirmations = 9999999 } = {}) {
+    if (!Number.isInteger(minConfirmations) || minConfirmations < 1 ||
+        !Number.isInteger(maxConfirmations) || maxConfirmations < minConfirmations) {
+      throw Object.assign(new Error("invalid Bitcoin reserve UTXO confirmation range"), { status: 400 });
+    }
+    await this.readiness();
+    const rows = await this.call("listunspent", [
+      minConfirmations,
+      maxConfirmations,
+      [],
+      true
+    ], { wallet: true });
+    if (!Array.isArray(rows)) {
+      throw Object.assign(new Error("Bitcoin Core returned an invalid reserve wallet UTXO inventory"), { status: 503 });
+    }
+    return rows.map(row => {
+      const amount = Number(row?.amount);
+      const satoshis = Math.round(amount * 100000000);
+      if (!/^[0-9a-f]{64}$/i.test(row?.txid || "") ||
+          !Number.isSafeInteger(row?.vout) || row.vout < 0 ||
+          !Number.isFinite(amount) || amount <= 0 ||
+          !Number.isSafeInteger(satoshis) || satoshis <= 0 ||
+          !Number.isSafeInteger(row?.confirmations) || row.confirmations < minConfirmations ||
+          typeof row?.scriptPubKey !== "string" || !/^([0-9a-f]{2})+$/i.test(row.scriptPubKey) ||
+          row?.spendable !== true) {
+        throw Object.assign(new Error("Bitcoin Core reserve wallet returned an unsafe or incomplete UTXO"), { status: 503 });
+      }
+      return {
+        txid: row.txid.toLowerCase(),
+        vout: row.vout,
+        amountSatoshis: satoshis,
+        confirmations: row.confirmations,
+        scriptPubKey: row.scriptPubKey.toLowerCase(),
+        address: typeof row.address === "string" ? row.address : null
+      };
+    });
+  }
+
   async createSignFinalizeWithdrawalPsbt({
     inputs,
     destinationAddress,
