@@ -262,7 +262,7 @@ Bun.serve({
       }
     }
     if (url.pathname === "/api/v1/evm/tokens/prepare-deployment" && req.method === "POST") {
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
       if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
@@ -284,7 +284,7 @@ Bun.serve({
       }catch(error){return Response.json({error:error?.message||"deployment preparation failed"},{status:422,headers:noStore});}
     }
     if (url.pathname === "/api/v1/evm/tokens/deployment-submitted" && req.method === "POST") {
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
       if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
