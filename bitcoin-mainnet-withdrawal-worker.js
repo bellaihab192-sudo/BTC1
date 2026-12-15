@@ -239,7 +239,45 @@ async function updateConfirmations(sql, rpc, withdrawal) {
       WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
       FOR UPDATE
     `;
-    if (!rows.length || rows[0].status !== 'broadcast') return;
+    if (!rows.length || !['broadcast','confirmed'].includes(rows[0].status)) return;
+    if (confirmations < 0) {
+      await dbtx`
+        UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
+        SET status='quarantined'
+        WHERE withdrawal_id=${withdrawal.id} AND status IN ('reserved','spent')
+      `;
+      await dbtx`
+        UPDATE bitcoin_mainnet_withdrawals
+        SET status='manual_review',confirmations=0,updated_at=now(),
+            failure_code='bitcoin_transaction_conflicted_or_reorged',
+            failure_detail='Bitcoin Core reports the broadcast transaction as conflicted; manual reconciliation is required.'
+        WHERE id=${withdrawal.id}
+      `;
+      await dbtx`
+        INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
+        VALUES (${withdrawal.id},'manual_review','system',${dbtx.json({ txid: withdrawal.payout_txid, reason: "conflicted-or-reorged" })})
+      `;
+      return;
+    }
+    if (rows[0].status === 'confirmed' && confirmations < rows[0].required_confirmations) {
+      await dbtx`
+        UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
+        SET status='quarantined'
+        WHERE withdrawal_id=${withdrawal.id} AND status='spent'
+      `;
+      await dbtx`
+        UPDATE bitcoin_mainnet_withdrawals
+        SET status='manual_review',confirmations=${confirmations},updated_at=now(),
+            failure_code='bitcoin_confirmation_reorg',
+            failure_detail='Confirmation depth fell below the finality threshold after confirmation.'
+        WHERE id=${withdrawal.id}
+      `;
+      await dbtx`
+        INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
+        VALUES (${withdrawal.id},'manual_review','system',${dbtx.json({ txid: withdrawal.payout_txid, confirmations, reason: "confirmation-reorg" })})
+      `;
+      return;
+    }
     if (confirmations >= rows[0].required_confirmations) {
       await dbtx`
         UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
@@ -335,7 +373,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
       await settleBroadcast(sql,withdrawal,broadcast.txid);
       return { processed: true, withdrawalId: withdrawal.id, status: "broadcast", txid: broadcast.txid };
     }
-    if (withdrawal.status === "broadcast") {
+    if (["broadcast","confirmed"].includes(withdrawal.status)) {
       await updateConfirmations(sql,rpc,withdrawal);
       return { processed: true, withdrawalId: withdrawal.id, status: "confirmation-checked" };
     }
