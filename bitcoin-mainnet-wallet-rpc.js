@@ -171,6 +171,23 @@ export class BitcoinMainnetWalletRpc {
     });
   }
 
+  async lockReservedUtxos(inputs) {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100 ||
+        inputs.some(input => !input || !/^[0-9a-f]{64}$/i.test(input.txid) ||
+          !Number.isSafeInteger(input.vout) || input.vout < 0) ||
+        new Set(inputs.map(input => input.txid.toLowerCase() + ":" + input.vout)).size !== inputs.length) {
+      throw Object.assign(new Error("invalid reserved UTXOs to lock"), { status: 400 });
+    }
+    await this.readiness();
+    const locked = await this.call("lockunspent", [false, inputs.map(input => ({
+      txid: input.txid.toLowerCase(), vout: input.vout
+    }))], { wallet: true });
+    if (locked !== true) {
+      throw Object.assign(new Error("Bitcoin Core did not lock every reserved withdrawal UTXO"), { status: 503 });
+    }
+    return { locked: true, count: inputs.length };
+  }
+
   async createWithdrawalPsbtDraft({
     inputs, destinationAddress, amountSatoshis, feeRateSatPerVbyte
   }) {
@@ -199,7 +216,7 @@ export class BitcoinMainnetWalletRpc {
       {
         add_inputs: false,
         includeWatching: false,
-        lockUnspents: true,
+        lockUnspents: false,
         replaceable: false,
         fee_rate: feeRateSatPerVbyte / 100000
       },
