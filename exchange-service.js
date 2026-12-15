@@ -384,7 +384,7 @@ export async function listUserDeposits(userId, limit = 50) {
 
 export function bitcoinAmountToSatoshis(value) {
   const amountText = String(value ?? "");
-  if (!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(amountText)) {
+  if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(amountText)) {
     throw Object.assign(new Error("amount must be a positive BTC value with at most 8 decimals"), { status: 400 });
   }
   const [whole, fraction = ""] = amountText.split(".");
