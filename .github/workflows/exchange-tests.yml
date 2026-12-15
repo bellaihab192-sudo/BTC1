@@ -20,6 +20,7 @@ on:
       - "bitcoin-mainnet-wallet-rpc.test.js"
       - "bitcoin-mainnet-withdrawal-worker.js"
       - "bitcoin-mainnet-withdrawal-worker-entry.js"
+      - "bitcoin-mainnet-withdrawal-worker.test.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
