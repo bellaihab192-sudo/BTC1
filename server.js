@@ -313,11 +313,12 @@ Bun.serve({
       if (!rpcUrl || !expectedChainId) return Response.json({error:"EVM RPC and explicitly approved expected Chain ID are required"},{status:409,headers:noStore});
       try {
         const sql=observerRegistryDb();
-        const rows=await sql.unsafe("SELECT id,network_key,verification_status FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
+        const rows=await sql.unsafe("SELECT id,network_key,verification_status,token_name,token_symbol,decimals,initial_supply::text AS initial_supply,owner_address FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
         const token=rows[0];
         if (!token) return Response.json({error:"token draft not found"},{status:404,headers:noStore});
-        if (token.network_key !== "bitcoin-mainnet" || token.verification_status === "disabled") return Response.json({error:"token is not eligible for verification"},{status:409,headers:noStore});
-        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash});
+        if (token.network_key !== "bitcoin-mainnet" || token.verification_status !== "deployed_unverified" || !token.initial_supply || !token.owner_address || token.decimals===null) return Response.json({error:"token must have a submitted deployment and complete constructor metadata"},{status:409,headers:noStore});
+        const artifact=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address});
+        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,expectedToken:{name:token.token_name,symbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address,runtimeBytecode:artifact.runtimeBytecode}});
         const meta=JSON.stringify({verification:"eth_chainId + successful deployment receipt + non-empty eth_getCode"});
         const updated=await sql.unsafe("UPDATE evm_token_registry SET evm_chain_id=$1::bigint,contract_address=$2,deployment_tx_hash=$3,verification_status=$4,verification_source=$5,verified_at=now(),metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid RETURNING id,token_name,token_symbol,evm_chain_id,contract_address,deployment_tx_hash,verification_status,verification_source,verified_at",[evidence.chainId,evidence.contractAddress,evidence.deploymentTxHash,"verified",evidence.verificationSource,meta,tokenId]);
         return Response.json({token:updated[0],evidence},{headers:noStore});
