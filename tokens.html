@@ -46,6 +46,16 @@ button{background:var(--gold);border:0;border-radius:10px;padding:10px 16px;font
 <p class="muted" id="registerStatus" role="status" aria-live="polite"></p>
 </section>
 <section class="card">
+<h2>نشر عقد العملة عبر محفظتك</h2>
+<p class="muted">يتصل الموقع بمحفظة EVM مثل MetaMask. مفتاحك الخاص لا يغادر المحفظة؛ راجع الشبكة والرسوم ثم وقّع معاملة النشر بنفسك.</p>
+<div class="grid">
+<div class="stat"><label for="deployTokenId">معرّف مسودة العملة (UUID)</label><input id="deployTokenId" placeholder="UUID" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="initialSupply">المعروض الأولي (بالوحدات العادية)</label><input id="initialSupply" inputmode="decimal" placeholder="مثلاً 1000000" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+</div>
+<button id="deployToken" type="button" style="margin-top:14px">اتصال المحفظة ونشر العقد</button>
+<p class="muted" id="deployStatus" role="status" aria-live="polite"></p>
+</section>
+<section class="card">
 <h2>التحقق من عقد منشور</h2>
 <p class="muted">أدخل معرّف سجل العملة وعنوان العقد وهاش معاملة النشر. لن تُعتمد العملة إلا بعد مطابقة Chain ID المعتمد ونجاح إيصال النشر ووجود Bytecode على الشبكة.</p>
 <div class="grid">
@@ -107,6 +117,40 @@ $("registerToken").addEventListener("click",async()=>{
  }catch(e){status.textContent="تعذر التسجيل: "+e.message;}
 });
 $("newLogoFile").addEventListener("change",()=>{const file=$("newLogoFile").files[0],img=$("logoPreview");if(!file){img.hidden=true;return;}if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>512*1024){img.hidden=true;$("registerStatus").textContent="اختر PNG أو JPEG أو WebP بحجم لا يتجاوز 512 KiB.";return;}img.src=URL.createObjectURL(file);img.hidden=false;});
+$("deployToken").addEventListener("click",async()=>{
+ const status=$("deployStatus");status.textContent="جارٍ فحص المحفظة والشبكة…";
+ try{
+  if(!window.ethereum?.request)throw Error("لم يتم العثور على محفظة EVM متوافقة في المتصفح.");
+  const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
+  const ownerAddress=accounts?.[0];if(!ownerAddress)throw Error("لم يتم اختيار حساب في المحفظة.");
+  const tokenId=$("deployTokenId").value.trim(),initialSupply=$("initialSupply").value.trim();
+  if(!tokenId||!initialSupply)throw Error("أدخل UUID المسودة والمعروض الأولي.");
+  status.textContent="جارٍ تجهيز عقد ERC-20 والتحقق من Chain ID المعتمد…";
+  const prep=await fetch("/api/v1/evm/tokens/prepare-deployment",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify({tokenId,ownerAddress,initialSupply})});
+  const deployment=await prep.json();if(!prep.ok)throw Error(deployment.error||"تعذر تجهيز العقد.");
+  const walletChain=await window.ethereum.request({method:"eth_chainId"});
+  if(BigInt(walletChain)!==BigInt(deployment.chainId))throw Error("محفظتك متصلة بـ Chain ID مختلف. غيّر الشبكة في المحفظة إلى "+deployment.chainId+" ثم أعد المحاولة.");
+  status.textContent="راجع معاملة نشر العقد في محفظتك. لن تُرسل إلا بعد موافقتك.";
+  const txHash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:ownerAddress,data:deployment.initCode,value:"0x0"}]});
+  status.textContent="أُرسلت معاملة النشر: "+txHash+" · جارٍ انتظار تأكيدها…";
+  let receipt=null;
+  for(let attempt=0;attempt<90;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   receipt=await window.ethereum.request({method:"eth_getTransactionReceipt",params:[txHash]});
+   if(receipt)break;
+  }
+  if(!receipt)throw Error("انتهت مهلة انتظار الإيصال. احتفظ بهاش المعاملة "+txHash+" وأعد التحقق لاحقاً.");
+  if(receipt.status!=="0x1"||!receipt.contractAddress)throw Error("فشلت معاملة النشر على الشبكة.");
+  const recorded=await fetch("/api/v1/evm/tokens/deployment-submitted",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify({tokenId,contractAddress:receipt.contractAddress,deploymentTxHash:txHash,ownerAddress,initialSupply:deployment.initialSupply})});
+  const recordData=await recorded.json();if(!recorded.ok)throw Error(recordData.error||"تم النشر لكن تعذر تسجيل بياناته.");
+  $("verifyTokenId").value=tokenId;$("verifyAddress").value=receipt.contractAddress;$("verifyTxHash").value=txHash;
+  status.textContent="تم نشر العقد وإثبات إيصال المعاملة. جارٍ إجراء التحقق المستقل على RPC…";
+  const verify=await fetch("/api/v1/evm/tokens/verify",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify({tokenId,contractAddress:receipt.contractAddress,deploymentTxHash:txHash})});
+  const verified=await verify.json();if(!verify.ok)throw Error(verified.error||"تم النشر لكن التحقق المستقل لم يكتمل.");
+  status.textContent="تم نشر العقد والتحقق منه على السلسلة. العنوان: "+receipt.contractAddress+" · Chain ID: "+verified.evidence.chainId;
+  await load();
+ }catch(error){status.textContent="لم يكتمل النشر/التحقق: "+(error?.message||String(error));}
+});
 $("verifyToken").addEventListener("click",async()=>{
  const status=$("verifyStatus");status.textContent="جارٍ التحقق من بيانات العقد على RPC…";
  try{
