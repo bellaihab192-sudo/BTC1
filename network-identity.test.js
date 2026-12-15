@@ -12,7 +12,7 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
 
   test("EVM Chain ID is stored separately from Bitcoin native network identity", async () => {
     const sql = await read("./migrations/025_network_profile_evm_chain_identity.sql");
-    expect(sql).toContain("evm_chain_id BIGINT");
+    expect(sql).toContain("evm_chain_id NUMERIC(78,0)");
     expect(sql).toContain("evm_chain_id IS NULL OR evm_chain_id > 0");
     const server = await read("./server.js");
     expect(server).toContain("/api/v1/network/evm/approve");
