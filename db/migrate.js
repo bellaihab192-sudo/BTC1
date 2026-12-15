@@ -45,6 +45,7 @@ try {
     new URL("../migrations/023_persist_evm_token_logos.sql", import.meta.url),
     new URL("../migrations/024_evm_token_deployment_metadata.sql", import.meta.url),
     new URL("../migrations/025_network_profile_evm_chain_identity.sql", import.meta.url),
+    new URL("../migrations/026_evm_token_chain_id_full_precision.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
