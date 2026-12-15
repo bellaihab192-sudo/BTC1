@@ -184,6 +184,40 @@ Bun.serve({
         return Response.json({error:"network profile unavailable"},{status:503,headers:noStore});
       }
     }
+    if (url.pathname === "/api/v1/evm/tokens" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text();
+      if (raw.length > 8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body;
+      try { body=JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      const tokenName=String(body.tokenName || "").trim();
+      const tokenSymbol=String(body.tokenSymbol || "").trim().toUpperCase();
+      const decimals=body.decimals === "" || body.decimals == null ? null : Number(body.decimals);
+      const logoUri=body.logoUri == null || body.logoUri === "" ? null : String(body.logoUri).trim();
+      if (!tokenName || tokenName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,19}$/.test(tokenSymbol))
+        return Response.json({error:"invalid token name or symbol"},{status:400,headers:noStore});
+      if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 36))
+        return Response.json({error:"decimals must be an integer from 0 to 36"},{status:400,headers:noStore});
+      if (logoUri && !(logoUri.startsWith("/") && !logoUri.startsWith("//")) && !/^https:\\/\\//i.test(logoUri))
+        return Response.json({error:"logoUri must be a same-site path or HTTPS URL"},{status:400,headers:noStore});
+      try {
+        const rows=await observerRegistryDb()`INSERT INTO evm_token_registry
+          (network_key,token_name,token_symbol,decimals,logo_uri,token_standard,verification_status,metadata)
+          VALUES ('bitcoin-mainnet',${tokenName},${tokenSymbol},${decimals},${logoUri},'ERC-20','draft',
+            jsonb_build_object('registration_source','admin-api','deployment_state','not_deployed'))
+          RETURNING id,network_key AS "networkKey",token_name AS "tokenName",
+            token_symbol AS "tokenSymbol",decimals,logo_uri AS "logoUri",
+            evm_chain_id::text AS "chainId",contract_address AS "contractAddress",
+            deployment_tx_hash AS "deploymentTxHash",token_standard AS "tokenStandard",
+            verification_status AS "verificationStatus",created_at AS "createdAt"`;
+        return Response.json({token:rows[0]}, {status:201,headers:noStore});
+      } catch (error) {
+        console.error("EVM token draft registration failed:",error?.message || String(error));
+        return Response.json({error:"token registration unavailable"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/api/v1/evm/tokens" && req.method === "GET") {
       try {
         const networkKey = url.searchParams.get("networkKey") || "bitcoin-mainnet";
