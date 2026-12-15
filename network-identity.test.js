@@ -20,6 +20,12 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
     expect(server).toContain('evm_chain_id::text AS "evmChainId"');
   });
 
+  test("PostgreSQL CI applies the separate EVM identity migration", async () => {
+    const workflow = await read("./.github/workflows/exchange-tests.yml");
+    expect(workflow).toContain("migrations/025_network_profile_evm_chain_identity.sql");
+    expect(workflow).toContain("Add separate EVM Chain ID to network profile");
+  });
+
   test("EVM tokens have independent chain and contract identity fields", async () => {
     const sql = await read("./migrations/019_network_identity_and_evm_token_registry.sql");
     expect(sql).toContain("evm_chain_id BIGINT");
