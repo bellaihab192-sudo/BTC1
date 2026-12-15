@@ -192,7 +192,7 @@ Bun.serve({
           return Response.json({error:"live EVM RPC does not match the configured approved Chain ID",networkStatus:status.status},{status:409,headers:noStore});
         }
         const rows=await observerRegistryDb().unsafe(
-          'UPDATE network_profiles SET evm_chain_id=$1::bigint,updated_at=now() WHERE network_key=\'bitcoin-mainnet\' RETURNING network_key AS "networkKey",display_name AS "displayName",evm_chain_id::text AS "evmChainId"',
+          'UPDATE network_profiles SET evm_chain_id=$1::numeric,updated_at=now() WHERE network_key=\'bitcoin-mainnet\' RETURNING network_key AS "networkKey",display_name AS "displayName",evm_chain_id::text AS "evmChainId"',
           [status.detectedChainId]
         );
         if (!rows[0]) return Response.json({error:"Bitcoin Mainnet network profile not found"},{status:404,headers:noStore});
