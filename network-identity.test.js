@@ -29,6 +29,11 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
   test("EVM tokens have independent chain and contract identity fields", async () => {
     const sql = await read("./migrations/019_network_identity_and_evm_token_registry.sql");
     expect(sql).toContain("evm_chain_id BIGINT");
+    const precisionMigration = await read("./migrations/026_evm_token_chain_id_full_precision.sql");
+    expect(precisionMigration).toContain("ALTER COLUMN evm_chain_id TYPE NUMERIC(78,0)");
+    const server = await read("./server.js");
+    expect(server).toContain("evm_chain_id=$5::numeric");
+    expect(server).toContain("evm_chain_id=$1::numeric");
     expect(sql).toContain("contract_address TEXT");
     expect(sql).toContain("deployment_tx_hash TEXT");
     expect(sql).toContain("verification_status");
