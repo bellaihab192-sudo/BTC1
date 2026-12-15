@@ -48,7 +48,7 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
     expect(html).toContain("لم يُنشر عقد بعد");
   });
 
-  test("EVM verification endpoint requires authenticated on-chain evidence", async () => {
+  test("EVM token logos are uploaded as validated, hash-pinned database blobs", async () => {\n    const server = await read("./server.js");\n    const migration = await read("./migrations/023_persist_evm_token_logos.sql");\n    expect(server).toContain("/api/v1/evm/tokens/logo-upload");\n    expect(server).toContain("file.size > 512*1024");\n    expect(server).toContain("logo_data=$1");\n    expect(server).toContain("createHash(\"sha256\")");\n    expect(server).toContain("stored logo integrity check failed");\n    expect(migration).toContain("logo_data BYTEA");\n    expect(migration).toContain("logo_mime TEXT");\n  });\n\n  test("EVM verification endpoint requires authenticated on-chain evidence", async () => {
     const server = await read("./server.js");
     expect(server).toContain("/api/v1/evm/tokens/verify");
     expect(server).toContain("EVM_EXPECTED_CHAIN_ID");
