@@ -185,7 +185,7 @@ Bun.serve({
       }
     }
     if (url.pathname === "/api/v1/evm/tokens" && req.method === "POST") {
-      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
       if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
       const raw=await req.text();
@@ -200,7 +200,7 @@ Bun.serve({
         return Response.json({error:"invalid token name or symbol"},{status:400,headers:noStore});
       if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 36))
         return Response.json({error:"decimals must be an integer from 0 to 36"},{status:400,headers:noStore});
-      if (logoUri && !(logoUri.startsWith("/") && !logoUri.startsWith("//")) && !/^https:\\/\\//i.test(logoUri))
+      if (logoUri && !(logoUri.startsWith("/") && !logoUri.startsWith("//")) && !/^https:\/\//i.test(logoUri))
         return Response.json({error:"logoUri must be a same-site path or HTTPS URL"},{status:400,headers:noStore});
       try {
         const rows=await observerRegistryDb()`INSERT INTO evm_token_registry
