@@ -249,6 +249,80 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     });
   });
 
+  test("signs the stored PSBT only when exact destination and fee still match the reservation", async () => {
+    const inputTxid = "cd".repeat(32);
+    const txid = "ab".repeat(32);
+    const destinationScript = "0014" + "11".repeat(20);
+    const changeScript = "0014" + "22".repeat(20);
+    const calls = [];
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        calls.push(request.method);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          walletprocesspsbt: { psbt: "cHNidP8BAFICAAAAAAAAc2ln", complete: true },
+          finalizepsbt: { hex: "02000000000100000000000000000000", complete: true },
+          decoderawtransaction: {
+            txid,
+            vin: [{ txid: inputTxid, vout: 2 }],
+            vout: [
+              { value: 0.001, scriptPubKey: { hex: destinationScript } },
+              { value: 0.24898766, scriptPubKey: { hex: changeScript } }
+            ]
+          },
+          gettxout: { value: 0.25 }
+        };
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    const result = await rpc.signFinalizePreparedWithdrawalPsbt({
+      psbt: "cHNidP8BAFICAAAAAAAA",
+      inputs: [{ txid: inputTxid, vout: 2 }],
+      destinationScriptPubKey: destinationScript,
+      amountSatoshis: 100000,
+      expectedFeeSatoshis: 1234
+    });
+    expect(result).toMatchObject({ txid, feeSatoshis: 1234, inputCount: 1 });
+    expect(calls).toContain("gettxout");
+  });
+
+  test("rejects a second output to the withdrawal destination even if only one equals the requested amount", async () => {
+    const inputTxid = "cd".repeat(32);
+    const script = "0014" + "11".repeat(20);
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          walletprocesspsbt: { psbt: "cHNidP8BAFICAAAAAAAAc2ln", complete: true },
+          finalizepsbt: { hex: "02000000000100000000000000000000", complete: true },
+          decoderawtransaction: {
+            txid: "ab".repeat(32),
+            vin: [{ txid: inputTxid, vout: 2 }],
+            vout: [
+              { value: 0.001, scriptPubKey: { hex: script } },
+              { value: 0.0001, scriptPubKey: { hex: script } }
+            ]
+          },
+          gettxout: { value: 0.0012 }
+        };
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    await expect(rpc.signFinalizePreparedWithdrawalPsbt({
+      psbt: "cHNidP8BAFICAAAAAAAA",
+      inputs: [{ txid: inputTxid, vout: 2 }],
+      destinationScriptPubKey: script,
+      amountSatoshis: 100000,
+      expectedFeeSatoshis: 10000
+    })).rejects.toThrow("exact requested Mainnet destination and amount");
+  });
+
   test("rejects a finalized transaction whose inputs differ from reserved UTXOs", async () => {
     const script = "0014" + "11".repeat(20);
     const rpc = new BitcoinMainnetWalletRpc({
