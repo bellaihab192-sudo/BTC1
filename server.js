@@ -1,10 +1,14 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
+import { createHash } from "node:crypto";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { getEvmNetworkStatus } from "./evm-network.js";
+import { verifyEvmContractDeployment } from "./evm-contract-verification.js";
+import { buildErc20Deployment, parseTokenSupply } from "./evm-token-deployment.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -161,6 +165,260 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/assets/bitcoin-mainnet-logo.svg") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
+      return new Response(await Bun.file("assets/bitcoin-mainnet-logo.svg").text(),{
+        headers:{"content-type":"image/svg+xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}
+      });
+    }
+    if (url.pathname === "/api/v1/evm/network/status" && req.method === "GET") {
+      try {
+        const status = await getEvmNetworkStatus();
+        return Response.json(status,{headers:noStore});
+      } catch (error) {
+        console.error("EVM network preflight failed:",error?.message || String(error));
+        return Response.json({configured:true,status:"rpc_error",error:"EVM RPC preflight failed; check server logs."},{status:502,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/network/evm/approve" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const adminToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!adminToken || supplied !== adminToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const expectedChainId=String(Bun.env.EVM_EXPECTED_CHAIN_ID || "").trim();
+      if (!expectedChainId) return Response.json({error:"an explicitly approved EVM_EXPECTED_CHAIN_ID is required"},{status:409,headers:noStore});
+      try {
+        const status=await getEvmNetworkStatus();
+        if (status.status !== "chain_id_match" || !status.detectedChainId || status.detectedChainId !== status.expectedChainId) {
+          return Response.json({error:"live EVM RPC does not match the configured approved Chain ID",networkStatus:status.status},{status:409,headers:noStore});
+        }
+        const rows=await observerRegistryDb().unsafe(
+          'UPDATE network_profiles SET evm_chain_id=$1::numeric,updated_at=now() WHERE network_key=\'bitcoin-mainnet\' RETURNING network_key AS "networkKey",display_name AS "displayName",evm_chain_id::text AS "evmChainId"',
+          [status.detectedChainId]
+        );
+        if (!rows[0]) return Response.json({error:"Bitcoin Mainnet network profile not found"},{status:404,headers:noStore});
+        return Response.json({profile:rows[0],verification:{status:"chain_id_match",source:"live eth_chainId RPC"}},{headers:noStore});
+      } catch (error) {
+        console.error("EVM Chain ID approval failed:",error?.message || String(error));
+        return Response.json({error:"EVM Chain ID approval failed"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/network/logo/verify" && req.method === "GET") {
+      try {
+        const asset=await Bun.file("assets/bitcoin-mainnet-logo.svg").arrayBuffer();
+        const actualHash=createHash("sha256").update(Buffer.from(asset)).digest("hex");
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("SELECT logo_uri,logo_sha256 FROM network_profiles WHERE network_key=$1 LIMIT 1",["bitcoin-mainnet"]);
+        const profile=rows[0];
+        if (!profile) return Response.json({verified:false,status:"profile_missing"},{status:404,headers:noStore});
+        const hashMatches=Boolean(profile.logo_sha256) && profile.logo_sha256===actualHash;
+        const pathMatches=profile.logo_uri==="/assets/bitcoin-mainnet-logo.svg";
+        return Response.json({verified:hashMatches && pathMatches,status:hashMatches && pathMatches?"verified":"logo_hash_mismatch",logoUri:profile.logo_uri,sha256:actualHash,registeredSha256:profile.logo_sha256},{headers:noStore});
+      } catch (error) {
+        console.error("Network logo verification failed:",error?.message || String(error));
+        return Response.json({verified:false,status:"verification_error"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
+      try {
+        const rows = await observerRegistryDb()`SELECT network_key AS "networkKey",
+          display_name AS "displayName",network_type AS "networkType",
+          lifecycle_status AS "lifecycleStatus",native_symbol AS "nativeSymbol",
+          native_asset_name AS "nativeAssetName",logo_uri AS "logoUri",
+          logo_sha256 AS "logoSha256",
+          explorer_url AS "explorerUrl",chain_id::text AS "chainId",
+          evm_chain_id::text AS "evmChainId",
+          metadata,updated_at AS "updatedAt"
+          FROM network_profiles WHERE network_key='bitcoin-mainnet'`;
+        if (!rows[0]) return Response.json({error:"network profile unavailable"},{status:404,headers:noStore});
+        return Response.json({profile:rows[0]},{headers:noStore});
+      } catch (error) {
+        console.error("Network profile lookup failed:",error?.message || String(error));
+        return Response.json({error:"network profile unavailable"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens/logo-upload" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const declared=Number(req.headers.get("content-length") || 0);
+      if (declared > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
+      try {
+        const uploadBody=await req.arrayBuffer();
+        if (uploadBody.byteLength > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
+        const form=await new Response(uploadBody,{headers:{"content-type":req.headers.get("content-type") || ""}}).formData();
+        const tokenId=String(form.get("tokenId") || "").trim();
+        const file=form.get("logo");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !(file instanceof File))
+          return Response.json({error:"valid tokenId and logo file are required"},{status:400,headers:noStore});
+        if (file.size < 1 || file.size > 512*1024) return Response.json({error:"logo must be between 1 byte and 512 KiB"},{status:413,headers:noStore});
+        const mime=file.type.toLowerCase();
+        if (!["image/png","image/jpeg","image/webp"].includes(mime)) return Response.json({error:"logo format must be PNG, JPEG, or WebP"},{status:415,headers:noStore});
+        const bytes=Buffer.from(await file.arrayBuffer());
+        const valid=(mime==="image/png" && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
+          || (mime==="image/jpeg" && bytes[0]===0xff && bytes[1]===0xd8 && bytes[bytes.length-2]===0xff && bytes[bytes.length-1]===0xd9)
+          || (mime==="image/webp" && bytes.toString("ascii",0,4)==="RIFF" && bytes.toString("ascii",8,12)==="WEBP");
+        if (!valid) return Response.json({error:"file content does not match its image format"},{status:415,headers:noStore});
+        const hash=createHash("sha256").update(bytes).digest("hex");
+        const logoUri="/api/v1/evm/tokens/"+tokenId+"/logo?v="+hash.slice(0,16);
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("UPDATE evm_token_registry SET logo_data=$1,logo_mime=$2,logo_sha256=$3,logo_uri=$4,updated_at=now() WHERE id=$5::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,logo_uri AS \"logoUri\",logo_sha256 AS \"logoSha256\"",[bytes,mime,hash,logoUri,tokenId]);
+        if (!rows[0]) return Response.json({error:"eligible token draft not found"},{status:404,headers:noStore});
+        return Response.json({token:rows[0],logo:{mimeType:mime,bytes:bytes.length,sha256:hash,persisted:true}},{status:200,headers:noStore});
+      } catch (error) {
+        console.error("EVM token logo upload failed:",error?.message || String(error));
+        return Response.json({error:"logo upload could not be persisted"},{status:503,headers:noStore});
+      }
+    }
+    const tokenLogoMatch=url.pathname.match(/^\/api\/v1\/evm\/tokens\/([0-9a-f-]{36})\/logo$/i);
+    if (tokenLogoMatch && req.method === "GET") {
+      try {
+        const rows=await observerRegistryDb().unsafe("SELECT logo_data,logo_mime,logo_sha256 FROM evm_token_registry WHERE id=$1::uuid AND network_key='bitcoin-mainnet' LIMIT 1",[tokenLogoMatch[1]]);
+        const logo=rows[0];
+        if (!logo?.logo_data || !logo.logo_mime || !logo.logo_sha256) return Response.json({error:"token logo not found"},{status:404,headers:noStore});
+        const bytes=Buffer.from(logo.logo_data);
+        const actual=createHash("sha256").update(bytes).digest("hex");
+        if (actual!==logo.logo_sha256) return Response.json({error:"stored logo integrity check failed"},{status:500,headers:noStore});
+        return new Response(bytes,{headers:{"content-type":logo.logo_mime,"content-length":String(bytes.length),"cache-control":"public, max-age=3600","x-content-type-options":"nosniff","etag":'"'+actual+'"'}});
+      } catch (error) {
+        console.error("EVM token logo read failed:",error?.message || String(error));
+        return Response.json({error:"token logo unavailable"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens/prepare-deployment" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try{body=JSON.parse(raw);}catch{return Response.json({error:"invalid JSON"},{status:400,headers:noStore});}
+      const tokenId=String(body.tokenId||"").trim(),ownerAddress=String(body.ownerAddress||"").trim(),amount=String(body.initialSupply||"").trim();
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId)) return Response.json({error:"invalid token ID"},{status:400,headers:noStore});
+      const rpcUrl=Bun.env.EVM_RPC_URL||"",expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID||"";
+      if(!rpcUrl||!expectedChainId) return Response.json({error:"EVM RPC and approved Chain ID are required before preparing a deployment"},{status:409,headers:noStore});
+      try{
+        const network=await getEvmNetworkStatus({rpcUrl,expectedChainId});
+        if(network.status!=="chain_id_match") return Response.json({error:"configured EVM RPC does not match the approved Chain ID",networkStatus:network.status},{status:409,headers:noStore});
+        const rows=await observerRegistryDb().unsafe("SELECT id,token_name,token_symbol,decimals,verification_status,logo_data,logo_mime,logo_sha256 FROM evm_token_registry WHERE id=$1::uuid AND network_key='bitcoin-mainnet' LIMIT 1",[tokenId]);
+        const token=rows[0];
+        if(!token||token.verification_status!=="draft") return Response.json({error:"only an existing draft token can be deployed"},{status:409,headers:noStore});
+        if(token.decimals===null) return Response.json({error:"set token decimals before deployment"},{status:409,headers:noStore});
+        if(!token.logo_data || !token.logo_mime || !token.logo_sha256) return Response.json({error:"upload the token logo before deployment"},{status:409,headers:noStore});
+        const actualLogoHash=createHash("sha256").update(Buffer.from(token.logo_data)).digest("hex");
+        if(actualLogoHash!==token.logo_sha256) return Response.json({error:"token logo SHA-256 verification failed; upload the logo again"},{status:409,headers:noStore});
+        const initialSupply=parseTokenSupply(amount,Number(token.decimals));
+        const deployment=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply,ownerAddress});
+        return Response.json({chainId:network.detectedChainId,initCode:deployment.initCode,initialSupply:deployment.initialSupply,ownerAddress:deployment.ownerAddress,compilerVersion:deployment.compilerVersion,sourceSha256:deployment.sourceSha256,contractName:deployment.contractName},{headers:noStore});
+      }catch(error){return Response.json({error:error?.message||"deployment preparation failed"},{status:422,headers:noStore});}
+    }
+    if (url.pathname === "/api/v1/evm/tokens/deployment-submitted" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try{body=JSON.parse(raw);}catch{return Response.json({error:"invalid JSON"},{status:400,headers:noStore});}
+      const tokenId=String(body.tokenId||"").trim(),contractAddress=String(body.contractAddress||"").trim(),deploymentTxHash=String(body.deploymentTxHash||"").trim(),ownerAddress=String(body.ownerAddress||"").trim(),initialSupply=String(body.initialSupply||"").trim();
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId)||!/^0x[0-9a-fA-F]{40}$/.test(contractAddress)||!/^0x[0-9a-fA-F]{64}$/.test(deploymentTxHash)||!/^0x[0-9a-fA-F]{40}$/.test(ownerAddress)||!/^[1-9][0-9]*$/.test(initialSupply)) return Response.json({error:"invalid submitted deployment details"},{status:400,headers:noStore});
+      try{
+        const rpcUrl=Bun.env.EVM_RPC_URL||"",expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID||"";
+        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash});
+        const rows=await observerRegistryDb().unsafe("UPDATE evm_token_registry SET contract_address=$1,deployment_tx_hash=$2,owner_address=$3,initial_supply=$4::numeric,evm_chain_id=$5::numeric,verification_status='deployed_unverified',metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,contract_address AS \"contractAddress\",deployment_tx_hash AS \"deploymentTxHash\",verification_status AS \"verificationStatus\",evm_chain_id::text AS \"chainId\"",[contractAddress,deploymentTxHash,ownerAddress,initialSupply,evidence.chainId,JSON.stringify({deploymentContract:"BitcoinMainnetToken",deploymentSource:"website-wallet-signature"}),tokenId]);
+        if(!rows[0]) return Response.json({error:"draft token not found or already submitted"},{status:409,headers:noStore});
+        return Response.json({token:rows[0]},{headers:noStore});
+      }catch(error){console.error("EVM deployment submission record failed:",error?.message||String(error));return Response.json({error:"deployment submission could not be recorded"},{status:503,headers:noStore});}
+    }
+    if (url.pathname === "/api/v1/evm/tokens/verify" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text();
+      if (raw.length > 8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try { body=JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      const tokenId=String(body.tokenId || "").trim();
+      const contractAddress=String(body.contractAddress || "").trim();
+      const deploymentTxHash=String(body.deploymentTxHash || "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !/^0x[0-9a-fA-F]{40}$/.test(contractAddress) || !/^0x[0-9a-fA-F]{64}$/.test(deploymentTxHash)) return Response.json({error:"invalid verification input"},{status:400,headers:noStore});
+      const rpcUrl=Bun.env.EVM_RPC_URL || "";
+      const expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID || "";
+      if (!rpcUrl || !expectedChainId) return Response.json({error:"EVM RPC and explicitly approved expected Chain ID are required"},{status:409,headers:noStore});
+      try {
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("SELECT id,network_key,verification_status,token_name,token_symbol,decimals,initial_supply::text AS initial_supply,owner_address,contract_address,deployment_tx_hash,logo_data,logo_mime,logo_sha256 FROM evm_token_registry WHERE id=$1::uuid LIMIT 1",[tokenId]);
+        const token=rows[0];
+        if (!token) return Response.json({error:"token draft not found"},{status:404,headers:noStore});
+        if (token.network_key !== "bitcoin-mainnet" || token.verification_status !== "deployed_unverified" || !token.initial_supply || !token.owner_address || token.decimals===null || token.contract_address?.toLowerCase()!==contractAddress.toLowerCase() || token.deployment_tx_hash?.toLowerCase()!==deploymentTxHash.toLowerCase()) return Response.json({error:"submitted deployment and constructor metadata must match the registered token draft"},{status:409,headers:noStore});
+        if(!token.logo_data || !token.logo_mime || !token.logo_sha256 || createHash("sha256").update(Buffer.from(token.logo_data)).digest("hex")!==token.logo_sha256) return Response.json({error:"a valid SHA-256 verified token logo is required before contract verification"},{status:409,headers:noStore});
+        const artifact=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address});
+        const evidence=await verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,expectedToken:{name:token.token_name,symbol:token.token_symbol,decimals:Number(token.decimals),initialSupply:token.initial_supply,ownerAddress:token.owner_address,runtimeBytecode:artifact.runtimeBytecode}});
+        const meta=JSON.stringify({verification:"eth_chainId + successful deployment receipt + non-empty eth_getCode"});
+        const updated=await sql.unsafe("UPDATE evm_token_registry SET evm_chain_id=$1::numeric,contract_address=$2,deployment_tx_hash=$3,verification_status=$4,verification_source=$5,verified_at=now(),metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid RETURNING id,token_name,token_symbol,evm_chain_id,contract_address,deployment_tx_hash,verification_status,verification_source,verified_at",[evidence.chainId,evidence.contractAddress,evidence.deploymentTxHash,"verified",evidence.verificationSource,meta,tokenId]);
+        return Response.json({token:updated[0],evidence},{headers:noStore});
+      } catch (error) {
+        console.error("EVM contract verification failed:",error?.message || String(error));
+        return Response.json({error:error?.message || "on-chain verification failed"},{status:422,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text();
+      if (raw.length > 8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body;
+      try { body=JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      const tokenName=String(body.tokenName || "").trim();
+      const tokenSymbol=String(body.tokenSymbol || "").trim().toUpperCase();
+      const decimals=body.decimals === "" || body.decimals == null ? null : Number(body.decimals);
+      const logoUri=body.logoUri == null || body.logoUri === "" ? null : String(body.logoUri).trim();
+      if (!tokenName || tokenName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/.test(tokenSymbol))
+        return Response.json({error:"invalid token name or symbol"},{status:400,headers:noStore});
+      if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 36))
+        return Response.json({error:"decimals must be an integer from 0 to 36"},{status:400,headers:noStore});
+      if (logoUri && !(logoUri.startsWith("/") && !logoUri.startsWith("//")) && !/^https:\/\//i.test(logoUri))
+        return Response.json({error:"logoUri must be a same-site path or HTTPS URL"},{status:400,headers:noStore});
+      try {
+        const rows=await observerRegistryDb()`INSERT INTO evm_token_registry
+          (network_key,token_name,token_symbol,decimals,logo_uri,token_standard,verification_status,metadata)
+          VALUES ('bitcoin-mainnet',${tokenName},${tokenSymbol},${decimals},${logoUri},'ERC-20','draft',
+            jsonb_build_object('registration_source','admin-api','deployment_state','not_deployed'))
+          RETURNING id,network_key AS "networkKey",token_name AS "tokenName",
+            token_symbol AS "tokenSymbol",decimals,logo_uri AS "logoUri",
+            evm_chain_id::text AS "chainId",contract_address AS "contractAddress",
+            deployment_tx_hash AS "deploymentTxHash",token_standard AS "tokenStandard",
+            verification_status AS "verificationStatus",created_at AS "createdAt"`;
+        return Response.json({token:rows[0]}, {status:201,headers:noStore});
+      } catch (error) {
+        console.error("EVM token draft registration failed:",error?.message || String(error));
+        return Response.json({error:"token registration unavailable"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens" && req.method === "GET") {
+      try {
+        const networkKey = url.searchParams.get("networkKey") || "bitcoin-mainnet";
+        const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
+        const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+        const isAdmin=Boolean(registryToken) && supplied===registryToken;
+        const requestedStatus=url.searchParams.get("status") || "verified";
+        const allowedStatuses=new Set(["all","draft","pending_deployment","deployed_unverified","verified","disabled"]);
+        if (isAdmin && !allowedStatuses.has(requestedStatus))
+          return Response.json({error:"invalid registry status filter"},{status:400,headers:noStore});
+        const status=isAdmin ? requestedStatus : "verified";
+        const rows = await observerRegistryDb()`SELECT id,network_key AS "networkKey",
+          token_name AS "tokenName",token_symbol AS "tokenSymbol",decimals,
+          logo_uri AS "logoUri",logo_sha256 AS "logoSha256",
+          evm_chain_id::text AS "chainId",evm_chain_name AS "chainName",
+          contract_address AS "contractAddress",deployment_tx_hash AS "deploymentTxHash",
+          token_standard AS "tokenStandard",verification_status AS "verificationStatus",
+          verification_source AS "verificationSource",verified_at AS "verifiedAt",
+          metadata,created_at AS "createdAt",updated_at AS "updatedAt"
+          FROM evm_token_registry
+          WHERE network_key=${networkKey}
+            AND (${status === "all"} OR (verification_status=${status} AND logo_data IS NOT NULL AND logo_mime IS NOT NULL AND logo_sha256 IS NOT NULL))
+          ORDER BY created_at DESC LIMIT 500`;
+        return Response.json({networkKey,tokens:rows},{headers:noStore});
+      } catch (error) {
+        console.error("EVM token registry lookup failed:",error?.message || String(error));
+        return Response.json({error:"EVM token registry unavailable"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/internal/observer/bitcoin/events") {
       if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
@@ -505,7 +763,7 @@ Bun.serve({
       const page = await Bun.file("index.html").text();
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
     }
-    if (["/explorer","/wallet","/swap","/exchange"].includes(url.pathname)) {
+    if (["/explorer","/wallet","/swap","/exchange","/tokens"].includes(url.pathname)) {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
       try {
         const page = await Bun.file(url.pathname.slice(1) + ".html").text();

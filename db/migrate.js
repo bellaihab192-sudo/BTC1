@@ -38,6 +38,14 @@ try {
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
+    new URL("../migrations/019_network_identity_and_evm_token_registry.sql", import.meta.url),
+    new URL("../migrations/020_set_bitcoin_mainnet_logo.sql", import.meta.url),
+    new URL("../migrations/021_require_evm_token_verification_evidence.sql", import.meta.url),
+    new URL("../migrations/022_register_verified_network_logo_hash.sql", import.meta.url),
+    new URL("../migrations/023_persist_evm_token_logos.sql", import.meta.url),
+    new URL("../migrations/024_evm_token_deployment_metadata.sql", import.meta.url),
+    new URL("../migrations/025_network_profile_evm_chain_identity.sql", import.meta.url),
+    new URL("../migrations/026_evm_token_chain_id_full_precision.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -62,6 +70,8 @@ try {
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
+      to_regclass('public.network_profiles') IS NOT NULL AS network_profiles,
+      to_regclass('public.evm_token_registry') IS NOT NULL AS evm_token_registry,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,
