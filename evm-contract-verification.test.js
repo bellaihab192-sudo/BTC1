@@ -1,0 +1,25 @@
+import { describe, expect, test } from "bun:test";
+import { verifyEvmContractDeployment } from "./evm-contract-verification.js";
+const address="0x1111111111111111111111111111111111111111";
+const hash="0x"+"a".repeat(64);
+const receipt={transactionHash:hash,contractAddress:address,status:"0x1"};
+function fakeFetch(overrides={}) {
+ return async (_url,init)=>{
+  const req=JSON.parse(init.body);
+  let result=req.method==="eth_chainId"?"0x539":req.method==="eth_getTransactionReceipt"?receipt:"0x60016000";
+  if(Object.prototype.hasOwnProperty.call(overrides,req.method)) result=overrides[req.method];
+  return Response.json({jsonrpc:"2.0",id:1,result});
+ };
+}
+const args={rpcUrl:"https://evm.example.invalid",expectedChainId:"1337",contractAddress:address,deploymentTxHash:hash};
+describe("EVM contract on-chain verification",()=>{
+ test("accepts matching chain, successful receipt and deployed bytecode",async()=>{
+  const result=await verifyEvmContractDeployment({...args,fetchImpl:fakeFetch()});
+  expect(result.chainId).toBe("1337"); expect(result.bytecodeBytes).toBe(4); expect(result.receiptStatus).toBe("0x1");
+ });
+ test("rejects a chain ID mismatch",async()=>{await expect(verifyEvmContractDeployment({...args,expectedChainId:"1",fetchImpl:fakeFetch()})).rejects.toThrow("does not match");});
+ test("rejects failed deployment receipts",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getTransactionReceipt":{...receipt,status:"0x0"}})})).rejects.toThrow("did not succeed");});
+ test("rejects contract address mismatch",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getTransactionReceipt":{...receipt,contractAddress:"0x2222222222222222222222222222222222222222"}})})).rejects.toThrow("does not match");});
+ test("rejects missing deployed bytecode",async()=>{await expect(verifyEvmContractDeployment({...args,fetchImpl:fakeFetch({"eth_getCode":"0x"})})).rejects.toThrow("No deployed contract bytecode");});
+ test("requires explicit chain approval",async()=>{await expect(verifyEvmContractDeployment({...args,expectedChainId:"",fetchImpl:fakeFetch()})).rejects.toThrow("explicitly approved");});
+});
