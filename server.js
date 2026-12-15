@@ -219,7 +219,9 @@ Bun.serve({
       const declared=Number(req.headers.get("content-length") || 0);
       if (declared > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
       try {
-        const uploadBody=await req.arrayBuffer();\n        if (uploadBody.byteLength > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});\n        const form=await new Response(uploadBody,{headers:{"content-type":req.headers.get("content-type") || ""}}).formData();
+        const uploadBody=await req.arrayBuffer();
+        if (uploadBody.byteLength > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
+        const form=await new Response(uploadBody,{headers:{"content-type":req.headers.get("content-type") || ""}}).formData();
         const tokenId=String(form.get("tokenId") || "").trim();
         const file=form.get("logo");
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !(file instanceof File))
