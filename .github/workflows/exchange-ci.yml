@@ -7,6 +7,8 @@ on:
       - "exchange-*.js"
       - "account-api.js"
       - "server.js"
+      - "evm-network.js"
+      - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
       - ".github/workflows/exchange-ci.yml"
