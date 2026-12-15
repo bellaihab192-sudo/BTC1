@@ -110,7 +110,7 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
           getwalletinfo: { walletname: "reserve" },
           walletcreatefundedpsbt: { psbt: "cHNidP8BAFICAAAA", fee: 0.00001, changepos: 1 },
           walletprocesspsbt: { psbt: "cHNidP8BAFICAAAAc2ln", complete: true },
-          finalizepsbt: { hex: "02000000000100", complete: true },
+          finalizepsbt: { hex: "02000000000100000000000000000000", complete: true },
           decoderawtransaction: { txid, vout: [{ value: 0.001, scriptPubKey: { hex: script } }] }
         };
         return Response.json({ result: results[request.method], error: null, id: request.id });
