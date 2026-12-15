@@ -191,6 +191,18 @@ export class BitcoinMainnetWalletRpc {
     }
 
     const decoded = await this.call("decoderawtransaction", [finalized.hex]);
+    const expectedInputs = inputs.map(input => input.txid.toLowerCase() + ":" + input.vout).sort();
+    const decodedInputs = Array.isArray(decoded?.vin)
+      ? decoded.vin.map(input => {
+          if (!/^[0-9a-f]{64}$/i.test(input?.txid || "") ||
+              !Number.isSafeInteger(input?.vout) || input.vout < 0) return "invalid";
+          return input.txid.toLowerCase() + ":" + input.vout;
+        }).sort()
+      : [];
+    if (decodedInputs.length !== expectedInputs.length ||
+        decodedInputs.some((outpoint, index) => outpoint !== expectedInputs[index])) {
+      throw Object.assign(new Error("finalized withdrawal inputs do not match the reserved Mainnet UTXOs"), { status: 503 });
+    }
     const expectedSatoshis = BigInt(amountSatoshis);
     const destinationOutputFound = Array.isArray(decoded?.vout) && decoded.vout.some(output => {
       const script = output?.scriptPubKey?.hex;
