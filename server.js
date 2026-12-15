@@ -174,7 +174,7 @@ Bun.serve({
         return Response.json(status,{headers:noStore});
       } catch (error) {
         console.error("EVM network preflight failed:",error?.message || String(error));
-        return Response.json({configured:true,status:"rpc_error",error:error?.message || "EVM RPC unavailable"},{status:502,headers:noStore});
+        return Response.json({configured:true,status:"rpc_error",error:"EVM RPC preflight failed; check server logs."},{status:502,headers:noStore});
       }
     }
     if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
@@ -183,7 +183,7 @@ Bun.serve({
           display_name AS "displayName",network_type AS "networkType",
           lifecycle_status AS "lifecycleStatus",native_symbol AS "nativeSymbol",
           native_asset_name AS "nativeAssetName",logo_uri AS "logoUri",
-          logo_sha256 AS "logoSha256",rpc_url AS "rpcUrl",
+          logo_sha256 AS "logoSha256",
           explorer_url AS "explorerUrl",chain_id::text AS "chainId",
           metadata,updated_at AS "updatedAt"
           FROM network_profiles WHERE network_key='bitcoin-mainnet'`;
