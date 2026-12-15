@@ -44,6 +44,10 @@ describe("EVM RPC identity preflight", () => {
     expect(status.matchesExpected).toBe(true);
   });
 
+  test("rejects malformed JSON-RPC envelopes", async () => {
+    await expect(getEvmNetworkStatus({rpcUrl:"https://rpc.bad-envelope.invalid",fetchImpl:async()=>Response.json({jsonrpc:"1.0",id:1,result:"0x539"})})).rejects.toThrow("invalid JSON-RPC response envelope");
+  });
+
   test("rejects invalid RPC chain IDs", () => {
     expect(() => parseEvmChainId("1337")).toThrow();
     expect(() => parseEvmChainId("0x0")).toThrow();
