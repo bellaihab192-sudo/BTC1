@@ -161,6 +161,45 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/v1/network/profile" && req.method === "GET") {
+      try {
+        const rows = await observerRegistryDb()`SELECT network_key AS "networkKey",
+          display_name AS "displayName",network_type AS "networkType",
+          lifecycle_status AS "lifecycleStatus",native_symbol AS "nativeSymbol",
+          native_asset_name AS "nativeAssetName",logo_uri AS "logoUri",
+          logo_sha256 AS "logoSha256",rpc_url AS "rpcUrl",
+          explorer_url AS "explorerUrl",chain_id::text AS "chainId",
+          metadata,updated_at AS "updatedAt"
+          FROM network_profiles WHERE network_key='bitcoin-mainnet'`;
+        if (!rows[0]) return Response.json({error:"network profile unavailable"},{status:404,headers:noStore});
+        return Response.json({profile:rows[0]},{headers:noStore});
+      } catch (error) {
+        console.error("Network profile lookup failed:",error?.message || String(error));
+        return Response.json({error:"network profile unavailable"},{status:503,headers:noStore});
+      }
+    }
+    if (url.pathname === "/api/v1/evm/tokens" && req.method === "GET") {
+      try {
+        const networkKey = url.searchParams.get("networkKey") || "bitcoin-mainnet";
+        const status = url.searchParams.get("status");
+        const rows = await observerRegistryDb()`SELECT id,network_key AS "networkKey",
+          token_name AS "tokenName",token_symbol AS "tokenSymbol",decimals,
+          logo_uri AS "logoUri",logo_sha256 AS "logoSha256",
+          evm_chain_id::text AS "chainId",evm_chain_name AS "chainName",
+          contract_address AS "contractAddress",deployment_tx_hash AS "deploymentTxHash",
+          token_standard AS "tokenStandard",verification_status AS "verificationStatus",
+          verification_source AS "verificationSource",verified_at AS "verifiedAt",
+          metadata,created_at AS "createdAt",updated_at AS "updatedAt"
+          FROM evm_token_registry
+          WHERE network_key=${networkKey}
+            AND (${status || null}::text IS NULL OR verification_status=${status || null})
+          ORDER BY created_at DESC LIMIT 500`;
+        return Response.json({networkKey,tokens:rows},{headers:noStore});
+      } catch (error) {
+        console.error("EVM token registry lookup failed:",error?.message || String(error));
+        return Response.json({error:"EVM token registry unavailable"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/internal/observer/bitcoin/events") {
       if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
