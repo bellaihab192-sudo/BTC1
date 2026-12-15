@@ -409,10 +409,33 @@ export class BitcoinMainnetWalletRpc {
       throw Object.assign(new Error("invalid finalized Bitcoin transaction hex"), { status: 400 });
     }
     await this.readiness();
-    const txid = await this.call("sendrawtransaction", [rawTransactionHex]);
-    if (typeof txid !== "string" || !/^[0-9a-f]{64}$/i.test(txid)) {
-      throw Object.assign(new Error("Bitcoin Core returned an invalid transaction id"), { status: 503 });
+    const decoded = await this.call("decoderawtransaction", [rawTransactionHex]);
+    const expectedTxid = String(decoded?.txid || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(expectedTxid)) {
+      throw Object.assign(new Error("Bitcoin Core could not derive the finalized transaction id"), { status: 503 });
     }
-    return { txid: txid.toLowerCase(), network: "bitcoin-mainnet" };
+    try {
+      const txid = await this.call("sendrawtransaction", [rawTransactionHex]);
+      if (typeof txid !== "string" || !/^[0-9a-f]{64}$/i.test(txid) ||
+          txid.toLowerCase() !== expectedTxid) {
+        throw Object.assign(new Error("Bitcoin Core returned an unexpected transaction id"), { status: 503 });
+      }
+      return { txid: txid.toLowerCase(), network: "bitcoin-mainnet", alreadyKnown: false };
+    } catch (broadcastError) {
+      // Crash recovery: if the exact signed transaction reached the node before
+      // the worker persisted its broadcast state, recognize it instead of
+      // constructing or signing a second transaction.
+      try {
+        await this.call("getmempoolentry", [expectedTxid]);
+        return { txid: expectedTxid, network: "bitcoin-mainnet", alreadyKnown: true };
+      } catch {}
+      try {
+        const known = await this.call("gettransaction", [expectedTxid, true], { wallet: true });
+        if (known && Number.isSafeInteger(known.confirmations) && known.confirmations >= 0) {
+          return { txid: expectedTxid, network: "bitcoin-mainnet", alreadyKnown: true };
+        }
+      } catch {}
+      throw broadcastError;
+    }
   }
 }
