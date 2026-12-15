@@ -70,6 +70,7 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawal_events') IS NOT NULL AS bitcoin_mainnet_withdrawal_events,
       to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal(uuid,bigint)') IS NOT NULL AS atomic_bitcoin_mainnet_withdrawal_reservation,
       to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal_exact(uuid,bigint,jsonb)') IS NOT NULL AS exact_bitcoin_mainnet_withdrawal_reservation,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bitcoin_mainnet_withdrawals' AND column_name='signed_raw_tx_ciphertext') AS durable_withdrawal_worker_state,
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
