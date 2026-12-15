@@ -32,6 +32,19 @@ button{background:var(--gold);border:0;border-radius:10px;padding:10px 16px;font
 </section>
 <div class="notice">مهم: Chain ID الخاص بطبقة EVM لا يُستنتج من اسم Bitcoin Mainnet. سيظل فارغاً إلى أن يُعتمد في مواصفات الشبكة ويُختبر عبر RPC. كذلك لا يظهر عنوان عقد قبل نشره والتحقق منه.</div>
 <section class="card">
+<h2>تسجيل عملة EVM جديدة</h2>
+<p class="muted">ينشئ هذا النموذج مسودة فقط. لا ينشر عقداً ولا يحدد Chain ID أو عنوان عقد. يتطلب رمز إدارة مضبوطاً في Railway باسم EVM_REGISTRY_ADMIN_TOKEN.</p>
+<div class="grid">
+<div class="stat"><label for="adminToken">مفتاح إدارة سجل EVM</label><input id="adminToken" type="password" autocomplete="off" placeholder="أدخل رمز الإدارة" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newName">اسم العملة</label><input id="newName" maxlength="80" placeholder="اسم العملة" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newSymbol">رمز العملة</label><input id="newSymbol" maxlength="20" placeholder="TOKEN" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newDecimals">Decimals (اختياري)</label><input id="newDecimals" type="number" min="0" max="36" step="1" placeholder="مثلاً 18" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat" style="grid-column:1/-1"><label for="newLogo">رابط الشعار (HTTPS أو مسار من نفس الموقع)</label><input id="newLogo" placeholder="/assets/token-logo.svg" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+</div>
+<button id="registerToken" type="button" style="margin-top:14px">حفظ كمسودة</button>
+<p class="muted" id="registerStatus" role="status" aria-live="polite"></p>
+</section>
+<section class="card">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">العملات المسجلة</h2><button id="refresh">تحديث السجل</button></div>
 <p class="muted" id="status" role="status" aria-live="polite">جارٍ تحميل السجل…</p>
 <div class="tablewrap"><table><thead><tr><th>العملة</th><th>الشعار</th><th>معيار الرمز</th><th>EVM Chain ID</th><th>عنوان العقد</th><th>معاملة النشر</th><th>الحالة</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="empty">جارٍ التحميل…</td></tr></tbody></table></div>
@@ -65,6 +78,18 @@ async function load(){
   $("status").textContent="تم تحديث السجل · "+new Date().toLocaleString();
  }catch(e){$("status").textContent="تعذر تحميل السجل: "+e.message;}
 }
+$("registerToken").addEventListener("click",async()=>{
+ const status=$("registerStatus");status.textContent="جارٍ تسجيل المسودة…";
+ const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value,logoUri:$("newLogo").value.trim()||null};
+ try{
+  const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"فشل التسجيل");
+  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+"). لم يُنشر عقد بعد.";
+  $("newName").value="";$("newSymbol").value="";$("newDecimals").value="";$("newLogo").value="";
+  await load();
+ }catch(e){status.textContent="تعذر التسجيل: "+e.message;}
+});
 $("refresh").addEventListener("click",load);load();
 </script>
 </body></html>
