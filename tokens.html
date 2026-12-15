@@ -77,7 +77,8 @@ async function load(){
   $("nativeAsset").textContent=(p.nativeAssetName||"Bitcoin")+" ("+(p.nativeSymbol||"BTC")+")";
   $("evmDetectedChainId").textContent=evm.detectedChainId||"غير مكتشف";
   $("evmNetworkStatus").textContent=({rpc_not_configured:"لم يُضبط RPC",detected_not_approved:"مرصود وغير معتمد",chain_id_match:"مطابق للإعداد المعتمد",chain_id_mismatch:"عدم تطابق",rpc_error:"خطأ في RPC"})[evm.status]||"غير متاح";
-  $("tokenCount").textContent=String(tokens.length);\n  $("logoIntegrity").textContent=logo.verified?"سليم · SHA-256 مطابق":"فشل التحقق · "+(logo.status||"غير متاح");
+  $("tokenCount").textContent=String(tokens.length);
+  $("logoIntegrity").textContent=logo.verified?"سليم · SHA-256 مطابق":"فشل التحقق · "+(logo.status||"غير متاح");
   const body=$("rows");body.replaceChildren();
   if(!tokens.length){const tr=document.createElement("tr"),td=cell("لا توجد عملات EVM مسجلة حتى الآن. سيتم إدراج كل عملة بعد إنشاء سجلها.", "empty");td.colSpan=8;tr.append(td);body.append(tr);}
   for(const t of tokens){
