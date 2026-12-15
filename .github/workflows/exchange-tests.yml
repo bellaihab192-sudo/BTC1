@@ -18,6 +18,7 @@ on:
       - "migrations/022_register_verified_network_logo_hash.sql"
       - "migrations/023_persist_evm_token_logos.sql"
       - "migrations/024_evm_token_deployment_metadata.sql"
+      - "migrations/025_network_profile_evm_chain_identity.sql"
       - "evm-token-deployment.js"
       - "evm-token-deployment.test.js"
       - "evm-contract-verification.js"
@@ -168,6 +169,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_evm_token_deployment_metadata.sql
+      - name: Add separate EVM Chain ID to network profile
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_network_profile_evm_chain_identity.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
