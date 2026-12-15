@@ -132,6 +132,96 @@ export class BitcoinMainnetWalletRpc {
     };
   }
 
+  async createSignFinalizeWithdrawalPsbt({
+    inputs,
+    destinationAddress,
+    destinationScriptPubKey,
+    amountSatoshis,
+    feeRateSatPerVbyte
+  }) {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100 ||
+        inputs.some(input => !input || !/^[0-9a-f]{64}$/i.test(input.txid) ||
+          !Number.isSafeInteger(input.vout) || input.vout < 0) ||
+        new Set(inputs.map(input => input.txid.toLowerCase() + ":" + input.vout)).size !== inputs.length) {
+      throw Object.assign(new Error("invalid reserved Bitcoin Mainnet inputs"), { status: 400 });
+    }
+    if (typeof destinationAddress !== "string" || destinationAddress.length < 14 ||
+        destinationAddress.length > 90 ||
+        typeof destinationScriptPubKey !== "string" ||
+        !/^([0-9a-f]{2})+$/i.test(destinationScriptPubKey) ||
+        !Number.isSafeInteger(amountSatoshis) || amountSatoshis < 1 ||
+        amountSatoshis > 2100000000000000 ||
+        !Number.isSafeInteger(feeRateSatPerVbyte) ||
+        feeRateSatPerVbyte < 1 || feeRateSatPerVbyte > 5000) {
+      throw Object.assign(new Error("invalid Bitcoin Mainnet withdrawal transaction parameters"), { status: 400 });
+    }
+
+    await this.readiness();
+    const amountBtc = (BigInt(amountSatoshis) / 100000000n).toString() + "." +
+      (BigInt(amountSatoshis) % 100000000n).toString().padStart(8, "0");
+    const feeRateBtcPerKvbyte = feeRateSatPerVbyte / 100000;
+    const created = await this.call("walletcreatefundedpsbt", [
+      inputs.map(input => ({ txid: input.txid.toLowerCase(), vout: input.vout })),
+      { [destinationAddress]: amountBtc },
+      0,
+      {
+        add_inputs: false,
+        includeWatching: false,
+        lockUnspents: true,
+        replaceable: false,
+        fee_rate: feeRateBtcPerKvbyte
+      },
+      true
+    ], { wallet: true });
+
+    if (typeof created?.psbt !== "string" || !Number.isFinite(created?.fee) ||
+        created.fee < 0 || !Number.isInteger(created?.changepos) || created.changepos < -1) {
+      throw Object.assign(new Error("Bitcoin Core could not construct a funded withdrawal PSBT"), { status: 503 });
+    }
+
+    const processed = await this.call("walletprocesspsbt", [created.psbt, true, "ALL", true], { wallet: true });
+    if (processed?.complete !== true || typeof processed?.psbt !== "string") {
+      throw Object.assign(new Error("Bitcoin Mainnet reserve wallet could not fully sign the withdrawal PSBT"), { status: 503 });
+    }
+    const finalized = await this.call("finalizepsbt", [processed.psbt, true]);
+    if (finalized?.complete !== true || typeof finalized?.hex !== "string" ||
+        finalized.hex.length < 20 || finalized.hex.length > 800000 ||
+        finalized.hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(finalized.hex)) {
+      throw Object.assign(new Error("Bitcoin Mainnet withdrawal PSBT could not be finalized"), { status: 503 });
+    }
+
+    const decoded = await this.call("decoderawtransaction", [finalized.hex]);
+    const expectedSatoshis = BigInt(amountSatoshis);
+    const destinationOutputFound = Array.isArray(decoded?.vout) && decoded.vout.some(output => {
+      const script = output?.scriptPubKey?.hex;
+      const value = output?.value;
+      return typeof script === "string" && script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
+        typeof value === "number" && Number.isFinite(value) &&
+        Number.isSafeInteger(Math.round(value * 100000000)) &&
+        BigInt(Math.round(value * 100000000)) === expectedSatoshis;
+    });
+    if (!destinationOutputFound || typeof decoded?.txid !== "string" ||
+        !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
+      throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination and amount"), { status: 503 });
+    }
+
+    return {
+      network: "bitcoin-mainnet",
+      txid: decoded.txid.toLowerCase(),
+      rawTransactionHex: finalized.hex.toLowerCase(),
+      rawTransactionHash: await this.sha256dHex(finalized.hex),
+      feeSatoshis: Math.round(created.fee * 100000000),
+      inputCount: inputs.length
+    };
+  }
+
+  async sha256dHex(hex) {
+    const bytes = Buffer.from(hex, "hex");
+    const first = await crypto.subtle.digest("SHA-256", bytes);
+    const second = await crypto.subtle.digest("SHA-256", first);
+    return [...new Uint8Array(second)].reverse().map(byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
   async broadcastFinalizedTransaction(rawTransactionHex) {
     if (Bun.env.BTC_MAINNET_BROADCAST_ENABLED !== "true") {
       throw Object.assign(new Error("Bitcoin Mainnet broadcasting is disabled"), { status: 503 });
