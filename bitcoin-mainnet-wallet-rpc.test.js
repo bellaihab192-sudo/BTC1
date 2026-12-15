@@ -137,6 +137,69 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     await expect(rpc.listSpendableUtxos()).rejects.toThrow("unsafe or incomplete UTXO");
   });
 
+  test("creates an unsigned fixed-input PSBT with the exact Core fee before reservation", async () => {
+    const { rpc, calls } = rpcWith({
+      getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+      getwalletinfo: { walletname: "reserve" },
+      walletcreatefundedpsbt: { psbt: "cHNidP8BAFICAAAA", fee: 0.00001234, changepos: 1 }
+    });
+    const draft = await rpc.createWithdrawalPsbtDraft({
+      inputs: [{ txid: "ab".repeat(32), vout: 1 }],
+      destinationAddress: "bc1q" + "a".repeat(38),
+      amountSatoshis: 100000,
+      feeRateSatPerVbyte: 13
+    });
+    expect(draft).toMatchObject({ network: "bitcoin-mainnet", feeSatoshis: 1234, inputCount: 1 });
+    expect(calls.at(-1).request.params[3]).toMatchObject({
+      add_inputs: false, lockUnspents: false, replaceable: false, fee_rate: 0.00013
+    });
+  });
+
+  test("locks only the exact database-reserved outpoints after reservation", async () => {
+    const { rpc, calls } = rpcWith({
+      getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+      getwalletinfo: { walletname: "reserve" },
+      lockunspent: true
+    });
+    expect(await rpc.lockReservedUtxos([{ txid: "ab".repeat(32), vout: 4 }])).toEqual({ locked: true, count: 1 });
+    expect(calls.at(-1).request).toMatchObject({
+      method: "lockunspent",
+      params: [false, [{ txid: "ab".repeat(32), vout: 4 }]]
+    });
+  });
+
+  test("recognizes the exact already-broadcast transaction after a worker restart", async () => {
+    const txid = "cd".repeat(32);
+    const calls = [];
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        calls.push(request.method);
+        const results = {
+          getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
+          getwalletinfo: { walletname: "reserve" },
+          decoderawtransaction: { txid }
+        };
+        if (request.method === "sendrawtransaction") {
+          return Response.json({ result: null, error: { code: -27, message: "already in mempool" }, id: request.id });
+        }
+        return Response.json({ result: results[request.method], error: null, id: request.id });
+      }
+    });
+    const prior = Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+    Bun.env.BTC_MAINNET_BROADCAST_ENABLED = "true";
+    try {
+      expect(await rpc.broadcastFinalizedTransaction("02000000000100000000000000000000")).toEqual({
+        txid, network: "bitcoin-mainnet", alreadyKnown: true
+      });
+      expect(calls).toContain("getmempoolentry");
+    } finally {
+      if (prior === undefined) delete Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+      else Bun.env.BTC_MAINNET_BROADCAST_ENABLED = prior;
+    }
+  });
+
   test("rejects an invalid fee confirmation target before RPC access", async () => {
     const { rpc, calls } = rpcWith({});
     await expect(rpc.estimateFeeRateSatPerVbyte(0)).rejects.toThrow("invalid Bitcoin fee confirmation target");
