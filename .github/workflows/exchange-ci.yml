@@ -12,7 +12,6 @@ on:
       - "evm-token-deployment.js"
       - "contracts/**"
       - "evm-token-deployment.test.js"
-      - "evm-token-deployment.test.js"
       - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
