@@ -39,6 +39,7 @@ try {
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
     new URL("../migrations/019_network_identity_and_evm_token_registry.sql", import.meta.url),
+    new URL("../migrations/020_set_bitcoin_mainnet_logo.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
