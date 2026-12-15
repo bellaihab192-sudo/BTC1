@@ -43,6 +43,6 @@ $;
 
 CREATE INDEX IF NOT EXISTS bitcoin_mainnet_withdrawal_worker_lease_idx
   ON bitcoin_mainnet_withdrawals(status, worker_lease_until, created_at)
-  WHERE status IN ('requested','reserved','signing','signed','broadcast');
+  WHERE status IN ('requested','reserved','signing','signed','broadcast','confirmed');
 
 COMMIT;
