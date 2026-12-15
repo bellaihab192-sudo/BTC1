@@ -16,7 +16,7 @@ function dynamicString(value) {
 export function parseTokenSupply(amount,decimals) {
   if(!Number.isInteger(decimals)||decimals<0||decimals>36) throw new Error("token decimals must be from 0 to 36");
   const raw=String(amount??"").trim();
-  if(!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(raw)) throw new Error("initial supply must be a positive decimal amount");
+  if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(raw)) throw new Error("initial supply must be a positive decimal amount");
   const [whole,fraction=""]=raw.split(".");
   if(fraction.length>decimals) throw new Error("initial supply has more decimal places than the token supports");
   const base=BigInt(whole)*10n**BigInt(decimals)+BigInt((fraction+"0".repeat(decimals)).slice(0,decimals)||"0");
