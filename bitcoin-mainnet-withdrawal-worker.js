@@ -230,7 +230,7 @@ async function updateConfirmations(sql, rpc, withdrawal) {
   if (!withdrawal.payout_txid) throw new Error("broadcast withdrawal is missing its TXID");
   const tx = await rpc.call("gettransaction", [withdrawal.payout_txid, true], { wallet: true });
   const confirmations = Number(tx?.confirmations);
-  if (!Number.isSafeInteger(confirmations) || confirmations < 0) {
+  if (!Number.isSafeInteger(confirmations)) {
     throw Object.assign(new Error("Bitcoin Core returned invalid withdrawal confirmation data"), { status: 503 });
   }
   await sql.begin(async dbtx => {
