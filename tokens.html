@@ -94,7 +94,8 @@ async function load(){
 }
 $("registerToken").addEventListener("click",async()=>{
  const status=$("registerStatus");status.textContent="جارٍ تسجيل المسودة…";
- const logoFile=$("newLogoFile").files[0]||null;\n const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value};
+ const logoFile=$("newLogoFile").files[0]||null;
+ const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value};
  try{
   const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
   const data=await response.json();
