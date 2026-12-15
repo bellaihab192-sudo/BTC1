@@ -49,6 +49,17 @@ BEGIN
     RAISE EXCEPTION 'Bitcoin Mainnet withdrawals are disabled by policy' USING ERRCODE='55000';
   END IF;
 
+  -- Refuse to reserve against stale, failed, or non-mainnet observer snapshots.
+  PERFORM 1
+  FROM bitcoin_mainnet_reserve_sync_runs
+  WHERE status='succeeded' AND node_chain='main'
+    AND finished_at > now()-interval '2 minutes'
+  ORDER BY finished_at DESC
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'fresh successful Bitcoin Mainnet reserve sync is required' USING ERRCODE='55000';
+  END IF;
+
   IF w.source_asset_id <> 'btc-native' OR w.destination_asset_id <> 'bitcoin-mainnet'
      OR w.amount_satoshis <= 0
      OR w.amount_satoshis > 2100000000000000 - p_network_fee_satoshis THEN
