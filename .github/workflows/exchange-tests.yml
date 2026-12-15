@@ -14,6 +14,7 @@ on:
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
       - "migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql"
       - "migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql"
+      - "migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql"
       - "bitcoin-mainnet-wallet-rpc.js"
       - "bitcoin-mainnet-wallet-rpc.test.js"
       - "native-network-reserve-sync.js"
@@ -146,6 +147,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql
+      - name: Apply exact Bitcoin Mainnet wallet input reservation function
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
