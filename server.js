@@ -238,7 +238,7 @@ Bun.serve({
         const hash=createHash("sha256").update(bytes).digest("hex");
         const logoUri="/api/v1/evm/tokens/"+tokenId+"/logo?v="+hash.slice(0,16);
         const sql=observerRegistryDb();
-        const rows=await sql.unsafe("UPDATE evm_token_registry SET logo_data=$1,logo_mime=$2,logo_sha256=$3,logo_uri=$4,updated_at=now() WHERE id=$5::uuid AND network_key='bitcoin-mainnet' AND verification_status<>'disabled' RETURNING id,logo_uri AS \"logoUri\",logo_sha256 AS \"logoSha256\"",[bytes,mime,hash,logoUri,tokenId]);
+        const rows=await sql.unsafe("UPDATE evm_token_registry SET logo_data=$1,logo_mime=$2,logo_sha256=$3,logo_uri=$4,updated_at=now() WHERE id=$5::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,logo_uri AS \"logoUri\",logo_sha256 AS \"logoSha256\"",[bytes,mime,hash,logoUri,tokenId]);
         if (!rows[0]) return Response.json({error:"eligible token draft not found"},{status:404,headers:noStore});
         return Response.json({token:rows[0],logo:{mimeType:mime,bytes:bytes.length,sha256:hash,persisted:true}},{status:200,headers:noStore});
       } catch (error) {
