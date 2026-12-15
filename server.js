@@ -196,7 +196,7 @@ Bun.serve({
       const tokenSymbol=String(body.tokenSymbol || "").trim().toUpperCase();
       const decimals=body.decimals === "" || body.decimals == null ? null : Number(body.decimals);
       const logoUri=body.logoUri == null || body.logoUri === "" ? null : String(body.logoUri).trim();
-      if (!tokenName || tokenName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,19}$/.test(tokenSymbol))
+      if (!tokenName || tokenName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/.test(tokenSymbol))
         return Response.json({error:"invalid token name or symbol"},{status:400,headers:noStore});
       if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 36))
         return Response.json({error:"decimals must be an integer from 0 to 36"},{status:400,headers:noStore});
