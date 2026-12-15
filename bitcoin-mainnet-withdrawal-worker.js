@@ -235,7 +235,7 @@ async function updateConfirmations(sql, rpc, withdrawal) {
   }
   await sql.begin(async dbtx => {
     const rows = await dbtx`
-      SELECT status,required_confirmations FROM bitcoin_mainnet_withdrawals
+      SELECT status,required_confirmations,confirmations FROM bitcoin_mainnet_withdrawals
       WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
       FOR UPDATE
     `;
@@ -255,7 +255,7 @@ async function updateConfirmations(sql, rpc, withdrawal) {
         INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
         VALUES (${withdrawal.id},'confirmed','system',${dbtx.json({ txid: withdrawal.payout_txid, confirmations })})
       `;
-    } else {
+    } else if (confirmations !== rows[0].confirmations) {
       await dbtx`
         UPDATE bitcoin_mainnet_withdrawals
         SET confirmations=${confirmations},updated_at=now()
