@@ -18,6 +18,8 @@ on:
       - "migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql"
       - "bitcoin-mainnet-wallet-rpc.js"
       - "bitcoin-mainnet-wallet-rpc.test.js"
+      - "bitcoin-mainnet-withdrawal-worker.js"
+      - "bitcoin-mainnet-withdrawal-worker-entry.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
@@ -62,6 +64,8 @@ jobs:
         run: bun build server.js --target=bun --outdir /tmp/btc-web-build
       - name: Build withdrawal service module
         run: bun build exchange-service.js --target=bun --outdir /tmp/btc-web-build
+      - name: Build Bitcoin Mainnet withdrawal worker
+        run: bun build bitcoin-mainnet-withdrawal-worker-entry.js --target=bun --outdir /tmp/btc-web-build
   postgres-schema:
     runs-on: ubuntu-latest
     services:
