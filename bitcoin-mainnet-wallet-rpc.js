@@ -171,6 +171,110 @@ export class BitcoinMainnetWalletRpc {
     });
   }
 
+  async createWithdrawalPsbtDraft({
+    inputs, destinationAddress, amountSatoshis, feeRateSatPerVbyte
+  }) {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100 ||
+        inputs.some(input => !input || !/^[0-9a-f]{64}$/i.test(input.txid) ||
+          !Number.isSafeInteger(input.vout) || input.vout < 0) ||
+        new Set(inputs.map(input => input.txid.toLowerCase() + ":" + input.vout)).size !== inputs.length) {
+      throw Object.assign(new Error("invalid candidate Bitcoin Mainnet inputs"), { status: 400 });
+    }
+    if (typeof destinationAddress !== "string" || destinationAddress.length < 14 ||
+        destinationAddress.length > 90 ||
+        !Number.isSafeInteger(amountSatoshis) || amountSatoshis < 1 ||
+        amountSatoshis > 2100000000000000 ||
+        !Number.isSafeInteger(feeRateSatPerVbyte) || feeRateSatPerVbyte < 1 ||
+        feeRateSatPerVbyte > 5000) {
+      throw Object.assign(new Error("invalid Bitcoin Mainnet withdrawal draft parameters"), { status: 400 });
+    }
+    await this.readiness();
+    const amount = BigInt(amountSatoshis);
+    const amountBtc = (amount / 100000000n).toString() + "." +
+      (amount % 100000000n).toString().padStart(8, "0");
+    const created = await this.call("walletcreatefundedpsbt", [
+      inputs.map(input => ({ txid: input.txid.toLowerCase(), vout: input.vout })),
+      { [destinationAddress]: amountBtc },
+      0,
+      {
+        add_inputs: false,
+        includeWatching: false,
+        lockUnspents: true,
+        replaceable: false,
+        fee_rate: feeRateSatPerVbyte / 100000
+      },
+      true
+    ], { wallet: true });
+    const feeSatoshis = Math.round(Number(created?.fee) * 100000000);
+    if (typeof created?.psbt !== "string" || created.psbt.length < 20 ||
+        created.psbt.length > 800000 || !Number.isSafeInteger(feeSatoshis) ||
+        feeSatoshis < 1 || feeSatoshis > 100000000) {
+      throw Object.assign(new Error("Bitcoin Core could not construct a valid fee-quoted withdrawal PSBT"), { status: 503 });
+    }
+    return {
+      network: "bitcoin-mainnet",
+      psbt: created.psbt,
+      feeSatoshis,
+      inputCount: inputs.length,
+      changePosition: created.changepos
+    };
+  }
+
+  async signFinalizePreparedWithdrawalPsbt({
+    psbt, inputs, destinationScriptPubKey, amountSatoshis
+  }) {
+    if (typeof psbt !== "string" || psbt.length < 20 || psbt.length > 800000 ||
+        !Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100 ||
+        inputs.some(input => !input || !/^[0-9a-f]{64}$/i.test(input.txid) ||
+          !Number.isSafeInteger(input.vout) || input.vout < 0) ||
+        new Set(inputs.map(input => input.txid.toLowerCase() + ":" + input.vout)).size !== inputs.length ||
+        typeof destinationScriptPubKey !== "string" || !/^([0-9a-f]{2})+$/i.test(destinationScriptPubKey) ||
+        !Number.isSafeInteger(amountSatoshis) || amountSatoshis < 1) {
+      throw Object.assign(new Error("invalid reserved withdrawal PSBT parameters"), { status: 400 });
+    }
+    await this.readiness();
+    const processed = await this.call("walletprocesspsbt", [psbt, true, "ALL", true], { wallet: true });
+    if (processed?.complete !== true || typeof processed?.psbt !== "string") {
+      throw Object.assign(new Error("Bitcoin Mainnet reserve wallet could not fully sign the reserved withdrawal PSBT"), { status: 503 });
+    }
+    const finalized = await this.call("finalizepsbt", [processed.psbt, true]);
+    if (finalized?.complete !== true || typeof finalized?.hex !== "string" ||
+        finalized.hex.length < 20 || finalized.hex.length > 800000 ||
+        finalized.hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(finalized.hex)) {
+      throw Object.assign(new Error("Bitcoin Mainnet withdrawal PSBT could not be finalized"), { status: 503 });
+    }
+    const decoded = await this.call("decoderawtransaction", [finalized.hex]);
+    const expectedInputs = inputs.map(input => input.txid.toLowerCase() + ":" + input.vout).sort();
+    const decodedInputs = Array.isArray(decoded?.vin) ? decoded.vin.map(input => {
+      if (!/^[0-9a-f]{64}$/i.test(input?.txid || "") ||
+          !Number.isSafeInteger(input?.vout) || input.vout < 0) return "invalid";
+      return input.txid.toLowerCase() + ":" + input.vout;
+    }).sort() : [];
+    if (decodedInputs.length !== expectedInputs.length ||
+        decodedInputs.some((outpoint, index) => outpoint !== expectedInputs[index])) {
+      throw Object.assign(new Error("finalized withdrawal inputs do not match the exact reserved Mainnet UTXOs"), { status: 503 });
+    }
+    const matches = Array.isArray(decoded?.vout) ? decoded.vout.filter(output => {
+      const script = output?.scriptPubKey?.hex;
+      const value = output?.value;
+      return typeof script === "string" && script.toLowerCase() === destinationScriptPubKey.toLowerCase() &&
+        typeof value === "number" && Number.isFinite(value) &&
+        Number.isSafeInteger(Math.round(value * 100000000)) &&
+        BigInt(Math.round(value * 100000000)) === BigInt(amountSatoshis);
+    }) : [];
+    if (matches.length !== 1 || typeof decoded?.txid !== "string" ||
+        !/^[0-9a-f]{64}$/i.test(decoded.txid)) {
+      throw Object.assign(new Error("finalized withdrawal does not match the requested Mainnet destination and amount"), { status: 503 });
+    }
+    return {
+      network: "bitcoin-mainnet",
+      txid: decoded.txid.toLowerCase(),
+      rawTransactionHex: finalized.hex.toLowerCase(),
+      rawTransactionHash: await this.sha256dHex(finalized.hex),
+      inputCount: inputs.length
+    };
+  }
+
   async createSignFinalizeWithdrawalPsbt({
     inputs,
     destinationAddress,
