@@ -212,6 +212,52 @@ Bun.serve({
         return Response.json({error:"network profile unavailable"},{status:503,headers:noStore});
       }
     }
+    if (url.pathname === "/api/v1/evm/tokens/logo-upload" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const declared=Number(req.headers.get("content-length") || 0);
+      if (declared > 700000) return Response.json({error:"logo upload exceeds 512 KiB limit"},{status:413,headers:noStore});
+      try {
+        const form=await req.formData();
+        const tokenId=String(form.get("tokenId") || "").trim();
+        const file=form.get("logo");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId) || !(file instanceof File))
+          return Response.json({error:"valid tokenId and logo file are required"},{status:400,headers:noStore});
+        if (file.size < 1 || file.size > 512*1024) return Response.json({error:"logo must be between 1 byte and 512 KiB"},{status:413,headers:noStore});
+        const mime=file.type.toLowerCase();
+        if (!["image/png","image/jpeg","image/webp"].includes(mime)) return Response.json({error:"logo format must be PNG, JPEG, or WebP"},{status:415,headers:noStore});
+        const bytes=Buffer.from(await file.arrayBuffer());
+        const valid=(mime==="image/png" && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))
+          || (mime==="image/jpeg" && bytes[0]===0xff && bytes[1]===0xd8 && bytes[bytes.length-2]===0xff && bytes[bytes.length-1]===0xd9)
+          || (mime==="image/webp" && bytes.toString("ascii",0,4)==="RIFF" && bytes.toString("ascii",8,12)==="WEBP");
+        if (!valid) return Response.json({error:"file content does not match its image format"},{status:415,headers:noStore});
+        const hash=createHash("sha256").update(bytes).digest("hex");
+        const logoUri="/api/v1/evm/tokens/"+tokenId+"/logo?v="+hash.slice(0,16);
+        const sql=observerRegistryDb();
+        const rows=await sql.unsafe("UPDATE evm_token_registry SET logo_data=$1,logo_mime=$2,logo_sha256=$3,logo_uri=$4,updated_at=now() WHERE id=$5::uuid AND network_key='bitcoin-mainnet' AND verification_status<>'disabled' RETURNING id,logo_uri AS \"logoUri\",logo_sha256 AS \"logoSha256\"",[bytes,mime,hash,logoUri,tokenId]);
+        if (!rows[0]) return Response.json({error:"eligible token draft not found"},{status:404,headers:noStore});
+        return Response.json({token:rows[0],logo:{mimeType:mime,bytes:bytes.length,sha256:hash,persisted:true}},{status:200,headers:noStore});
+      } catch (error) {
+        console.error("EVM token logo upload failed:",error?.message || String(error));
+        return Response.json({error:"logo upload could not be persisted"},{status:503,headers:noStore});
+      }
+    }
+    const tokenLogoMatch=url.pathname.match(/^\\/api\\/v1\\/evm\\/tokens\\/([0-9a-f-]{36})\\/logo$/i);
+    if (tokenLogoMatch && req.method === "GET") {
+      try {
+        const rows=await observerRegistryDb().unsafe("SELECT logo_data,logo_mime,logo_sha256 FROM evm_token_registry WHERE id=$1::uuid AND network_key='bitcoin-mainnet' LIMIT 1",[tokenLogoMatch[1]]);
+        const logo=rows[0];
+        if (!logo?.logo_data || !logo.logo_mime || !logo.logo_sha256) return Response.json({error:"token logo not found"},{status:404,headers:noStore});
+        const bytes=Buffer.from(logo.logo_data);
+        const actual=createHash("sha256").update(bytes).digest("hex");
+        if (actual!==logo.logo_sha256) return Response.json({error:"stored logo integrity check failed"},{status:500,headers:noStore});
+        return new Response(bytes,{headers:{"content-type":logo.logo_mime,"content-length":String(bytes.length),"cache-control":"public, max-age=3600","x-content-type-options":"nosniff","etag":'"'+actual+'"'}});
+      } catch (error) {
+        console.error("EVM token logo read failed:",error?.message || String(error));
+        return Response.json({error:"token logo unavailable"},{status:503,headers:noStore});
+      }
+    }
     if (url.pathname === "/api/v1/evm/tokens/verify" && req.method === "POST") {
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
       const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
