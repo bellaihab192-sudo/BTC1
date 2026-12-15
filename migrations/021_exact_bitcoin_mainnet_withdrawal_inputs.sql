@@ -20,6 +20,7 @@ DECLARE
   v_input_count INTEGER;
   v_matched_count INTEGER;
   v_selected NUMERIC(78,0);
+  v_reserved_count INTEGER;
   v_total BIGINT;
 BEGIN
   IF p_network_fee_satoshis IS NULL OR p_network_fee_satoshis < 0
