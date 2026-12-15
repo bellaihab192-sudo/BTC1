@@ -7,6 +7,8 @@ on:
       - "exchange-*.js"
       - "account-api.js"
       - "server.js"
+      - "evm-network.js"
+      - "evm-network.test.js"
       - "package.json"
       - "bun.lock*"
       - ".github/workflows/exchange-ci.yml"
@@ -24,7 +26,7 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Run exchange unit tests
-        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js
+        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js network-identity.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci

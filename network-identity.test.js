@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+
+const read = async (path) => Bun.file(new URL(path, import.meta.url)).text();
+
+describe("Bitcoin Mainnet identity and EVM token registry", () => {
+  test("network profile is explicitly Bitcoin Mainnet with no invented chain ID", async () => {
+    const sql = await read("./migrations/019_network_identity_and_evm_token_registry.sql");
+    expect(sql).toContain("'bitcoin-mainnet','Bitcoin Mainnet','Mainnet','Production','BTC','Bitcoin'");
+    expect(sql).toContain("chain_id BIGINT");
+    expect(sql).toContain("chain_id IS NULL OR chain_id > 0");
+  });
+
+  test("EVM tokens have independent chain and contract identity fields", async () => {
+    const sql = await read("./migrations/019_network_identity_and_evm_token_registry.sql");
+    expect(sql).toContain("evm_chain_id BIGINT");
+    expect(sql).toContain("contract_address TEXT");
+    expect(sql).toContain("deployment_tx_hash TEXT");
+    expect(sql).toContain("verification_status");
+  });
+
+  test("verified tokens require deployment evidence", async () => {
+    const sql = await read("./migrations/021_require_evm_token_verification_evidence.sql");
+    for (const field of ["evm_chain_id","contract_address","deployment_tx_hash","verification_source","verified_at"]) {
+      expect(sql).toContain(field);
+    }
+  });
+
+  test("wallet, homepage, explorer, swap, and exchange use the network logo asset", async () => {
+    for (const path of ["./index.html","./wallet.html","./explorer.html","./swap.html","./exchange.html"]) {
+      const html = await read(path);
+      expect(html).toContain("/assets/bitcoin-mainnet-logo.svg");
+    }
+  });
+
+  test("token draft creation is admin-authenticated and never accepts contract deployment fields", async () => {
+    const server = await read("./server.js");
+    expect(server).toContain('url.pathname === "/api/v1/evm/tokens" && req.method === "POST"');
+    expect(server).toContain("EVM_REGISTRY_ADMIN_TOKEN");
+    expect(server).toContain("'ERC-20','draft'");
+    expect(server).toContain("tokenName");
+    expect(server).toContain("tokenSymbol");
+  });
+
+  test("token registry UI exposes draft-only registration and requires no fabricated chain id", async () => {
+    const html = await read("./tokens.html");
+    expect(html).toContain('id="registerToken"');
+    expect(html).toContain('authorization":"Bearer "+$("adminToken").value');
+    expect(html).toContain("لم يُنشر عقد بعد");
+  });
+
+  test("logo migration does not claim an unverified source-image hash", async () => {
+    const sql = await read("./migrations/020_set_bitcoin_mainnet_logo.sql");
+    expect(sql).not.toContain("logo_source_sha256");
+    expect(sql).toContain("svg-derived");
+  });
+
+  test("EVM registry page reads the dedicated registry API", async () => {
+    const html = await read("./tokens.html");
+    expect(html).toContain("/api/v1/network/profile");
+    expect(html).toContain("/api/v1/evm/tokens?networkKey=bitcoin-mainnet");
+    expect(html).toContain("لم يُنشر بعد");
+  });
+});

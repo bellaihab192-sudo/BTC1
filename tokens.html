@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090e19"><title>سجل عملات EVM · Bitcoin Mainnet</title>
+<style>
+:root{color-scheme:dark;--bg:#090e19;--panel:#121d2d;--line:#2b3d56;--gold:#f7931a;--text:#f5f7fb;--muted:#a5b2c5;--green:#54d49a;--amber:#f6d995}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#263b5b 0,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+header{border-bottom:1px solid var(--line);padding:14px 5%;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900}.brand img{width:36px;height:36px;border-radius:50%}
+nav{display:flex;gap:16px;flex-wrap:wrap}a{color:var(--gold);text-decoration:none}
+main{max-width:1100px;margin:30px auto;padding:0 16px}.muted{color:var(--muted);line-height:1.8}
+.card{background:linear-gradient(145deg,#17243a,#101827);border:1px solid var(--line);border-radius:17px;padding:20px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.stat{background:#0d1726;border:1px solid var(--line);border-radius:12px;padding:14px}.stat label{display:block;color:var(--muted);font-size:12px}.stat strong{display:block;margin-top:8px;overflow-wrap:anywhere}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right;padding:13px 11px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;font-weight:650}td{font-size:13px}.mono{font:12px ui-monospace,monospace;overflow-wrap:anywhere}.pill{display:inline-block;padding:4px 9px;border:1px solid var(--line);border-radius:20px;color:var(--muted);font-size:11px;white-space:nowrap}.empty{text-align:center;padding:30px;color:var(--muted)}
+.notice{border:1px solid #715923;background:#2a230f;color:var(--amber);border-radius:13px;padding:14px;line-height:1.8;font-size:13px}
+button{background:var(--gold);border:0;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer}
+</style></head>
+<body>
+<header><a class="brand" href="/"><img src="/assets/bitcoin-mainnet-logo.svg" alt="Bitcoin Mainnet"><span>Bitcoin Mainnet</span></a><nav><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/explorer">المستكشف</a><a href="/api/v1/network/profile">ملف تعريف الشبكة API</a></nav></header>
+<main>
+<h1>سجل العملات المنشأة على EVM</h1>
+<p class="muted">سجل مستقل عن العملة الأصلية BTC. كل رمز يعرض بيانات شبكة EVM وعقده وشعاره وحالة التحقق، ولا يُعتبر موثقاً لمجرد تسجيل اسمه أو رفع صورته.</p>
+<section class="card">
+<div class="grid">
+<div class="stat"><label>الشبكة الأصلية</label><strong id="networkName">Bitcoin Mainnet</strong></div>
+<div class="stat"><label>العملة الأصلية</label><strong id="nativeAsset">BTC</strong></div>
+<div class="stat"><label>EVM Chain ID المرصود من RPC</label><strong id="evmDetectedChainId">غير مكتشف</strong></div>
+<div class="stat"><label>حالة مطابقة Chain ID</label><strong id="evmNetworkStatus">غير متصل</strong></div>
+<div class="stat"><label>عدد سجلات EVM</label><strong id="tokenCount">—</strong></div>
+</div>
+</section>
+<div class="notice">مهم: Chain ID الخاص بطبقة EVM لا يُستنتج من اسم Bitcoin Mainnet. سيظل فارغاً إلى أن يُعتمد في مواصفات الشبكة ويُختبر عبر RPC. كذلك لا يظهر عنوان عقد قبل نشره والتحقق منه.</div>
+<section class="card">
+<h2>تسجيل عملة EVM جديدة</h2>
+<p class="muted">ينشئ هذا النموذج مسودة فقط. لا ينشر عقداً ولا يحدد Chain ID أو عنوان عقد. يتطلب رمز إدارة مضبوطاً في Railway باسم EVM_REGISTRY_ADMIN_TOKEN.</p>
+<div class="grid">
+<div class="stat"><label for="adminToken">مفتاح إدارة سجل EVM</label><input id="adminToken" type="password" autocomplete="off" placeholder="أدخل رمز الإدارة" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newName">اسم العملة</label><input id="newName" maxlength="80" placeholder="اسم العملة" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newSymbol">رمز العملة</label><input id="newSymbol" maxlength="20" placeholder="TOKEN" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat"><label for="newDecimals">Decimals (اختياري)</label><input id="newDecimals" type="number" min="0" max="36" step="1" placeholder="مثلاً 18" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat" style="grid-column:1/-1"><label for="newLogo">رابط الشعار (HTTPS أو مسار من نفس الموقع)</label><input id="newLogo" placeholder="/assets/token-logo.svg" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+</div>
+<button id="registerToken" type="button" style="margin-top:14px">حفظ كمسودة</button>
+<p class="muted" id="registerStatus" role="status" aria-live="polite"></p>
+</section>
+<section class="card">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 style="margin:0">العملات المسجلة</h2><button id="refresh">تحديث السجل</button></div>
+<p class="muted" id="status" role="status" aria-live="polite">جارٍ تحميل السجل…</p>
+<div class="tablewrap"><table><thead><tr><th>العملة</th><th>الشعار</th><th>معيار الرمز</th><th>EVM Chain ID</th><th>عنوان العقد</th><th>معاملة النشر</th><th>الحالة</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="empty">جارٍ التحميل…</td></tr></tbody></table></div>
+</section>
+<section class="card"><h2>سياسة التوثيق</h2><ul class="muted"><li>Draft: بيانات أولية فقط، ولا يوجد عقد منشور موثق.</li><li>Pending deployment: طلب نشر قيد الإعداد.</li><li>Deployed unverified: يوجد عنوان ومعاملة نشر، لكن لم يكتمل التحقق.</li><li>Verified: تم التحقق من Chain ID والعقد ومعاملة النشر وبيانات الرمز على الشبكة المحددة.</li><li>Disabled: سجل معطل ولا ينبغي عرضه كأصل قابل للتداول.</li></ul></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function cell(value,cls){const td=document.createElement("td");td.textContent=value??"—";if(cls)td.className=cls;return td}
+function statusLabel(s){return ({draft:"مسودة",pending_deployment:"بانتظار النشر",deployed_unverified:"منشور غير موثق",verified:"موثق",disabled:"معطل"})[s]||s||"غير محدد"}
+async function load(){
+ $("status").textContent="جارٍ تحميل سجل العملات…";
+ try{
+  const [profileRes,tokensRes,evmRes]=await Promise.all([fetch("/api/v1/network/profile",{cache:"no-store"}),fetch("/api/v1/evm/tokens?networkKey=bitcoin-mainnet",{cache:"no-store"}),fetch("/api/v1/evm/network/status",{cache:"no-store"})]);
+  if(!profileRes.ok||!tokensRes.ok)throw Error("تعذر قراءة واجهات السجل ("+profileRes.status+"/"+tokensRes.status+")");
+  const p=(await profileRes.json()).profile||{},data=await tokensRes.json(),tokens=data.tokens||[],evm=evmRes.ok?await evmRes.json():{status:"rpc_error"};
+  $("networkName").textContent=p.displayName||"Bitcoin Mainnet";
+  $("nativeAsset").textContent=(p.nativeAssetName||"Bitcoin")+" ("+(p.nativeSymbol||"BTC")+")";
+  $("evmDetectedChainId").textContent=evm.detectedChainId||"غير مكتشف";
+  $("evmNetworkStatus").textContent=({rpc_not_configured:"لم يُضبط RPC",detected_not_approved:"مرصود وغير معتمد",chain_id_match:"مطابق للإعداد المعتمد",chain_id_mismatch:"عدم تطابق",rpc_error:"خطأ في RPC"})[evm.status]||"غير متاح";
+  $("tokenCount").textContent=String(tokens.length);
+  const body=$("rows");body.replaceChildren();
+  if(!tokens.length){const tr=document.createElement("tr"),td=cell("لا توجد عملات EVM مسجلة حتى الآن. سيتم إدراج كل عملة بعد إنشاء سجلها.", "empty");td.colSpan=7;tr.append(td);body.append(tr);}
+  for(const t of tokens){
+   const tr=document.createElement("tr");
+   tr.append(cell((t.tokenName||"—")+" ("+(t.tokenSymbol||"—")+")"));
+   const logo=document.createElement("td");
+   if(t.logoUri){const img=document.createElement("img");img.src=t.logoUri;img.alt="شعار "+(t.tokenSymbol||"العملة");img.width=32;img.height=32;img.style.objectFit="contain";logo.append(img);}else logo.textContent="غير مرفوع";
+   tr.append(logo,cell(t.tokenStandard||"ERC-20"),cell(t.chainId||"غير معتمد"),cell(t.contractAddress||"لم يُنشر بعد","mono"),cell(t.deploymentTxHash||"—","mono"));
+   const st=cell(statusLabel(t.verificationStatus));const pill=document.createElement("span");pill.className="pill";pill.textContent=statusLabel(t.verificationStatus);st.replaceChildren(pill);tr.append(st);body.append(tr);
+  }
+  $("status").textContent="تم تحديث السجل · "+new Date().toLocaleString();
+ }catch(e){$("status").textContent="تعذر تحميل السجل: "+e.message;}
+}
+$("registerToken").addEventListener("click",async()=>{
+ const status=$("registerStatus");status.textContent="جارٍ تسجيل المسودة…";
+ const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value,logoUri:$("newLogo").value.trim()||null};
+ try{
+  const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"فشل التسجيل");
+  status.textContent="تم إنشاء مسودة "+data.token.tokenName+" ("+data.token.tokenSymbol+"). لم يُنشر عقد بعد.";
+  $("newName").value="";$("newSymbol").value="";$("newDecimals").value="";$("newLogo").value="";
+  await load();
+ }catch(e){status.textContent="تعذر التسجيل: "+e.message;}
+});
+$("refresh").addEventListener("click",load);load();
+</script>
+</body></html>

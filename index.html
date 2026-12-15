@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090e19"><meta name="description" content="بوابة شبكة Bitcoin Mainnet: مستكشف البلوكتشين والمحفظة ومعلومات العقدة.">
 <title>BTC Network — بوابة الشبكة</title>
-<link rel="icon" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
+<link rel="icon" href="/assets/bitcoin-mainnet-logo.svg">
 <style>
 :root{color-scheme:dark;--bg:#090e19;--panel:#111b2b;--panel2:#17243a;--line:#293b55;--gold:#f5b942;--text:#f5f7fb;--muted:#9eacc0;--green:#54d49a;--red:#ff8278}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#263b5b 0,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -35,10 +35,10 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 @media(max-width:560px){main{padding:22px 14px 40px}.nav{padding:13px 14px}.hero-main{padding:25px 20px}.hero-side{padding:19px}.columns,.cards{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:14px}.stat strong{font-size:20px}nav{gap:12px}.sectionhead{align-items:start;flex-direction:column}.search{flex-direction:column}.btn{width:100%}}
 </style></head>
 <body>
-<header><div class="nav"><a class="brand" href="/"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="BTC"><span>BTC NETWORK</span></a><nav><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="/exchange">منصة التداول</a><a href="/api/v1/network/identity">هوية الشبكة ↗</a></nav></div></header>
+<header><div class="nav"><a class="brand" href="/"><img src="/assets/bitcoin-mainnet-logo.svg" alt="BTC"><span>BTC NETWORK</span></a><nav><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="/exchange">منصة التداول</a><a href="/api/v1/network/profile">هوية الشبكة ↗</a><a href="/tokens">سجل عملات EVM</a></nav></div></header>
 <main>
 <section class="hero">
-<div class="hero-main"><div class="hero-token" aria-hidden="true"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt=""></div><div class="kicker">BITCOIN BTC · NETWORK PORTAL</div><h1>شبكة BTC، من الكتلة إلى المحفظة.</h1><p class="lead">بوابة موحدة لمتابعة سلسلة الكتل والعقدة والمعاملات، وإدارة محفظة BTC التجريبية. تعرض هذه الصفحة البيانات المقروءة مباشرة من عقدة الشبكة، وتوضح الوظائف التي لم تُفعّل بعد.</p><div class="actions"><a class="btn" href="/explorer">استكشف الشبكة</a><a class="btn secondary" href="/wallet">افتح المحفظة</a></div></div>
+<div class="hero-main"><div class="hero-token" aria-hidden="true"><img src="/assets/bitcoin-mainnet-logo.svg" alt=""></div><div class="kicker">BITCOIN BTC · NETWORK PORTAL</div><h1>شبكة BTC، من الكتلة إلى المحفظة.</h1><p class="lead">بوابة موحدة لمتابعة سلسلة الكتل والعقدة والمعاملات، وإدارة محفظة BTC التجريبية. تعرض هذه الصفحة البيانات المقروءة مباشرة من عقدة الشبكة، وتوضح الوظائف التي لم تُفعّل بعد.</p><div class="actions"><a class="btn" href="/explorer">استكشف الشبكة</a><a class="btn secondary" href="/wallet">افتح المحفظة</a></div></div>
 <aside class="hero-side"><div><div class="statusline"><span class="kicker">NETWORK STATUS</span><span class="status"><i class="dot" id="dot"></i><span id="connection">جارٍ الفحص</span></span></div><div class="netname" id="networkName">Bitcoin Mainnet</div><p class="muted" id="networkDesc">جارٍ جلب هوية العقدة وبيانات السلسلة…</p></div><div><div class="small">معرّف الشبكة</div><div class="hash" id="chainId">—</div></div></aside>
 </section>
 <div class="sectionhead"><div><h2>مؤشرات الشبكة</h2><p class="muted">قراءة مباشرة من العقدة المتصلة</p></div><span class="small" id="updated">لم يتم التحديث بعد</span></div>
@@ -63,6 +63,18 @@ footer{border-top:1px solid var(--line);padding:24px 20px;color:var(--muted);tex
 <script>
 const $=id=>document.getElementById(id);
 const short=(s,n=20)=>{s=String(s||"—");return s.length>n?s.slice(0,Math.floor(n*.6))+"…"+s.slice(-Math.floor(n*.3)):s};
+async function loadNetworkProfile(){
+ try{
+  const data=await get("/api/v1/network/profile");
+  const p=data.profile||{};
+  if(p.displayName) $("networkName").textContent=p.displayName;
+  if(p.logoUri) document.querySelectorAll(".brand img,.hero-token img").forEach(img=>img.src=p.logoUri);
+  $("chainId").textContent=p.chainId||"غير معتمد بعد";
+  $("networkDesc").textContent=p.nativeAssetName+" ("+p.nativeSymbol+") · "+(p.networkType||"") ;
+ }catch(e){
+  $("networkDesc").textContent="تعذر تحميل ملف تعريف الشبكة: "+e.message;
+ }
+}
 async function get(path){const r=await fetch(path,{cache:"no-store"});const t=await r.text();let d;try{d=JSON.parse(t)}catch{throw Error(t||("HTTP "+r.status))}if(!r.ok)throw Error(d.error||d.message||("HTTP "+r.status));return d}
 function row(label,value,cls="hash"){const d=document.createElement("div");d.className="item";const a=document.createElement("span");a.className=cls;a.textContent=label;const b=document.createElement("span");b.className="pill";b.textContent=value;d.append(a,b);return d}
 function txsFrom(blocks){const out=[];for(const b of [...blocks].reverse()){for(const t of (b.Transactions||b.transactions||[])){out.push({tx:t,height:b.Height??b.height});}}return out}
@@ -82,5 +94,5 @@ async function refresh(){
  }finally{busy=false}
 }
 function search(){const q=$("q").value.trim();if(!q)return;location.href="/explorer?query="+encodeURIComponent(q)}
-$("go").addEventListener("click",search);$("q").addEventListener("keydown",e=>{if(e.key==="Enter")search()});refresh();setInterval(refresh,5000);
+$("go").addEventListener("click",search);$("q").addEventListener("keydown",e=>{if(e.key==="Enter")search()});loadNetworkProfile();refresh();setInterval(refresh,5000);
 </script></body></html>
