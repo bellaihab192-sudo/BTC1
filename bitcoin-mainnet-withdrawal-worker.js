@@ -75,7 +75,7 @@ async function claimOne(sql) {
     const rows = await tx`
       SELECT id::text, status
       FROM bitcoin_mainnet_withdrawals
-      WHERE status IN ('requested','reserved','signing','signed','broadcast')
+      WHERE status IN ('requested','reserved','signing','signed','broadcast','confirmed')
         AND (worker_lease_until IS NULL OR worker_lease_until < now())
       ORDER BY created_at, id
       FOR UPDATE SKIP LOCKED
