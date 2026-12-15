@@ -10,7 +10,18 @@ async function rpcCall(rpcUrl,method,params,fetchImpl) {
   if(!payload || payload.jsonrpc!=="2.0" || payload.id!==1 || payload.error || !Object.prototype.hasOwnProperty.call(payload,"result")) throw new Error("EVM RPC returned an invalid response for "+method);
   return payload.result;
 }
-export async function verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,fetchImpl=fetch}) {
+function decodeWord(value) {
+  if(typeof value!=="string"||!/^0x[0-9a-fA-F]{64,}$/.test(value)) throw new Error("EVM contract returned malformed ABI data");
+  return BigInt("0x"+value.slice(2,66));
+}
+function decodeString(value) {
+  if(typeof value!=="string"||!/^0x[0-9a-fA-F]+$/.test(value)) throw new Error("EVM contract returned malformed string data");
+  const hex=value.slice(2),offset=Number(BigInt("0x"+hex.slice(0,64)))*2;
+  const length=Number(BigInt("0x"+hex.slice(offset,offset+64))),start=offset+64;
+  if(!Number.isSafeInteger(length)||length<0||start+length*2>hex.length) throw new Error("EVM contract returned malformed string data");
+  return Buffer.from(hex.slice(start,start+length*2),"hex").toString("utf8");
+}
+export async function verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,expectedToken,fetchImpl=fetch}) {
   if(!rpcUrl) throw new Error("EVM_RPC_URL is not configured");
   let endpoint; try {endpoint=new URL(rpcUrl);} catch {throw new Error("EVM_RPC_URL is invalid");}
   if(endpoint.protocol!=="https:" && endpoint.hostname!=="localhost" && endpoint.hostname!=="127.0.0.1") throw new Error("EVM_RPC_URL must use HTTPS outside localhost");
@@ -27,5 +38,16 @@ export async function verifyEvmContractDeployment({rpcUrl,expectedChainId,contra
   if(typeof receipt.contractAddress!=="string" || receipt.contractAddress.toLowerCase()!==contractAddress.toLowerCase()) throw new Error("Receipt contract address does not match the submitted contract address");
   const code=await rpcCall(rpcUrl,"eth_getCode",[contractAddress,"latest"],fetchImpl);
   if(typeof code!=="string" || !/^0x[0-9a-fA-F]+$/.test(code) || /^0x0*$/i.test(code)) throw new Error("No deployed contract bytecode exists at the submitted address");
-  return {chainId,contractAddress:receipt.contractAddress,deploymentTxHash:receipt.transactionHash,bytecodeBytes:(code.length-2)/2,receiptStatus:receipt.status,verificationSource:"JSON-RPC eth_chainId, eth_getTransactionReceipt, eth_getCode ("+endpoint.host+")"};
+  if(expectedToken){
+    if(!expectedToken.runtimeBytecode || code.toLowerCase()!==expectedToken.runtimeBytecode.toLowerCase()) throw new Error("Deployed bytecode does not match the official Bitcoin Mainnet ERC-20 contract source");
+    const call=async data=>rpcCall(rpcUrl,"eth_call",[{to:contractAddress,data},"latest"],fetchImpl);
+    const [nameData,symbolData,decimalsData,supplyData,ownerData]=await Promise.all([
+      call("0x06fdde03"),call("0x95d89b41"),call("0x313ce567"),call("0x18160ddd"),call("0x8da5cb5b")
+    ]);
+    if(decodeString(nameData)!==expectedToken.name || decodeString(symbolData)!==expectedToken.symbol) throw new Error("Deployed token name or symbol does not match its registry record");
+    if(decodeWord(decimalsData)!==BigInt(expectedToken.decimals)) throw new Error("Deployed token decimals do not match its registry record");
+    if(decodeWord(supplyData)!==BigInt(expectedToken.initialSupply)) throw new Error("Deployed token total supply does not match its registry record");
+    if(typeof ownerData!=="string" || !/^0x[0-9a-fA-F]{64}$/.test(ownerData) || ("0x"+ownerData.slice(-40)).toLowerCase()!==expectedToken.ownerAddress.toLowerCase()) throw new Error("Deployed token initial owner does not match its registry record");
+  }
+  return {chainId,contractAddress:receipt.contractAddress,deploymentTxHash:receipt.transactionHash,bytecodeBytes:(code.length-2)/2,receiptStatus:receipt.status,verificationSource:"JSON-RPC eth_chainId, eth_getTransactionReceipt, eth_getCode, eth_call ("+endpoint.host+")"};
 }
