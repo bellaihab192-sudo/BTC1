@@ -26,7 +26,8 @@ button{background:var(--gold);border:0;border-radius:10px;padding:10px 16px;font
 <div class="grid">
 <div class="stat"><label>الشبكة الأصلية</label><strong id="networkName">Bitcoin Mainnet</strong></div>
 <div class="stat"><label>العملة الأصلية</label><strong id="nativeAsset">BTC</strong></div>
-<div class="stat"><label>Chain ID للشبكة الأصلية</label><strong id="nativeChainId">غير معتمد بعد</strong></div>
+<div class="stat"><label>EVM Chain ID المرصود من RPC</label><strong id="evmDetectedChainId">غير مكتشف</strong></div>
+<div class="stat"><label>حالة مطابقة Chain ID</label><strong id="evmNetworkStatus">غير متصل</strong></div>
 <div class="stat"><label>عدد سجلات EVM</label><strong id="tokenCount">—</strong></div>
 </div>
 </section>
@@ -58,12 +59,13 @@ function statusLabel(s){return ({draft:"مسودة",pending_deployment:"بانت
 async function load(){
  $("status").textContent="جارٍ تحميل سجل العملات…";
  try{
-  const [profileRes,tokensRes]=await Promise.all([fetch("/api/v1/network/profile",{cache:"no-store"}),fetch("/api/v1/evm/tokens?networkKey=bitcoin-mainnet",{cache:"no-store"})]);
+  const [profileRes,tokensRes,evmRes]=await Promise.all([fetch("/api/v1/network/profile",{cache:"no-store"}),fetch("/api/v1/evm/tokens?networkKey=bitcoin-mainnet",{cache:"no-store"}),fetch("/api/v1/evm/network/status",{cache:"no-store"})]);
   if(!profileRes.ok||!tokensRes.ok)throw Error("تعذر قراءة واجهات السجل ("+profileRes.status+"/"+tokensRes.status+")");
-  const p=(await profileRes.json()).profile||{},data=await tokensRes.json(),tokens=data.tokens||[];
+  const p=(await profileRes.json()).profile||{},data=await tokensRes.json(),tokens=data.tokens||[],evm=evmRes.ok?await evmRes.json():{status:"rpc_error"};
   $("networkName").textContent=p.displayName||"Bitcoin Mainnet";
   $("nativeAsset").textContent=(p.nativeAssetName||"Bitcoin")+" ("+(p.nativeSymbol||"BTC")+")";
-  $("nativeChainId").textContent=p.chainId||"غير معتمد بعد";
+  $("evmDetectedChainId").textContent=evm.detectedChainId||"غير مكتشف";
+  $("evmNetworkStatus").textContent=({rpc_not_configured:"لم يُضبط RPC",detected_not_approved:"مرصود وغير معتمد",chain_id_match:"مطابق للإعداد المعتمد",chain_id_mismatch:"عدم تطابق",rpc_error:"خطأ في RPC"})[evm.status]||"غير متاح";
   $("tokenCount").textContent=String(tokens.length);
   const body=$("rows");body.replaceChildren();
   if(!tokens.length){const tr=document.createElement("tr"),td=cell("لا توجد عملات EVM مسجلة حتى الآن. سيتم إدراج كل عملة بعد إنشاء سجلها.", "empty");td.colSpan=7;tr.append(td);body.append(tr);}
