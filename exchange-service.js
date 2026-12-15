@@ -382,6 +382,19 @@ export async function listUserDeposits(userId, limit = 50) {
   `;
 }
 
+export function bitcoinAmountToSatoshis(value) {
+  const amountText = String(value ?? "");
+  if (!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(amountText)) {
+    throw Object.assign(new Error("amount must be a positive BTC value with at most 8 decimals"), { status: 400 });
+  }
+  const [whole, fraction = ""] = amountText.split(".");
+  const amountSats = BigInt(whole) * 100000000n + BigInt((fraction + "00000000").slice(0, 8));
+  if (amountSats <= 0n || amountSats > 2100000000000000n) {
+    throw Object.assign(new Error("withdrawal amount is outside the supported range"), { status: 400 });
+  }
+  return amountSats;
+}
+
 export async function createBitcoinMainnetWithdrawalRequest({
   userId, destinationAddress, destinationScriptPubKey, amountBtc, idempotencyKey
 }) {
@@ -393,15 +406,7 @@ export async function createBitcoinMainnetWithdrawalRequest({
   if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     throw Object.assign(new Error("Idempotency-Key header required"), { status: 400 });
   }
-  const amountText = String(amountBtc ?? "");
-  if (!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(amountText)) {
-    throw Object.assign(new Error("amount must be a positive BTC value with at most 8 decimals"), { status: 400 });
-  }
-  const [whole, fraction = ""] = amountText.split(".");
-  const amountSats = BigInt(whole) * 100000000n + BigInt((fraction + "00000000").slice(0, 8));
-  if (amountSats <= 0n || amountSats > 2100000000000000n) {
-    throw Object.assign(new Error("withdrawal amount is outside the supported range"), { status: 400 });
-  }
+  const amountSats = bitcoinAmountToSatoshis(amountBtc);
   const canonical = [destinationAddress, destinationScriptPubKey.toLowerCase(), amountSats.toString()].join("|");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const requestHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
