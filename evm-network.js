@@ -1,4 +1,8 @@
 const RPC_TIMEOUT_MS = 8000;
+const STATUS_CACHE_MS = 15000;
+let cachedStatus = null;
+let cachedAt = 0;
+let pendingStatus = null;
 
 export function parseEvmChainId(value) {
   if (typeof value !== "string" || !/^0x[0-9a-fA-F]+$/.test(value)) {
@@ -40,6 +44,10 @@ export async function getEvmNetworkStatus({
     throw new Error("EVM_RPC_URL must use HTTPS outside localhost");
   }
   const expected = parseExpectedChainId(expectedChainId);
+  const cacheKey = rpcUrl + "\\n" + (expected ?? "unapproved");
+  if (fetchImpl === fetch && cachedStatus?.key === cacheKey && Date.now() - cachedAt < STATUS_CACHE_MS) return cachedStatus.value;
+  if (fetchImpl === fetch && pendingStatus?.key === cacheKey) return pendingStatus.promise;
+  const request = (async () => {
   const response = await fetchImpl(rpcUrl, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
@@ -48,8 +56,10 @@ export async function getEvmNetworkStatus({
   });
   if (!response.ok) throw new Error("EVM RPC returned HTTP " + response.status);
   const payload = await response.json();
-  if (payload?.error) throw new Error("EVM RPC eth_chainId failed: " + String(payload.error.message || "unknown RPC error"));
-  const detected = parseEvmChainId(payload?.result);
+  if (!payload || payload.jsonrpc !== "2.0" || payload.id !== 1) throw new Error("EVM RPC returned an invalid JSON-RPC response envelope");
+  if (payload.error) throw new Error("EVM RPC eth_chainId request failed");
+  if (!Object.prototype.hasOwnProperty.call(payload, "result")) throw new Error("EVM RPC response is missing result");
+  const detected = parseEvmChainId(payload.result);
   const matchesExpected = expected === null ? null : detected === expected;
   return {
     configured: true,
@@ -64,4 +74,15 @@ export async function getEvmNetworkStatus({
         ? "RPC Chain ID matches the explicitly configured expected Chain ID."
         : "RPC Chain ID does not match EVM_EXPECTED_CHAIN_ID."
   };
+  })();
+  if (fetchImpl !== fetch) return request;
+  pendingStatus = {key:cacheKey,promise:request};
+  try {
+    const value = await request;
+    cachedStatus = {key:cacheKey,value};
+    cachedAt = Date.now();
+    return value;
+  } finally {
+    if (pendingStatus?.key === cacheKey) pendingStatus = null;
+  }
 }
