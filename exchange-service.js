@@ -437,16 +437,27 @@ export async function createBitcoinMainnetWithdrawalRequest({
 }
 
 export async function listUserWithdrawals(userId, limit = 50) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const client = db();
   return client`
-    SELECT w.id::text, w.destination_address, w.amount_base_units::text,
-      w.fee_base_units::text, w.status, w.txid, w.created_at, w.updated_at,
-      a.symbol AS asset, n.display_name AS network
-    FROM multichain_withdrawal_requests w
-    JOIN exchange_assets a ON a.id=w.asset_id
-    JOIN exchange_networks n ON n.id=w.network_id
-    WHERE w.user_id=${userId}
-    ORDER BY w.created_at DESC LIMIT ${safeHistoryLimit(limit)}
+    SELECT id, destination_address, amount_base_units, fee_base_units, status, txid,
+      created_at, updated_at, asset, network
+    FROM (
+      SELECT w.id::text AS id, w.destination_address, w.amount_base_units::text AS amount_base_units,
+        w.fee_base_units::text AS fee_base_units, w.status, w.txid,
+        w.created_at, w.updated_at, a.symbol AS asset, n.display_name AS network
+      FROM multichain_withdrawal_requests w
+      JOIN exchange_assets a ON a.id=w.asset_id
+      JOIN exchange_networks n ON n.id=w.network_id
+      WHERE w.user_id=${userId}
+      UNION ALL
+      SELECT w.id::text, w.destination_address, w.amount_satoshis::text,
+        w.network_fee_satoshis::text, w.status, w.payout_txid,
+        w.created_at, w.updated_at, 'BTC'::text, 'Bitcoin Mainnet'::text
+      FROM bitcoin_mainnet_withdrawals w
+      WHERE w.user_id=${userId}
+    ) withdrawals
+    ORDER BY created_at DESC LIMIT ${safeHistoryLimit(limit)}
   `;
 }
 
