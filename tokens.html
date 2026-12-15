@@ -40,7 +40,7 @@ button{background:var(--gold);border:0;border-radius:10px;padding:10px 16px;font
 <div class="stat"><label for="newName">اسم العملة</label><input id="newName" maxlength="80" placeholder="اسم العملة" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
 <div class="stat"><label for="newSymbol">رمز العملة</label><input id="newSymbol" maxlength="20" placeholder="TOKEN" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
 <div class="stat"><label for="newDecimals">Decimals (اختياري)</label><input id="newDecimals" type="number" min="0" max="36" step="1" placeholder="مثلاً 18" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
-<div class="stat" style="grid-column:1/-1"><label for="newLogo">رابط الشعار (HTTPS أو مسار من نفس الموقع)</label><input id="newLogo" placeholder="/assets/token-logo.svg" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"></div>
+<div class="stat" style="grid-column:1/-1"><label for="newLogoFile">رفع شعار العملة (PNG / JPEG / WebP · حتى 512 KiB)</label><input id="newLogoFile" type="file" accept="image/png,image/jpeg,image/webp" style="width:100%;margin-top:8px;padding:10px;background:#101827;color:#fff;border:1px solid var(--line);border-radius:8px"><img id="logoPreview" alt="معاينة شعار العملة" hidden style="width:72px;height:72px;object-fit:contain;margin-top:10px;border-radius:12px"></div>
 </div>
 <button id="registerToken" type="button" style="margin-top:14px">حفظ كمسودة</button>
 <p class="muted" id="registerStatus" role="status" aria-live="polite"></p>
@@ -94,7 +94,7 @@ async function load(){
 }
 $("registerToken").addEventListener("click",async()=>{
  const status=$("registerStatus");status.textContent="جارٍ تسجيل المسودة…";
- const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value,logoUri:$("newLogo").value.trim()||null};
+ const logoFile=$("newLogoFile").files[0]||null;\n const payload={tokenName:$("newName").value.trim(),tokenSymbol:$("newSymbol").value.trim(),decimals:$("newDecimals").value};
  try{
   const response=await fetch("/api/v1/evm/tokens",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("adminToken").value},body:JSON.stringify(payload)});
   const data=await response.json();
