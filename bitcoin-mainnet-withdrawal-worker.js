@@ -259,6 +259,20 @@ async function updateConfirmations(sql, rpc, withdrawal) {
       `;
       return;
     }
+    if (rows[0].status === 'confirmed' && confirmations >= rows[0].required_confirmations) {
+      if (confirmations !== rows[0].confirmations) {
+        await dbtx`
+          UPDATE bitcoin_mainnet_withdrawals
+          SET confirmations=${confirmations},updated_at=now()
+          WHERE id=${withdrawal.id}
+        `;
+        await dbtx`
+          INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
+          VALUES (${withdrawal.id},'confirmation_update','system',${dbtx.json({ txid: withdrawal.payout_txid, confirmations, finalityMaintained: true })})
+        `;
+      }
+      return;
+    }
     if (rows[0].status === 'confirmed' && confirmations < rows[0].required_confirmations) {
       await dbtx`
         UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
