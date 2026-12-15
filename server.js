@@ -8,6 +8,7 @@ import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, p
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 import { getEvmNetworkStatus } from "./evm-network.js";
 import { verifyEvmContractDeployment } from "./evm-contract-verification.js";
+import { buildErc20Deployment, parseTokenSupply } from "./evm-token-deployment.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -259,6 +260,42 @@ Bun.serve({
         console.error("EVM token logo read failed:",error?.message || String(error));
         return Response.json({error:"token logo unavailable"},{status:503,headers:noStore});
       }
+    }
+    if (url.pathname === "/api/v1/evm/tokens/prepare-deployment" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try{body=JSON.parse(raw);}catch{return Response.json({error:"invalid JSON"},{status:400,headers:noStore});}
+      const tokenId=String(body.tokenId||"").trim(),ownerAddress=String(body.ownerAddress||"").trim(),amount=String(body.initialSupply||"").trim();
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId)) return Response.json({error:"invalid token ID"},{status:400,headers:noStore});
+      const rpcUrl=Bun.env.EVM_RPC_URL||"",expectedChainId=Bun.env.EVM_EXPECTED_CHAIN_ID||"";
+      if(!rpcUrl||!expectedChainId) return Response.json({error:"EVM RPC and approved Chain ID are required before preparing a deployment"},{status:409,headers:noStore});
+      try{
+        const network=await getEvmNetworkStatus({rpcUrl,expectedChainId});
+        if(network.status!=="chain_id_match") return Response.json({error:"configured EVM RPC does not match the approved Chain ID",networkStatus:network.status},{status:409,headers:noStore});
+        const rows=await observerRegistryDb().unsafe("SELECT id,token_name,token_symbol,decimals,verification_status FROM evm_token_registry WHERE id=$1::uuid AND network_key='bitcoin-mainnet' LIMIT 1",[tokenId]);
+        const token=rows[0];
+        if(!token||token.verification_status!=="draft") return Response.json({error:"only an existing draft token can be deployed"},{status:409,headers:noStore});
+        if(token.decimals===null) return Response.json({error:"set token decimals before deployment"},{status:409,headers:noStore});
+        const initialSupply=parseTokenSupply(amount,Number(token.decimals));
+        const deployment=await buildErc20Deployment({tokenName:token.token_name,tokenSymbol:token.token_symbol,decimals:Number(token.decimals),initialSupply,ownerAddress});
+        return Response.json({chainId:network.detectedChainId,...deployment},{headers:noStore});
+      }catch(error){return Response.json({error:error?.message||"deployment preparation failed"},{status:422,headers:noStore});}
+    }
+    if (url.pathname === "/api/v1/evm/tokens/deployment-submitted" && req.method === "POST") {
+      const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\\s+/i,"");
+      const registryToken=Bun.env.EVM_REGISTRY_ADMIN_TOKEN || "";
+      if (!registryToken || supplied !== registryToken) return Response.json({error:"unauthorized"},{status:401,headers:noStore});
+      const raw=await req.text(); if(raw.length>8192) return Response.json({error:"request too large"},{status:413,headers:noStore});
+      let body; try{body=JSON.parse(raw);}catch{return Response.json({error:"invalid JSON"},{status:400,headers:noStore});}
+      const tokenId=String(body.tokenId||"").trim(),contractAddress=String(body.contractAddress||"").trim(),deploymentTxHash=String(body.deploymentTxHash||"").trim(),ownerAddress=String(body.ownerAddress||"").trim(),initialSupply=String(body.initialSupply||"").trim();
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenId)||!/^0x[0-9a-fA-F]{40}$/.test(contractAddress)||!/^0x[0-9a-fA-F]{64}$/.test(deploymentTxHash)||!/^0x[0-9a-fA-F]{40}$/.test(ownerAddress)||!/^[1-9][0-9]*$/.test(initialSupply)) return Response.json({error:"invalid submitted deployment details"},{status:400,headers:noStore});
+      try{
+        const rows=await observerRegistryDb().unsafe("UPDATE evm_token_registry SET contract_address=$1,deployment_tx_hash=$2,owner_address=$3,initial_supply=$4::numeric,evm_chain_id=$5::bigint,verification_status='deployed_unverified',metadata=metadata || $6::jsonb,updated_at=now() WHERE id=$7::uuid AND network_key='bitcoin-mainnet' AND verification_status='draft' RETURNING id,contract_address AS \"contractAddress\",deployment_tx_hash AS \"deploymentTxHash\",verification_status AS \"verificationStatus\",evm_chain_id::text AS \"chainId\"",[contractAddress,deploymentTxHash,ownerAddress,initialSupply,String(Bun.env.EVM_EXPECTED_CHAIN_ID||""),JSON.stringify({deploymentContract:"BitcoinMainnetToken",deploymentSource:"website-wallet-signature"}),tokenId]);
+        if(!rows[0]) return Response.json({error:"draft token not found or already submitted"},{status:409,headers:noStore});
+        return Response.json({token:rows[0]},{headers:noStore});
+      }catch(error){console.error("EVM deployment submission record failed:",error?.message||String(error));return Response.json({error:"deployment submission could not be recorded"},{status:503,headers:noStore});}
     }
     if (url.pathname === "/api/v1/evm/tokens/verify" && req.method === "POST") {
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
