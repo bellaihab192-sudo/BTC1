@@ -57,6 +57,7 @@ describe("Bitcoin Mainnet identity and EVM token registry", () => {
     expect(server).toContain("logo_data=$1");
     expect(server).toContain("createHash(\"sha256\")");
     expect(server).toContain("stored logo integrity check failed");
+    expect(server).toContain("AND verification_status='draft' RETURNING id");
     expect(migration).toContain("logo_data BYTEA");
     expect(migration).toContain("logo_mime TEXT");
   });
