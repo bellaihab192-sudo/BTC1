@@ -1,9 +1,10 @@
 /**
  * Fail-closed Bitcoin Core Mainnet wallet RPC adapter.
  *
- * This module is deliberately not wired to public routes or withdrawal workers.
- * It provides a narrowly scoped readiness check and a gated broadcast primitive;
- * it does not create/sign transactions or reserve customer/custody funds.
+ * Provides private readiness, fee estimation, fixed-input PSBT construction,
+ * wallet signing, finalization and output/input verification. It is not exposed
+ * through public routes and does not itself reserve customer balances or
+ * orchestrate a complete withdrawal lifecycle.
  */
 function configFromEnv(env = Bun.env) {
   const endpoint = String(env.BTC_MAINNET_WALLET_RPC_URL || "").trim();
