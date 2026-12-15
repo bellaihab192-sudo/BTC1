@@ -141,7 +141,7 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     const { rpc, calls } = rpcWith({
       getblockchaininfo: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 },
       getwalletinfo: { walletname: "reserve" },
-      walletcreatefundedpsbt: { psbt: "cHNidP8BAFICAAAA", fee: 0.00001234, changepos: 1 }
+      walletcreatefundedpsbt: { psbt: "cHNidP8BAFICAAAAAAAA", fee: 0.00001234, changepos: 1 }
     });
     const draft = await rpc.createWithdrawalPsbtDraft({
       inputs: [{ txid: "ab".repeat(32), vout: 1 }],
