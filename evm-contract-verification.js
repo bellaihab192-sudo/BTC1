@@ -14,12 +14,20 @@ function decodeWord(value) {
   if(typeof value!=="string"||!/^0x[0-9a-fA-F]{64,}$/.test(value)) throw new Error("EVM contract returned malformed ABI data");
   return BigInt("0x"+value.slice(2,66));
 }
-function decodeString(value) {
+export function decodeString(value) {
   if(typeof value!=="string"||!/^0x[0-9a-fA-F]+$/.test(value)) throw new Error("EVM contract returned malformed string data");
-  const hex=value.slice(2),offset=Number(BigInt("0x"+hex.slice(0,64)))*2;
-  const length=Number(BigInt("0x"+hex.slice(offset,offset+64))),start=offset+64;
-  if(!Number.isSafeInteger(length)||length<0||start+length*2>hex.length) throw new Error("EVM contract returned malformed string data");
-  return Buffer.from(hex.slice(start,start+length*2),"hex").toString("utf8");
+  const hex=value.slice(2);
+  if(hex.length<128 || hex.length%64!==0) throw new Error("EVM contract returned malformed string data");
+  const offsetBytes=BigInt("0x"+hex.slice(0,64));
+  if(offsetBytes<32n || offsetBytes>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("EVM contract returned malformed string data");
+  const offset=Number(offsetBytes)*2;
+  if(offset%64!==0 || offset+64>hex.length) throw new Error("EVM contract returned malformed string data");
+  const lengthBytes=BigInt("0x"+hex.slice(offset,offset+64));
+  if(lengthBytes>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("EVM contract returned malformed string data");
+  const length=Number(lengthBytes),start=offset+64,end=start+length*2;
+  if(!Number.isSafeInteger(end)||end>hex.length) throw new Error("EVM contract returned malformed string data");
+  try { return new TextDecoder("utf-8",{fatal:true}).decode(Buffer.from(hex.slice(start,end),"hex")); }
+  catch { throw new Error("EVM contract returned malformed UTF-8 string data"); }
 }
 export async function verifyEvmContractDeployment({rpcUrl,expectedChainId,contractAddress,deploymentTxHash,expectedToken,fetchImpl=fetch}) {
   if(!rpcUrl) throw new Error("EVM_RPC_URL is not configured");
