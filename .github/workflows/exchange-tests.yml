@@ -166,6 +166,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql
+      - name: Register independent native BTC exchange network
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_seed_native_btc_network.sql
+      - name: Apply native BTC withdrawal worker state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_native_btc_withdrawal_worker.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
