@@ -533,6 +533,7 @@ export async function failNativeWithdrawalBeforeBroadcast({ requestId, errorCode
     const rows = await tx`SELECT id,user_id,amount_base_units::text,fee_base_units::text,status
       FROM multichain_withdrawal_requests
       WHERE id=${requestId} AND network_id='btc-native'
+        AND worker_lease_token=${leaseToken}
       FOR UPDATE`;
     const row = rows[0];
     if (!row || row.status !== "broadcasting") return false;
