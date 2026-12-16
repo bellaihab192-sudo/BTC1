@@ -33,6 +33,7 @@ on:
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
       - "migrations/006_bitcoin_deposit_settlement.sql"
+      - "migrations/007_exchange_market_catalog.sql"
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
