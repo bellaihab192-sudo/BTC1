@@ -465,6 +465,21 @@ Bun.serve({
             message:"Address format and Bitcoin Mainnet network are valid. This check does not reserve funds or send BTC."
           },{headers:noStore});
         }
+        if (url.pathname === "/api/v1/exchange/native-withdrawals" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 4096) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const result = await createUserNativeWithdrawalRequest({
+            userId:auth.user.id,
+            destinationAddress:body?.destinationAddress,
+            amountBaseUnits:body?.amountBaseUnits,
+            idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json(result,{status:result.created?201:200,headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
