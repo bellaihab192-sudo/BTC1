@@ -113,6 +113,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/015_native_network_reserve_sync.sql
+      - name: Apply disabled exchange market catalogue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - name: Apply DEX reserve backing schema
         env:
           PGPASSWORD: btc-ci-password
@@ -129,10 +133,6 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_seed_native_btc_network.sql
-      - name: Apply disabled exchange market catalogue
-        env:
-          PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
