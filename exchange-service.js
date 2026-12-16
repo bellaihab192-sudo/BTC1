@@ -400,7 +400,7 @@ export async function createUserNativeWithdrawalRequest({ userId, destinationAdd
   if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const request = validateNativeWithdrawalRequest({ destinationAddress, amountBaseUnits, idempotencyKey });
   const configuredFee = Bun.env.BTC_NATIVE_WITHDRAWAL_FEE_BASE_UNITS || "";
-  if (!/^(0|[1-9][0-9]{0,77})$/.test(configuredFee)) {
+  if (!/^[1-9][0-9]{0,77}$/.test(configuredFee)) {
     throw Object.assign(new Error("native BTC withdrawal fee policy is not configured"), { status: 503 });
   }
   const fee = BigInt(configuredFee);
