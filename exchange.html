@@ -402,7 +402,6 @@ async function quote(){if(!amount||!out)return;const n=Number(amount.value);if(!
  if(!m)throw Error('no verified BTC/USDT market');const b=await fetch('/api/v1/exchange/trades?market='+encodeURIComponent(m.id),{cache:'no-store'});if(!b.ok)throw Error('trades unavailable');const t=await b.json();const p=Number(t.trades?.[0]?.price);if(!Number.isFinite(p)||p<=0)throw Error('no executed market price');out.textContent=(n*p).toLocaleString(undefined,{maximumFractionDigits:4})+' USDT';state.textContent='آخر صفقة منفذة · ليس عرض تنفيذ';
  }catch{out.textContent='—';state.textContent='لا يوجد سعر سوق موثّق';}}
 amount?.addEventListener('input',quote);quote();
-})();
 </script>
 
 
