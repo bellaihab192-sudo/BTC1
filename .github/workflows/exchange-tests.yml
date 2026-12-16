@@ -39,6 +39,11 @@ on:
       - "bitcoin-deposit-address.test.js"
       - "bitcoin-deposit-address.integration.test.js"
       - "package.json"
+
+      - "native-btc-withdrawal-worker.js"
+      - "native-btc-withdrawal-worker.test.js"
+      - "migrations/023_seed_native_btc_network.sql"
+      - "migrations/024_native_btc_withdrawal_worker.sql"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - ".github/workflows/exchange-tests.yml"
@@ -166,6 +171,10 @@ jobs:
           bun-version: latest
       - name: Install Bun dependencies
         run: bun install
+      - name: Run native BTC withdrawal worker safety tests
+        run: bun test native-btc-withdrawal-worker.test.js
+      - name: Build native BTC withdrawal worker
+        run: bun build ./native-btc-withdrawal-worker.js --target=bun --outdir=/tmp/btc-native-withdrawal-ci
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
