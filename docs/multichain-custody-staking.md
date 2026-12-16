@@ -50,3 +50,22 @@ The migration must be applied to the production PostgreSQL database only after a
 ## Enablement gates
 
 An asset/network must remain disabled until its adapter passes integration tests against the intended production chain, including wrong-network rejection, duplicate event replay, reorg/finality handling, RPC outage, timeout/retry, idempotent broadcast, and reconciliation. Production activation also requires database backup/restore verification, monitoring, alerting, operational runbooks, and a security review.
+
+## Native BTC withdrawal worker
+
+The native-chain adapter is separate from the Bitcoin Core Mainnet PSBT adapter. It reads UTXOs from the project's own node, signs the native `core.Transaction` format through the node's reserve-wallet RPC, submits that signed JSON to `POST /tx`, and tracks it through `GET /api/v1/tx?txid=...`.
+
+The worker only claims rows whose status is `approved`. A separate custody reviewer must approve or reject each request through the protected internal review route. Rejection releases the user's locked amount and fee through a compensating ledger journal. The worker persists the exact signed transaction and txid before broadcast; retries reuse that exact payload rather than constructing a second transaction. Confirmations update the withdrawal row only after the node reports `confirmed`.
+
+### Required runtime secrets and controls
+
+- `BTC_NATIVE_WITHDRAWAL_WORKER_ENABLED=true` — explicit operator enable switch; unset/false keeps the worker stopped.
+- `BTC_NATIVE_NODE_RPC_URL` — private URL of the project's native BTC node.
+- `BTC_NATIVE_NODE_RPC_TOKEN` — node RPC token (the existing `BTC_NODE_TOKEN` is accepted as a fallback).
+- `BTC_RESERVE_WALLET_PASSWORD` — secret used to unlock the encrypted reserve wallet backup for each signing request.
+- `BTC_NATIVE_WITHDRAWAL_REVIEW_TOKEN` — separate secret for the internal approve/reject endpoint.
+- `BTC_NATIVE_WITHDRAWAL_FEE_BASE_UNITS` — server-side positive fee in native satoshi-like base units; clients cannot choose the fee.
+
+Do not paste any of these values into chat, source control, or logs. Configure them only in the hosting platform's encrypted secret manager. Import the existing encrypted browser wallet backup directly to the node's authenticated `/api/v1/reserve-wallet/import` route over a private connection.
+
+The worker independently requires the exchange network to be enabled and the latest reserve/node synchronization to report a freshly verified `mainnet_active` state. The migration seeds the network with withdrawals disabled. Keep the worker switch off and do not enable the network until the native chain is genuinely launched, the reserve backup is imported, the sync gate is passing, and the integration/security review is complete. A passing code build does not mean funds can be withdrawn.
