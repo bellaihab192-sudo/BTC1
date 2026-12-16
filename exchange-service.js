@@ -526,7 +526,7 @@ export async function reviewNativeWithdrawalRequest({ requestId, decision, note 
   });
 }
 
-export async function failNativeWithdrawalBeforeBroadcast({ requestId, errorCode }) {
+export async function failNativeWithdrawalBeforeBroadcast({ requestId, errorCode, leaseToken }) {
   const safeCode = String(errorCode || "node_rejected_transaction").slice(0,120);
   const client = db();
   return client.begin(async tx => {
@@ -538,7 +538,7 @@ export async function failNativeWithdrawalBeforeBroadcast({ requestId, errorCode
     if (!row || row.status !== "broadcasting") return false;
     await releaseNativeWithdrawalFunds(tx,row,"native_withdrawal_failed_before_broadcast",safeCode);
     await tx`UPDATE multichain_withdrawal_requests
-      SET status='failed',txid=NULL,signed_transaction=NULL,worker_lease_until=NULL,
+      SET status='failed',txid=NULL,signed_transaction=NULL,worker_lease_until=NULL,worker_lease_token=NULL,
           worker_last_error=\${safeCode},updated_at=now()
       WHERE id=\${requestId}`;
     return true;
