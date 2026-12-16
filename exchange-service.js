@@ -411,6 +411,7 @@ export async function createUserNativeWithdrawalRequest({ userId, destinationAdd
 
   const client = db();
   return client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":" + request.idempotencyKey}))`;
     const prior = await tx`
       SELECT id::text AS id, destination_address AS "destinationAddress",
         amount_base_units::text AS "amountBaseUnits", fee_base_units::text AS "feeBaseUnits",
