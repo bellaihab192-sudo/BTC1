@@ -33,12 +33,18 @@ on:
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
       - "migrations/006_bitcoin_deposit_settlement.sql"
+      - "migrations/007_exchange_market_catalog.sql"
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
       - "bitcoin-deposit-address.test.js"
       - "bitcoin-deposit-address.integration.test.js"
       - "package.json"
+
+      - "native-btc-withdrawal-worker.js"
+      - "native-btc-withdrawal-worker.test.js"
+      - "migrations/023_seed_native_btc_network.sql"
+      - "migrations/024_native_btc_withdrawal_worker.sql"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - ".github/workflows/exchange-tests.yml"
@@ -97,14 +103,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/001_exchange_schema.sql
-      - name: Seed disabled exchange asset catalogue
-        env:
-          PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - name: Apply multi-network custody and staking schema
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/002_multichain_custody_staking.sql
+      - name: Seed disabled exchange assets and canonical BTC networks
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - name: Apply Bitcoin Mainnet observer mirror schema
         env:
           PGPASSWORD: btc-ci-password
@@ -161,11 +167,23 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql
+      - name: Register independent native BTC exchange network
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_seed_native_btc_network.sql
+      - name: Apply native BTC withdrawal worker state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_native_btc_withdrawal_worker.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - name: Install Bun dependencies
         run: bun install
+      - name: Run native BTC withdrawal worker safety tests
+        run: bun test native-btc-withdrawal-worker.test.js
+      - name: Build native BTC withdrawal worker
+        run: bun build ./native-btc-withdrawal-worker.js --target=bun --outdir=/tmp/btc-native-withdrawal-ci
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
@@ -174,6 +192,16 @@ jobs:
           bun test 2>&1 | tee /tmp/postgres-bun-test.log
           test_status=${PIPESTATUS[0]}
           exit "$test_status"
+      - name: Exercise complete PostgreSQL bootstrap script
+        env:
+          PGPASSWORD: btc-ci-password
+          POSTGRES_ADMIN_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/postgres
+        run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify complete bootstrap withdrawal schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: |
+          test "$(psql -h 127.0.0.1 -U btc -d btc_exchange -Atc "SELECT (to_regclass('public.native_network_reserve_addresses') IS NOT NULL AND to_regclass('public.bitcoin_mainnet_withdrawals') IS NOT NULL AND to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AND to_regclass('public.native_btc_withdrawal_worker_queue_idx') IS NOT NULL)")" = "t"
       - name: Upload PostgreSQL test log
         if: always()
         uses: actions/upload-artifact@v4
