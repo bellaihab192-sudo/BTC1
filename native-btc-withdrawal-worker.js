@@ -175,12 +175,16 @@ export function startNativeBtcWithdrawalWorker() {
   }
 
   async function saveSigned(row, signed, tx) {
-    await sql`
+    const saved = await sql`
       UPDATE multichain_withdrawal_requests
       SET signed_transaction=${sql.json(tx)},txid=${signed.txid},
           worker_last_error=NULL,worker_lease_until=now()+interval '2 minutes',
           updated_at=now()
-      WHERE id=${row.id} AND status='broadcasting'`;
+      WHERE id=${row.id} AND status='broadcasting'
+        AND worker_lease_token=${row.worker_lease_token}
+        AND signed_transaction IS NULL
+      RETURNING id`;
+    if (!saved.length) throw new Error("withdrawal worker lease lost before signed transaction persistence");
     row.signed_transaction = tx;
     row.txid = signed.txid;
   }
