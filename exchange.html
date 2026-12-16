@@ -356,7 +356,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const particleCount=mobile?90:260,positions=new Float32Array(particleCount*3);
   for(let i=0;i<particleCount;i++){positions[i*3]=(Math.random()-.5)*12;positions[i*3+1]=(Math.random()-.5)*8;positions[i*3+2]=(Math.random()-.5)*5;}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
-  const particles=new THREE.Points(geo,new THREE.PointsMaterial({color:0x77baff,size:mobile?.018:.025,transparent:true,opacity:.55}));scene.add(particles);
+  const particles=new THREE.Points(geo,new THREE.PointsMaterial({color:0x77baff,size:mobile ? 0.018 : 0.025,transparent:true,opacity:.55}));scene.add(particles);
   scene.add(new THREE.HemisphereLight(0xb8d9ff,0x101827,1.6));
   const key=new THREE.DirectionalLight(0xffffff,3.2);key.position.set(-3,4,6);scene.add(key);
   const rimLight=new THREE.PointLight(0x347ed0,24,12);rimLight.position.set(3,-1,3);scene.add(rimLight);
@@ -369,7 +369,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const onScroll=()=>{scroll=window.scrollY/Math.max(1,document.body.scrollHeight-innerHeight);};
   const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);};
   window.addEventListener('pointermove',onMove,{passive:true});window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',resize);
-  const tick=()=>{if(disposed)return;raf=requestAnimationFrame(tick);const t=performance.now()*.00035;
+  const tick=()=>{if(disposed)return;raf=requestAnimationFrame(tick);const t=reduced?0:performance.now()*.00035;
    const vaultTop=document.getElementById('vault-zone')?.getBoundingClientRect().top??Infinity;
    const vaultMode=vaultTop<innerHeight*.55;
    coin.visible=!vaultMode;shield.visible=vaultMode;
