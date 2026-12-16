@@ -76,6 +76,11 @@ BEGIN
        WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
          AND column_name='worker_lease_until'
      )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
+         AND column_name='worker_lease_token'
+     )
      OR to_regclass('public.bridge_transfers') IS NULL
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
