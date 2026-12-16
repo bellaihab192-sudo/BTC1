@@ -20,6 +20,7 @@ on:
       - "exchange-service.test.js"
       - "exchange-service.integration.test.js"
       - "exchange-service.js"
+      - "exchange-service.test.js"
       - "migrations/001_exchange_schema.sql"
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
