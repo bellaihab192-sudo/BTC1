@@ -17,12 +17,12 @@ describe("native BTC reserve UTXO selection", () => {
     expect(result.inputTotalBaseUnits).toBe("1600");
   });
   test("excludes immature coinbase, pool reserves, and non-native assets", () => {
-    const result=selectNativeReserveInputs([
+    expect(()=>selectNativeReserveInputs([
       {...utxo(1,1000),coinbase:true,height:150},
       utxo(2,1000,{liquidity_pool_id:"pool"}),
       utxo(3,1000,{asset_id:"token:abc"})
-    ],{height:200,amountBaseUnits:"1",feeBaseUnits:"1"});
-    expect(result.selectedOutpoints).toHaveLength(0);
+    ],{height:200,amountBaseUnits:"1",feeBaseUnits:"1"}))
+      .toThrow("insufficient mature");
   });
   test("rejects insufficient spendable reserve UTXOs", () => {
     expect(()=>selectNativeReserveInputs([utxo(1,10)],{
