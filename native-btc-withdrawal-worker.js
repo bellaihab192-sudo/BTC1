@@ -257,7 +257,7 @@ export function startNativeBtcWithdrawalWorker() {
         WHERE id=\${row.id} AND status='broadcasting'`;
     } catch (error) {
       if (error.status === 400) {
-        await failNativeWithdrawalBeforeBroadcast({requestId:row.id,errorCode:"node_rejected_signed_transaction"});
+        await failNativeWithdrawalBeforeBroadcast({requestId:row.id,errorCode:"node_rejected_signed_transaction",leaseToken:row.worker_lease_token});
         return;
       }
       throw error;
@@ -282,7 +282,7 @@ export function startNativeBtcWithdrawalWorker() {
           // A node restart may drop a mempool entry. Re-submit the exact
           // persisted signed transaction; never construct a replacement tx.
           await sql`UPDATE multichain_withdrawal_requests
-            SET status='broadcasting',worker_lease_until=NULL,
+            SET status='broadcasting',worker_lease_until=NULL,worker_lease_token=NULL,
                 next_attempt_at=now()+interval '30 seconds',
                 worker_last_error='txid not present in node mempool or chain; retrying identical signed transaction',
                 updated_at=now()
