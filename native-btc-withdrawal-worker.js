@@ -193,17 +193,21 @@ export function startNativeBtcWithdrawalWorker() {
     if (state.status === "confirmed") {
       await sql`UPDATE multichain_withdrawal_requests
         SET status='confirmed',txid=${row.txid},confirmed_at=now(),
-            worker_lease_until=NULL,worker_last_error=NULL,updated_at=now()
-        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')`;
+            worker_lease_until=NULL,worker_lease_token=NULL,
+            worker_last_error=NULL,updated_at=now()
+        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')
+          AND worker_lease_token=${row.worker_lease_token}`;
       return true;
     }
     if (state.status === "pending") {
       await sql`UPDATE multichain_withdrawal_requests
         SET status='broadcast',txid=${row.txid},
             broadcast_at=COALESCE(broadcast_at,now()),
-            worker_lease_until=NULL,worker_last_error=NULL,
-            next_attempt_at=now()+interval '30 seconds',updated_at=now()
-        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')`;
+            worker_lease_until=NULL,worker_lease_token=NULL,
+            worker_last_error=NULL,next_attempt_at=now()+interval '30 seconds',
+            updated_at=now()
+        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')
+          AND worker_lease_token=${row.worker_lease_token}`;
       return true;
     }
     return false;
