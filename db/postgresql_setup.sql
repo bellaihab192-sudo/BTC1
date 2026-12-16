@@ -55,7 +55,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/023_seed_native_btc_network.sql
 \ir ../migrations/024_native_btc_withdrawal_worker.sql
 
-DO $
+DO $bootstrap_verify$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
      OR to_regclass('public.auth_sessions') IS NULL
@@ -105,6 +105,6 @@ BEGIN
     RAISE EXCEPTION 'BTC Exchange PostgreSQL schema verification failed';
   END IF;
 END;
-$$;
+$bootstrap_verify$;
 
 SELECT 'btc_exchange core, exchange, multichain, staking, and withdrawal schemas initialized' AS result;
