@@ -39,6 +39,13 @@ header{background:rgba(7,12,21,.84);backdrop-filter:blur(20px);border-color:#719
 @media(max-width:520px){#btc3d-stage{opacity:.48}.btc-hero{padding:30px 17px}.btc-hero h1{font-size:40px}.btc-quick{padding:15px}.btc-proof{padding:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btc-hero *{animation:none!important;transition:none!important}}
 
+
+#chart{position:relative;min-height:270px;height:clamp(270px,34vw,390px);padding:8px;overflow:hidden}
+#marketCandles{display:block;width:100%;height:100%}
+#chartEmpty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;pointer-events:none}
+#chartEmpty[hidden]{display:none}
+#chartTimeframes .tab{cursor:pointer}
+.bookrow{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -141,7 +148,7 @@ header{background:rgba(7,12,21,.84);backdrop-filter:blur(20px);border-color:#719
 </section>
 <div class="layout">
 <div class="left">
-<section class="panel"><div class="tabs"><button class="tab active">السوق</button><button class="tab">1د</button><button class="tab">15د</button><button class="tab">1س</button><button class="tab">4س</button><button class="tab">1ي</button></div><div class="chart" id="chart">لا توجد بيانات شموع سوقية موثقة بعد.<br>سيظهر الرسم البياني بعد توصيل مزود بيانات التداول الفعلية.</div><div style="margin-top:16px"><h2>سجل آخر الصفقات المنفذة</h2><div style="overflow:auto"><table class="table"><thead><tr><th>الزوج</th><th>السعر</th><th>الكمية</th><th>رسوم المشتري</th><th>رسوم البائع</th><th>الوقت</th></tr></thead><tbody id="trades"><tr><td colspan="6" class="empty">لا توجد صفقات منفذة مسجلة.</td></tr></tbody></table></div><p class="muted" style="font-size:11px">الرسوم المعروضة هي القيم المسجلة في دفتر الصفقات. لا يتم افتراض نسبة رسوم أو خصمها دون إعداد معتمد.</p></div></section>
+<section class="panel"><div class="tabs" id="chartTimeframes"><button class="tab active" type="button" data-timeframe="60">1د</button><button class="tab" type="button" data-timeframe="900">15د</button><button class="tab" type="button" data-timeframe="3600">1س</button><button class="tab" type="button" data-timeframe="14400">4س</button><button class="tab" type="button" data-timeframe="86400">1ي</button></div><div class="chart" id="chart"><canvas id="marketCandles" aria-label="رسم شموع من الصفقات المنفذة فعلياً"></canvas><div id="chartEmpty" class="muted">لا توجد صفقات منفذة كافية لبناء شموع سوقية موثقة.</div></div><div style="margin-top:16px"><h2>سجل آخر الصفقات المنفذة</h2><div style="overflow:auto"><table class="table"><thead><tr><th>الزوج</th><th>السعر</th><th>الكمية</th><th>رسوم المشتري</th><th>رسوم البائع</th><th>الوقت</th></tr></thead><tbody id="trades"><tr><td colspan="6" class="empty">لا توجد صفقات منفذة مسجلة.</td></tr></tbody></table></div><p class="muted" style="font-size:11px">الرسوم المعروضة هي القيم المسجلة في دفتر الصفقات. لا يتم افتراض نسبة رسوم أو خصمها دون إعداد معتمد.</p></div></section>
 <section class="panel" style="margin-top:14px"><h2>متابعة أوامرك</h2><div style="overflow:auto"><table class="table"><thead><tr><th>الزوج</th><th>النوع</th><th>السعر</th><th>الكمية</th><th>المنفذ</th><th>الحالة</th><th>آخر تحديث</th></tr></thead><tbody id="myOrders"><tr><td colspan="7" class="empty">سجّل الدخول لعرض أوامرك.</td></tr></tbody></table></div><div style="overflow:auto;margin-top:12px"><h3>صفقات حسابك</h3><table class="table"><thead><tr><th>الزوج</th><th>الجانب</th><th>السعر</th><th>الكمية</th><th>الرسوم المسجلة</th><th>الوقت</th></tr></thead><tbody id="myTrades"><tr><td colspan="6" class="empty">سجّل الدخول لعرض صفقاتك.</td></tr></tbody></table></div></section>
 <section class="panel"><h2>دفتر الأوامر</h2><div class="bookhead"><span>السعر (USD)</span><span>الكمية</span><span>الإجمالي</span></div><div id="asks" class="empty">لا يوجد دفتر أوامر متصل.</div><div class="bookrow" style="font-size:18px;font-weight:800;color:var(--gold);border-block:1px solid var(--line)"><span id="mid">—</span><span>—</span><span>—</span></div><div id="bids" class="empty">لا يوجد دفتر أوامر متصل.</div></section>
 </div>
@@ -398,4 +405,40 @@ amount?.addEventListener('input',quote);quote();
 })();
 </script>
 
+
+<script>
+(()=> {
+ const canvas=document.getElementById("marketCandles"),empty=document.getElementById("chartEmpty");
+ if(!canvas||!empty)return;
+ const ctx=canvas.getContext("2d");let interval=60,lastTrades=[];
+ const formatPrice=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:8});
+ function candles(trades){
+  const sorted=(trades||[]).filter(t=>Number(t.price)>0&&Number(t.quantity)>0&&t.createdAt&&Number.isFinite(Date.parse(t.createdAt))).slice().sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+  const buckets=new Map();
+  for(const t of sorted){const stamp=Math.floor(Date.parse(t.createdAt)/1000/interval)*interval;let c=buckets.get(stamp);const p=Number(t.price);if(!c)buckets.set(stamp,{time:stamp,open:p,high:p,low:p,close:p,volume:Number(t.quantity)});else{c.high=Math.max(c.high,p);c.low=Math.min(c.low,p);c.close=p;c.volume+=Number(t.quantity);}}
+  return [...buckets.values()].slice(-80);
+ }
+ function draw(){
+  const data=candles(lastTrades),w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.max(1,Math.floor(w*dpr));canvas.height=Math.max(1,Math.floor(h*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  if(data.length<2){empty.hidden=false;empty.textContent=data.length?"توجد صفقة واحدة فقط؛ نحتاج صفقات إضافية لبناء مخطط شموع.":"لا توجد صفقات منفذة كافية لبناء شموع سوقية موثقة.";return;}
+  empty.hidden=true;
+  const pad={l:12,r:74,t:18,b:25},cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+  const lo=Math.min(...data.map(x=>x.low)),hi=Math.max(...data.map(x=>x.high)),range=hi-lo||Math.max(hi*.002,1e-8);
+  const y=p=>pad.t+(hi-p)/range*ch,step=cw/data.length,bw=Math.max(2,Math.min(12,step*.58));
+  ctx.font="10px system-ui";ctx.textAlign="right";ctx.fillStyle="#91a4be";ctx.strokeStyle="rgba(140,170,210,.13)";
+  for(let i=0;i<=4;i++){const yy=pad.t+ch*i/4;ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.fillText(formatPrice(hi-range*i/4),w-5,yy+3);}
+  data.forEach((c,i)=>{const x=pad.l+step*(i+.5),up=c.close>=c.open;ctx.strokeStyle=up?"#42c99a":"#ef6575";ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const top=y(Math.max(c.open,c.close)),bottom=y(Math.min(c.open,c.close));ctx.fillRect(x-bw/2,top,bw,Math.max(1,bottom-top));});
+  ctx.textAlign="left";ctx.fillStyle="#91a4be";const first=data[0].time,last=data[data.length-1].time;ctx.fillText(new Date(first*1000).toLocaleString(),pad.l,h-6);ctx.textAlign="right";ctx.fillText(new Date(last*1000).toLocaleTimeString(),w-pad.r,h-6);
+ }
+ async function refresh(){
+  const market=document.getElementById("marketSelect")?.value;if(!market){lastTrades=[];draw();return;}
+  try{const r=await fetch("/api/v1/exchange/trades?market="+encodeURIComponent(market),{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error("unavailable");const d=await r.json();lastTrades=d.trades||[];draw();}
+  catch{lastTrades=[];draw();empty.textContent="تعذر تحميل الصفقات المنفذة؛ لا يتم توليد بيانات سعرية اصطناعية.";}
+ }
+ document.getElementById("chartTimeframes")?.addEventListener("click",e=>{const b=e.target.closest("[data-timeframe]");if(!b)return;interval=Number(b.dataset.timeframe);document.querySelectorAll("#chartTimeframes [data-timeframe]").forEach(x=>x.classList.toggle("active",x===b));draw();});
+ document.getElementById("marketSelect")?.addEventListener("change",refresh);
+ window.addEventListener("resize",draw,{passive:true});refresh();setInterval(refresh,15000);
+})();
+</script>
 </body></html>
