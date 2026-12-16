@@ -43,12 +43,19 @@ WHERE NOT EXISTS (
 \ir ../migrations/012_link_btc_payouts_to_mining_rewards.sql
 \ir ../migrations/013_network_mining_conversion_policy.sql
 \ir ../migrations/014_bitcoin_mainnet_reserve_utxos.sql
+\ir ../migrations/014a_native_network_reserve_addresses.sql
 \ir ../migrations/015_native_network_reserve_sync.sql
 \ir ../migrations/016_dex_native_reserve_backing.sql
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
+\ir ../migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql
+\ir ../migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql
+\ir ../migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql
+\ir ../migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql
+\ir ../migrations/023_seed_native_btc_network.sql
+\ir ../migrations/024_native_btc_withdrawal_worker.sql
 
-DO $$
+DO $
 BEGIN
   IF to_regclass('public.app_users') IS NULL
      OR to_regclass('public.auth_sessions') IS NULL
@@ -73,6 +80,13 @@ BEGIN
      OR to_regclass('public.network_mining_rewards') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NULL
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
+     OR to_regclass('public.native_network_reserve_addresses') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawals') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_events') IS NULL
+     OR to_regclass('public.native_btc_withdrawal_worker_queue_idx') IS NULL
+     OR to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal(uuid,bigint)') IS NULL
+     OR to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal_exact(uuid,bigint,jsonb)') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
@@ -93,6 +107,4 @@ BEGIN
 END;
 $$;
 
-SELECT 'btc_exchange core, exchange, multichain, and staking schemas initialized' AS result;
-\ir ../migrations/023_seed_native_btc_network.sql
-\ir ../migrations/024_native_btc_withdrawal_worker.sql
+SELECT 'btc_exchange core, exchange, multichain, staking, and withdrawal schemas initialized' AS result;
