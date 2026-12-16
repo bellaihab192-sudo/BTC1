@@ -5,6 +5,8 @@ import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions, createUserNativeWithdrawalRequest } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { reviewNativeWithdrawalRequest } from "./exchange-service.js";
+import { startNativeBtcWithdrawalWorker } from "./native-btc-withdrawal-worker.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -161,6 +163,24 @@ Bun.serve({
   hostname:"0.0.0.0",port:PORT,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/internal/custody/native-withdrawals/") && url.pathname.endsWith("/review")) {
+      if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
+      const expected = Bun.env.BTC_NATIVE_WITHDRAWAL_REVIEW_TOKEN || "";
+      const supplied = req.headers.get("x-custody-review-token") || "";
+      if (!expected || supplied !== expected) return Response.json({error:"custody reviewer authorization required"},{status:401,headers:noStore});
+      const match = url.pathname.match(/^\/internal\/custody\/native-withdrawals\/([0-9a-f-]{36})\/review$/i);
+      if (!match) return Response.json({error:"invalid withdrawal request id"},{status:400,headers:noStore});
+      const raw = await req.text();
+      if (!raw || raw.length > 2048) return Response.json({error:"invalid request size"},{status:413,headers:noStore});
+      let body;
+      try { body = JSON.parse(raw); } catch { return Response.json({error:"invalid JSON"},{status:400,headers:noStore}); }
+      try {
+        const result = await reviewNativeWithdrawalRequest({requestId:match[1],decision:body?.decision,note:body?.note});
+        return Response.json(result,{headers:noStore});
+      } catch (error) {
+        return Response.json({error:error?.message || "review failed"},{status:error?.status || 500,headers:noStore});
+      }
+    }
     if (url.pathname === "/internal/observer/bitcoin/events") {
       if (req.method !== "POST") return Response.json({error:"POST required"},{status:405,headers:noStore});
       const supplied=(req.headers.get("authorization") || "").replace(/^Bearer\s+/i,"");
@@ -538,3 +558,4 @@ Bun.serve({
 // Bitcoin Mainnet customer receive-address allocation is authenticated and xpub-only.
 startBitcoinMainnetObservationSync();
 startNativeNetworkReserveSync();
+startNativeBtcWithdrawalWorker();
