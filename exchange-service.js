@@ -488,12 +488,12 @@ async function releaseNativeWithdrawalFunds(tx, row, referenceType, note) {
     {accountId:locked,assetKey:"btc-native",amount:-total},
     {accountId:available,assetKey:"btc-native",amount:total}
   ]);
-  await tx\`UPDATE multichain_withdrawal_requests
+  await tx`UPDATE multichain_withdrawal_requests
     SET status='rejected',ledger_journal_id=\${journalId},review_note=\${note},updated_at=now()
-    WHERE id=\${row.id}\`;
-  await tx\`INSERT INTO custody_audit_events
+    WHERE id=\${row.id}`;
+  await tx`INSERT INTO custody_audit_events
     (subject_type,subject_id,action,outcome,details)
-    VALUES ('withdrawal',\${row.id}::text,\${referenceType},'rejected',\${tx.json({note})})\`;
+    VALUES ('withdrawal',\${row.id}::text,\${referenceType},'rejected',\${tx.json({note})})`;
 }
 
 export async function reviewNativeWithdrawalRequest({ requestId, decision, note = "" }) {
@@ -504,10 +504,10 @@ export async function reviewNativeWithdrawalRequest({ requestId, decision, note 
   const safeNote = typeof note === "string" ? note.trim().slice(0,500) : "";
   const client = db();
   return client.begin(async tx => {
-    const rows = await tx\`SELECT id,user_id,amount_base_units::text,fee_base_units::text,status
+    const rows = await tx`SELECT id,user_id,amount_base_units::text,fee_base_units::text,status
       FROM multichain_withdrawal_requests
       WHERE id=\${requestId} AND network_id='btc-native' AND asset_id='btc-native'
-      FOR UPDATE\`;
+      FOR UPDATE`;
     const row = rows[0];
     if (!row) throw Object.assign(new Error("native BTC withdrawal request not found"),{status:404});
     if (row.status !== "requested")
@@ -516,12 +516,12 @@ export async function reviewNativeWithdrawalRequest({ requestId, decision, note 
       await releaseNativeWithdrawalFunds(tx,row,"native_withdrawal_rejected",safeNote || "rejected by custody reviewer");
       return {requestId,status:"rejected",fundsReleased:true};
     }
-    await tx\`UPDATE multichain_withdrawal_requests
+    await tx`UPDATE multichain_withdrawal_requests
       SET status='approved',review_note=\${safeNote},updated_at=now()
-      WHERE id=\${requestId}\`;
-    await tx\`INSERT INTO custody_audit_events
+      WHERE id=\${requestId}`;
+    await tx`INSERT INTO custody_audit_events
       (subject_type,subject_id,action,outcome,details)
-      VALUES ('withdrawal',\${requestId},'native_withdrawal_approved','accepted',\${tx.json({note:safeNote})})\`;
+      VALUES ('withdrawal',\${requestId},'native_withdrawal_approved','accepted',\${tx.json({note:safeNote})})`;
     return {requestId,status:"approved",fundsReleased:false};
   });
 }
@@ -530,17 +530,17 @@ export async function failNativeWithdrawalBeforeBroadcast({ requestId, errorCode
   const safeCode = String(errorCode || "node_rejected_transaction").slice(0,120);
   const client = db();
   return client.begin(async tx => {
-    const rows = await tx\`SELECT id,user_id,amount_base_units::text,fee_base_units::text,status
+    const rows = await tx`SELECT id,user_id,amount_base_units::text,fee_base_units::text,status
       FROM multichain_withdrawal_requests
       WHERE id=\${requestId} AND network_id='btc-native'
-      FOR UPDATE\`;
+      FOR UPDATE`;
     const row = rows[0];
     if (!row || row.status !== "broadcasting") return false;
     await releaseNativeWithdrawalFunds(tx,row,"native_withdrawal_failed_before_broadcast",safeCode);
-    await tx\`UPDATE multichain_withdrawal_requests
+    await tx`UPDATE multichain_withdrawal_requests
       SET status='failed',txid=NULL,signed_transaction=NULL,worker_lease_until=NULL,
           worker_last_error=\${safeCode},updated_at=now()
-      WHERE id=\${requestId}\`;
+      WHERE id=\${requestId}`;
     return true;
   });
 }
