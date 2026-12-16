@@ -94,3 +94,5 @@ END;
 $$;
 
 SELECT 'btc_exchange core, exchange, multichain, and staking schemas initialized' AS result;
+\ir ../migrations/023_seed_native_btc_network.sql
+\ir ../migrations/024_native_btc_withdrawal_worker.sql
