@@ -278,7 +278,18 @@ export function startNativeBtcWithdrawalWorker() {
             WHERE id=\${row.id} AND status='broadcast' AND txid=\${row.txid}\`;
         }
       } catch (error) {
-        if (error.status !== 404) console.error("Native BTC confirmation check failed:",error.message);
+        if (error.status === 404) {
+          // A node restart may drop a mempool entry. Re-submit the exact
+          // persisted signed transaction; never construct a replacement tx.
+          await sql`UPDATE multichain_withdrawal_requests
+            SET status='broadcasting',worker_lease_until=NULL,
+                next_attempt_at=now()+interval '30 seconds',
+                worker_last_error='txid not present in node mempool or chain; retrying identical signed transaction',
+                updated_at=now()
+            WHERE id=${row.id} AND status='broadcast' AND txid=${row.txid}`;
+        } else {
+          console.error("Native BTC confirmation check failed:",error.message);
+        }
       }
     }
   }
