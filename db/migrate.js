@@ -60,6 +60,7 @@ try {
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='signed_transaction') AS native_withdrawal_signed_tx,
       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='worker_lease_until') AS native_withdrawal_worker_lease,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='worker_lease_token') AS native_withdrawal_worker_lease_token,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
