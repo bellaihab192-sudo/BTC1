@@ -165,7 +165,7 @@ export function startNativeBtcWithdrawalWorker() {
       await tx`UPDATE multichain_withdrawal_requests
         SET status='broadcasting',worker_attempts=worker_attempts+1,
             worker_lease_until=now()+interval '2 minutes',updated_at=now()
-        WHERE id=\${row.id}`;
+        WHERE id=${row.id}`;
       row.worker_attempts += 1;
       return row;
     });
@@ -174,10 +174,10 @@ export function startNativeBtcWithdrawalWorker() {
   async function saveSigned(row, signed, tx) {
     await sql`
       UPDATE multichain_withdrawal_requests
-      SET signed_transaction=\${sql.json(tx)},txid=\${signed.txid},
+      SET signed_transaction=${sql.json(tx)},txid=${signed.txid},
           worker_last_error=NULL,worker_lease_until=now()+interval '2 minutes',
           updated_at=now()
-      WHERE id=\${row.id} AND status='broadcasting'`;
+      WHERE id=${row.id} AND status='broadcasting'`;
     row.signed_transaction = tx;
     row.txid = signed.txid;
   }
@@ -185,18 +185,18 @@ export function startNativeBtcWithdrawalWorker() {
   async function finalizeKnown(row, state) {
     if (state.status === "confirmed") {
       await sql`UPDATE multichain_withdrawal_requests
-        SET status='confirmed',txid=\${row.txid},confirmed_at=now(),
+        SET status='confirmed',txid=${row.txid},confirmed_at=now(),
             worker_lease_until=NULL,worker_last_error=NULL,updated_at=now()
-        WHERE id=\${row.id} AND status IN ('broadcasting','broadcast')`;
+        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')`;
       return true;
     }
     if (state.status === "pending") {
       await sql`UPDATE multichain_withdrawal_requests
-        SET status='broadcast',txid=\${row.txid},
+        SET status='broadcast',txid=${row.txid},
             broadcast_at=COALESCE(broadcast_at,now()),
             worker_lease_until=NULL,worker_last_error=NULL,
             next_attempt_at=now()+interval '30 seconds',updated_at=now()
-        WHERE id=\${row.id} AND status IN ('broadcasting','broadcast')`;
+        WHERE id=${row.id} AND status IN ('broadcasting','broadcast')`;
       return true;
     }
     return false;
@@ -254,7 +254,7 @@ export function startNativeBtcWithdrawalWorker() {
             last_broadcast_attempt_at=now(),worker_lease_until=NULL,
             worker_last_error=NULL,next_attempt_at=now()+interval '30 seconds',
             updated_at=now()
-        WHERE id=\${row.id} AND status='broadcasting'`;
+        WHERE id=${row.id} AND status='broadcasting'`;
     } catch (error) {
       if (error.status === 400) {
         await failNativeWithdrawalBeforeBroadcast({requestId:row.id,errorCode:"node_rejected_signed_transaction",leaseToken:row.worker_lease_token});
@@ -275,7 +275,7 @@ export function startNativeBtcWithdrawalWorker() {
         if (state.status === "confirmed") {
           await sql`UPDATE multichain_withdrawal_requests
             SET status='confirmed',confirmed_at=now(),updated_at=now()
-            WHERE id=\${row.id} AND status='broadcast' AND txid=\${row.txid}`;
+            WHERE id=${row.id} AND status='broadcast' AND txid=${row.txid}`;
         }
       } catch (error) {
         if (error.status === 404) {
@@ -298,10 +298,10 @@ export function startNativeBtcWithdrawalWorker() {
     const message = String(error?.message || error || "worker error").slice(0,500);
     const seconds = delaySeconds(row.worker_attempts || 1);
     await sql`UPDATE multichain_withdrawal_requests
-      SET worker_lease_until=NULL,worker_last_error=\${message},
-          next_attempt_at=now()+(\${seconds} * interval '1 second'),
+      SET worker_lease_until=NULL,worker_last_error=${message},
+          next_attempt_at=now()+(${seconds} * interval '1 second'),
           updated_at=now()
-      WHERE id=\${row.id} AND status='broadcasting'`;
+      WHERE id=${row.id} AND status='broadcasting'`;
     console.error("Native BTC withdrawal deferred:",row.id,message);
   }
 
