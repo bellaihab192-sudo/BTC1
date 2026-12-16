@@ -260,12 +260,15 @@ export function startNativeBtcWithdrawalWorker() {
         body:JSON.stringify(row.signed_transaction)
       });
       if (accepted.txid !== row.txid) throw new Error("node broadcast returned a different transaction id");
-      await sql`UPDATE multichain_withdrawal_requests
+      const updated = await sql`UPDATE multichain_withdrawal_requests
         SET status='broadcast',broadcast_at=COALESCE(broadcast_at,now()),
-            last_broadcast_attempt_at=now(),worker_lease_until=NULL,
+            last_broadcast_attempt_at=now(),worker_lease_until=NULL,worker_lease_token=NULL,
             worker_last_error=NULL,next_attempt_at=now()+interval '30 seconds',
             updated_at=now()
-        WHERE id=${row.id} AND status='broadcasting'`;
+        WHERE id=${row.id} AND status='broadcasting'
+          AND worker_lease_token=${row.worker_lease_token}
+        RETURNING id`;
+      if (!updated.length) throw new Error("withdrawal worker lease lost after node broadcast");
     } catch (error) {
       if (error.status === 400) {
         await failNativeWithdrawalBeforeBroadcast({requestId:row.id,errorCode:"node_rejected_signed_transaction",leaseToken:row.worker_lease_token});
@@ -309,10 +312,11 @@ export function startNativeBtcWithdrawalWorker() {
     const message = String(error?.message || error || "worker error").slice(0,500);
     const seconds = delaySeconds(row.worker_attempts || 1);
     await sql`UPDATE multichain_withdrawal_requests
-      SET worker_lease_until=NULL,worker_last_error=${message},
+      SET worker_lease_until=NULL,worker_lease_token=NULL,worker_last_error=${message},
           next_attempt_at=now()+(${seconds} * interval '1 second'),
           updated_at=now()
-      WHERE id=${row.id} AND status='broadcasting'`;
+      WHERE id=${row.id} AND status='broadcasting'
+        AND worker_lease_token=${row.worker_lease_token}`;
     console.error("Native BTC withdrawal deferred:",row.id,message);
   }
 
