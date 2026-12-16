@@ -42,6 +42,8 @@ try {
     new URL("../migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql", import.meta.url),
     new URL("../migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql", import.meta.url),
     new URL("../migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql", import.meta.url),
+    new URL("../migrations/023_seed_native_btc_network.sql", import.meta.url),
+    new URL("../migrations/024_native_btc_withdrawal_worker.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
