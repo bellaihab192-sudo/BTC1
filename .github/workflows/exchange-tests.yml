@@ -191,6 +191,16 @@ jobs:
           bun test 2>&1 | tee /tmp/postgres-bun-test.log
           test_status=${PIPESTATUS[0]}
           exit "$test_status"
+      - name: Exercise complete PostgreSQL bootstrap script
+        env:
+          PGPASSWORD: btc-ci-password
+          POSTGRES_ADMIN_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/postgres
+        run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify complete bootstrap withdrawal schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: |
+          psql -h 127.0.0.1 -U btc -d btc_exchange -v ON_ERROR_STOP=1 -c "DO \\\$\\\$ BEGIN IF to_regclass('public.native_network_reserve_addresses') IS NULL OR to_regclass('public.bitcoin_mainnet_withdrawals') IS NULL OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL OR to_regclass('public.native_btc_withdrawal_worker_queue_idx') IS NULL THEN RAISE EXCEPTION 'complete bootstrap withdrawal schema is missing'; END IF; END \\\$\\\$;"
       - name: Upload PostgreSQL test log
         if: always()
         uses: actions/upload-artifact@v4
