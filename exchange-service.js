@@ -382,6 +382,102 @@ export async function listUserDeposits(userId, limit = 50) {
   `;
 }
 
+
+export function validateNativeWithdrawalRequest({ destinationAddress, amountBaseUnits, idempotencyKey }) {
+  if (typeof destinationAddress !== "string" || !/^btc[0-9a-f]{64}$/.test(destinationAddress)) {
+    throw Object.assign(new Error("a valid native BTC destination address is required"), { status: 400 });
+  }
+  if (typeof amountBaseUnits !== "string" || !/^[1-9][0-9]{0,77}$/.test(amountBaseUnits)) {
+    throw Object.assign(new Error("amountBaseUnits must be a positive integer string"), { status: 400 });
+  }
+  if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
+    throw Object.assign(new Error("a valid Idempotency-Key header is required"), { status: 400 });
+  }
+  return { destinationAddress, amount: BigInt(amountBaseUnits), idempotencyKey };
+}
+
+export async function createUserNativeWithdrawalRequest({ userId, destinationAddress, amountBaseUnits, idempotencyKey }) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const request = validateNativeWithdrawalRequest({ destinationAddress, amountBaseUnits, idempotencyKey });
+  const configuredFee = Bun.env.BTC_NATIVE_WITHDRAWAL_FEE_BASE_UNITS || "";
+  if (!/^(0|[1-9][0-9]{0,77})$/.test(configuredFee)) {
+    throw Object.assign(new Error("native BTC withdrawal fee policy is not configured"), { status: 503 });
+  }
+  const fee = BigInt(configuredFee);
+  const total = request.amount + fee;
+  if (total > 21000000n * 100000000n) {
+    throw Object.assign(new Error("withdrawal amount exceeds native BTC supply bounds"), { status: 400 });
+  }
+
+  const client = db();
+  return client.begin(async tx => {
+    const prior = await tx`
+      SELECT id::text AS id, destination_address AS "destinationAddress",
+        amount_base_units::text AS "amountBaseUnits", fee_base_units::text AS "feeBaseUnits",
+        status, txid, created_at AS "createdAt"
+      FROM multichain_withdrawal_requests
+      WHERE user_id=${userId} AND idempotency_key=${request.idempotencyKey}
+      LIMIT 1 FOR UPDATE
+    `;
+    if (prior[0]) {
+      if (prior[0].destinationAddress !== request.destinationAddress ||
+          prior[0].amountBaseUnits !== request.amount.toString() ||
+          prior[0].feeBaseUnits !== fee.toString()) {
+        throw Object.assign(new Error("Idempotency-Key was already used for a different withdrawal"), { status: 409 });
+      }
+      return { request: prior[0], created: false, broadcasted: false };
+    }
+
+    const readiness = await tx`
+      SELECT n.id
+      FROM exchange_networks n
+      JOIN exchange_assets a ON a.id=n.native_asset_id
+      JOIN native_network_reserve_addresses r
+        ON r.network_id=n.id AND r.address_role='bridge_reserve'
+      JOIN LATERAL (
+        SELECT status,node_network_status,finished_at
+        FROM native_network_reserve_sync_runs
+        WHERE network_id=n.id ORDER BY started_at DESC LIMIT 1
+      ) s ON TRUE
+      WHERE n.id='btc-native' AND n.family='bitcoin'
+        AND n.chain_id='btc-mainnet-v10' AND n.native_asset_id='btc-native'
+        AND a.decimals=8 AND n.withdrawal_enabled=TRUE
+        AND r.verification_status='verified'
+        AND r.last_verified_at > now()-interval '2 minutes'
+        AND s.status='succeeded' AND s.node_network_status='mainnet_active'
+        AND s.finished_at > now()-interval '2 minutes'
+      LIMIT 1
+    `;
+    if (!readiness.length) {
+      throw Object.assign(new Error("native BTC withdrawals are disabled until the launched mainnet and reserve are freshly verified"), { status: 409 });
+    }
+
+    const available = await account(tx,userId,"btc-native","user_available");
+    const locked = await account(tx,userId,"btc-native","user_locked");
+    const balance = await availableBalance(tx,available,"btc-native");
+    if (balance < total) {
+      throw Object.assign(new Error("insufficient available BTC balance including the network fee"), { status: 409 });
+    }
+
+    const [inserted] = await tx`
+      INSERT INTO multichain_withdrawal_requests
+        (user_id,asset_id,network_id,destination_address,amount_base_units,
+         fee_base_units,status,idempotency_key)
+      VALUES (${userId},'btc-native','btc-native',${request.destinationAddress},
+        ${request.amount.toString()},${fee.toString()},'requested',${request.idempotencyKey})
+      RETURNING id, id::text AS "requestId", destination_address AS "destinationAddress",
+        amount_base_units::text AS "amountBaseUnits", fee_base_units::text AS "feeBaseUnits",
+        status, created_at AS "createdAt"
+    `;
+    const journalId = await journal(tx,"multichain_withdrawal",inserted.id,[
+      { accountId: available, assetKey: "btc-native", amount: -total },
+      { accountId: locked, assetKey: "btc-native", amount: total }
+    ]);
+    await tx`UPDATE multichain_withdrawal_requests SET ledger_journal_id=${journalId},updated_at=now() WHERE id=${inserted.id}`;
+    return { request: inserted, created: true, broadcasted: false };
+  });
+}
+
 export async function listUserWithdrawals(userId, limit = 50) {
   const client = db();
   return client`
