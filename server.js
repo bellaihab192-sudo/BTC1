@@ -5,6 +5,7 @@ import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { createUserNativeWithdrawalRequest } from "./exchange-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -405,6 +406,21 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 4096) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const result = await createUserNativeWithdrawalRequest({
+            userId:auth.user.id,
+            destinationAddress:body?.destinationAddress,
+            amountBaseUnits:body?.amountBaseUnits,
+            idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json(result,{status:result.created?201:200,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
