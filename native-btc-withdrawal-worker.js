@@ -162,11 +162,14 @@ export function startNativeBtcWithdrawalWorker() {
         FOR UPDATE SKIP LOCKED LIMIT 1`;
       if (!rows.length) return null;
       const row = rows[0];
-      await tx`UPDATE multichain_withdrawal_requests
+      const [lease] = await tx`UPDATE multichain_withdrawal_requests
         SET status='broadcasting',worker_attempts=worker_attempts+1,
-            worker_lease_until=now()+interval '2 minutes',updated_at=now()
-        WHERE id=${row.id}`;
+            worker_lease_until=now()+interval '2 minutes',
+            worker_lease_token=gen_random_uuid(),updated_at=now()
+        WHERE id=${row.id}
+        RETURNING worker_lease_token::text AS token`;
       row.worker_attempts += 1;
+      row.worker_lease_token = lease.token;
       return row;
     });
   }
