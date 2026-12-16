@@ -30,7 +30,7 @@ jobs:
           const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(match => match[1]).filter(source => source.trim());
           if (scripts.length < 2) throw new Error('Expected embedded exchange scripts were not found');
-          scripts.forEach((source, index) => new vm.Script(source, { filename: `exchange-inline-\${index + 1}.js` }));
+          scripts.forEach((source, index) => new vm.Script(source, { filename: `exchange-inline-${index + 1}.js` }));
           const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
           const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
           if (duplicates.length) throw new Error('Duplicate HTML ids: ' + [...new Set(duplicates)].join(', '));
@@ -38,5 +38,5 @@ jobs:
             if (!ids.includes(required)) throw new Error('Missing required exchange UI element: ' + required);
           }
           if (!html.includes('/api/v1/exchange/orders')) throw new Error('Existing order API integration missing');
-          console.log(`Validated \${scripts.length} inline scripts and \${ids.length} unique HTML ids.`);
+          console.log(`Validated ${scripts.length} inline scripts and ${ids.length} unique HTML ids.`);
           NODE
