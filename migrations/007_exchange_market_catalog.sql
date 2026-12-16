@@ -18,7 +18,7 @@ VALUES
   ('btc-native','Bitcoin Native Network','bitcoin','btc-mainnet-v10','btc-native',100,FALSE,FALSE,FALSE)
 ON CONFLICT (id) DO NOTHING;
 
-DO $
+DO $network_seed$
 DECLARE
   configured RECORD;
 BEGIN
@@ -37,7 +37,7 @@ BEGIN
     RAISE EXCEPTION 'Bitcoin Mainnet exchange network identity conflicts with canonical mainnet';
   END IF;
 END;
-$;
+$network_seed$;
 
 -- Seed the first supported BTC-native quote pairs as disabled catalogue entries.
 -- These are market definitions only: no price, liquidity, or trading permission is implied.
