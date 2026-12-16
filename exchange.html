@@ -10,11 +10,65 @@
 header{border-bottom:1px solid var(--line);background:#090e19;position:sticky;top:0;z-index:5}.nav{max-width:1440px;margin:auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}.brand{font-weight:900;color:var(--gold);font-size:18px}.navlinks{display:flex;gap:18px;color:#d3dbea}.navlinks a:hover{color:var(--gold)}
 main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}.title{font-size:25px;font-weight:850}.muted{color:var(--muted)}.status{border:1px solid #765b22;background:#2a230f;color:#f6d995;padding:8px 12px;border-radius:9px;font-size:12px}
 .marketbar{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}.metric,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px}.metric{padding:14px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:20px;margin-top:7px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}.left{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px;align-items:start}.panel{padding:15px;min-width:0}.panel h2{font-size:15px;margin:0 0 12px}.chart{height:330px;display:flex;align-items:center;justify-content:center;border:1px dashed #40516a;border-radius:10px;color:var(--muted);text-align:center;padding:20px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tab{background:#1c2a40;color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:8px}.tab.active{border-color:var(--gold);color:var(--gold)}.bookhead,.bookrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 0;font-size:12px}.bookhead{color:var(--muted);border-bottom:1px solid var(--line)}.bookrow span:nth-child(2),.bookrow span:nth-child(3),.bookhead span:nth-child(2),.bookhead span:nth-child(3){text-align:left}.empty{color:var(--muted);padding:20px 0;text-align:center;font-size:12px}.tradeform label{display:block;color:var(--muted);font-size:12px;margin:12px 0 6px}.tradeform input,.tradeform select{width:100%;padding:11px;background:#0a1220;border:1px solid var(--line);border-radius:8px;color:var(--text)}.tradebtn{width:100%;padding:12px;margin-top:14px;background:#465064;color:#c6ccd5;border:0;border-radius:8px;font-weight:800;cursor:not-allowed}.table{width:100%;border-collapse:collapse;font-size:12px}.table th,.table td{text-align:right;padding:10px 7px;border-bottom:1px solid var(--line)}.table th{color:var(--muted);font-weight:500}.notice{margin-top:14px;padding:14px;border:1px solid #765b22;background:#2a230f;color:#f6d995;border-radius:11px;line-height:1.8;font-size:12px}.green{color:var(--green)}.red{color:var(--red)}@media(max-width:1000px){.layout{grid-template-columns:1fr}.left{grid-template-columns:minmax(0,1fr) 270px}}@media(max-width:700px){.left{grid-template-columns:1fr}.marketbar{grid-template-columns:repeat(2,1fr)}.chart{height:230px}.nav{padding:12px 14px}.navlinks{gap:11px;font-size:12px}}
+
+/* BTC CEX 3D visual layer */
+:root{--btc-blue:#345d9d;--btc-cyan:#70b8ff;--glass:rgba(13,20,34,.72);--glass-line:rgba(130,174,232,.22)}
+html{scroll-behavior:smooth}body{background:radial-gradient(ellipse at 50% -12%,#1b3152 0,transparent 48%),#080d17;isolation:isolate}
+#btc3d-stage{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;opacity:.92}
+#btc3d-canvas{width:100%;height:100%;display:block}
+.btc-hero{position:relative;min-height:min(720px,82vh);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(290px,.7fr);gap:28px;align-items:center;padding:76px clamp(20px,5vw,76px);margin:8px 0 28px;overflow:hidden;border:1px solid var(--glass-line);border-radius:28px;background:linear-gradient(110deg,rgba(7,13,24,.88),rgba(10,20,36,.42) 58%,rgba(24,46,78,.18));box-shadow:0 28px 100px #0008,inset 0 1px #ffffff12;backdrop-filter:blur(8px)}
+.btc-hero-copy{position:relative;z-index:1;max-width:760px}.btc-eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 12px;border:1px solid #6d9bd455;border-radius:999px;background:#10213a99;color:#a9d0ff;font-size:11px;font-weight:800;letter-spacing:1.7px}
+.btc-eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#65b6ff;box-shadow:0 0 15px #65b6ff}
+.btc-hero h1{font-size:clamp(38px,6.4vw,82px);line-height:1.04;letter-spacing:-2px;margin:22px 0 18px;max-width:800px}.btc-hero h1 em{font-style:normal;color:#83baff;text-shadow:0 0 35px #3f82d955}
+.btc-hero p{max-width:620px;color:#b4c1d4;font-size:15px;line-height:1.9}
+.btc-hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}.btc-hero-actions a{padding:13px 19px;border-radius:11px;font-weight:800;border:1px solid #4f83c5;background:linear-gradient(135deg,#477dc1,#234b80);box-shadow:0 8px 28px #24538b55}.btc-hero-actions a.secondary{background:#ffffff08;border-color:#ffffff26;color:#dce9fa}
+.btc-quick{position:relative;z-index:1;padding:20px;border:1px solid #8bb8ed35;border-radius:20px;background:linear-gradient(145deg,rgba(21,34,54,.86),rgba(9,16,28,.88));backdrop-filter:blur(22px);box-shadow:0 20px 70px #0007}
+.btc-quick-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.btc-quick-head strong{font-size:15px}.btc-live{font-size:10px;color:#7ee0b1;border:1px solid #4bc99555;padding:5px 8px;border-radius:99px}
+.btc-quote{padding:14px;border:1px solid #ffffff14;border-radius:13px;background:#070d17a8;margin:10px 0}.btc-quote small{display:block;color:#91a3bc;font-size:11px;margin-bottom:8px}.btc-quote strong{font-size:23px;letter-spacing:.2px}.btc-quote input{width:100%;background:transparent;border:0;outline:0;color:#f5f8ff;font-size:22px;font-weight:800}
+.btc-quote-foot{display:flex;justify-content:space-between;color:#8fa2bd;font-size:11px;margin-top:6px}.btc-quick-note{font-size:10px!important;line-height:1.7!important;color:#91a3bc!important;margin:12px 0 0}
+.btc-metric-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 28px}.btc-proof{border:1px solid var(--glass-line);border-radius:15px;padding:17px;background:linear-gradient(140deg,#14243bba,#0c1524d9);backdrop-filter:blur(15px)}.btc-proof small{display:block;color:#8fa6c5;font-size:11px}.btc-proof strong{display:block;font-size:19px;margin-top:8px}.btc-proof span{display:block;color:#8194ae;font-size:10px;margin-top:5px}
+.panel,.metric{background:linear-gradient(145deg,rgba(18,30,48,.92),rgba(10,17,29,.94));border-color:var(--glass-line);box-shadow:0 14px 45px #0003;backdrop-filter:blur(16px)}
+header{background:rgba(7,12,21,.84);backdrop-filter:blur(20px);border-color:#7196c533}
+.brand{color:#9fcaff}.navlinks a:hover,.tab.active{color:#8fc2ff;border-color:#5488c6}
+.tab{background:#13243a;border-color:#314c70}.tab.active{background:#1a3557}
+.tradebtn:not(:disabled){background:linear-gradient(135deg,#477dc1,#234b80);color:white;cursor:pointer}
+#vault-zone{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:center;margin:26px 0;padding:30px;border:1px solid #79a9e444;border-radius:22px;background:linear-gradient(120deg,#0c1728ee,#102442aa);overflow:hidden}
+#vault-zone h2{font-size:clamp(23px,3vw,36px);margin:8px 0 12px}#vault-zone p{color:#a9bad1;line-height:1.9}
+.vault-emblem{min-height:180px;display:grid;place-items:center;color:#7ebaff;font-size:clamp(65px,12vw,130px);text-shadow:0 0 38px #4c8edb88}
+@media(max-width:820px){.btc-hero{grid-template-columns:1fr;min-height:auto;padding:38px 22px}.btc-quick{max-width:540px}.btc-metric-strip{grid-template-columns:1fr}.btc-hero h1{letter-spacing:-1px}#vault-zone{grid-template-columns:1fr}.vault-emblem{min-height:100px}}
+@media(max-width:520px){#btc3d-stage{opacity:.48}.btc-hero{padding:30px 17px}.btc-hero h1{font-size:40px}.btc-quick{padding:15px}.btc-proof{padding:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btc-hero *{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 <body>
+
+<div id="btc3d-stage" aria-hidden="true"><canvas id="btc3d-canvas"></canvas></div>
+
 <header><div class="nav"><a class="brand" href="/">₿ BTC EXCHANGE</a><nav class="navlinks"><a href="/">الرئيسية</a><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></div></header>
 <main>
+
+<section class="btc-hero" aria-labelledby="btcHeroTitle">
+ <div class="btc-hero-copy">
+  <span class="btc-eyebrow">BTC NETWORK · CENTRALIZED EXCHANGE</span>
+  <h1 id="btcHeroTitle">تداول BTC<br><em>بسرعة وثقة.</em></h1>
+  <p>واجهة موحدة لأصول شبكة BTC وشبكة EVM، مع أسواق فورية ودفتر أوامر ومحافظ ومتابعة شفافة لحالة الشبكات. تُعرض الأسعار والتنفيذ فقط عندما تصل بيانات موثوقة من المحرك المتصل.</p>
+  <div class="btc-hero-actions"><a href="#spot-market">استكشف التداول الفوري</a><a class="secondary" href="#vault-zone">الأمان والحفظ</a><a class="secondary" href="/wallet">افتح المحفظة</a></div>
+ </div>
+ <aside class="btc-quick">
+  <div class="btc-quick-head"><strong>تحويل سريع · معاينة</strong><span class="btc-live">LIVE API CHECK</span></div>
+  <div class="btc-quote"><small>من · BTC</small><input id="quickBtcAmount" type="number" min="0" step="any" value="0.01" aria-label="كمية BTC"><div class="btc-quote-foot"><span>Bitcoin · BTC</span><span>أصل الشبكة</span></div></div>
+  <div class="btc-quote"><small>إلى · USDT</small><strong id="quickUsdtAmount">—</strong><div class="btc-quote-foot"><span>USDT</span><span id="quickQuoteState">بانتظار سعر سوق موثّق</span></div></div>
+  <a class="btc-hero-actions" style="display:flex" href="#spot-market"><span>افتح سوق التداول ←</span></a>
+  <p class="btc-quick-note">هذه معاينة فقط وليست أمراً أو عرض سعر قابلاً للتنفيذ. لا يتم استخدام السعر المرجعي للمشروع كسعر سوق.</p>
+ </aside>
+</section>
+<section class="btc-metric-strip" aria-label="Exchange service indicators">
+ <div class="btc-proof"><small>محرك المطابقة</small><strong>قياس مباشر مطلوب</strong><span>لا نعرض زمناً تجريبياً كأداء إنتاجي.</span></div>
+ <div class="btc-proof"><small>حفظ الأصول</small><strong>تحقق الاحتياطي مطلوب</strong><span>نسبة التخزين البارد لا تُعلن دون إثبات تشغيلي.</span></div>
+ <div class="btc-proof"><small>إيداعات BTC</small><strong>رسوم الشبكة الفعلية</strong><span>رسوم الإيداع والمنصة لا تُعلن صفراً دون سياسة معتمدة.</span></div>
+</section>
+
 <div class="top"><div><div class="title">منصة التداول الفوري</div><div class="muted">BTC Mainnet · واجهة السوق</div></div><div class="status" id="engineStatus">محرك التداول: غير مفعّل — أوامر التداول متوقفة</div></div>
 <section class="panel" style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:end">
 <div style="flex:1;min-width:220px"><h2>حساب التداول</h2><p id="accountState" class="muted">غير مسجل الدخول</p></div>
@@ -92,6 +146,14 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </div>
 <aside class="panel tradeform"><h2>إنشاء أمر Limit</h2><div class="tabs"><button class="tab active" data-side="buy" type="button">شراء</button><button class="tab" data-side="sell" type="button">بيع</button></div><label for="marketSelect">زوج التداول</label><select id="marketSelect" disabled><option>لا توجد أسواق مفعّلة</option></select><label for="orderPrice">السعر</label><input id="orderPrice" type="number" min="0" step="any" placeholder="سعر الوحدة" disabled><label for="orderQuantity">الكمية</label><input id="orderQuantity" type="number" min="0" step="any" placeholder="كمية الأصل" disabled><label for="orderTotal">الإجمالي التقريبي</label><input id="orderTotal" readonly placeholder="—"><button class="tradebtn" id="submitOrder" disabled>التداول غير متاح حالياً</button><p id="orderMessage" class="muted" style="font-size:11px;line-height:1.8">سيتم تفعيل إرسال الأوامر فقط عند وجود سوق نشط، جلسة حساب موثقة، وقاعدة بيانات دائمة. الأوامر غير المفعّلة لا تخصم أي رصيد.</p></aside>
 </div>
+
+<section id="vault-zone">
+ <div><span class="btc-eyebrow">SECURITY ARCHITECTURE</span><h2>الأمان أولاً. لا أرصدة وهمية ولا سيولة معلنة بلا إثبات.</h2>
+ <p>تعتمد المنصة على دفتر حسابات مزدوج القيد، وفصل أصول الشبكة الأصلية عن Bitcoin Mainnet وأصول EVM، مع إيقاف الإيداع والسحب والتداول تلقائياً عند فشل التحقق من العقدة أو قاعدة البيانات أو الاحتياطي.</p>
+ <p class="muted">حالة الحفظ البارد، وتغطية الاحتياطي، وزمن المطابقة ستظهر هنا من القياسات الفعلية بعد ربط مصادرها التشغيلية.</p></div>
+ <div class="vault-emblem" aria-hidden="true">⬡</div>
+</section>
+
 <div class="notice" id="marketCatalog">جارٍ تحميل قائمة أزواج التداول وحالة جاهزيتها…</div>
 <div class="notice"><b>حالة التنفيذ:</b> هذه أول واجهة Exchange مضافة للموقع. لم يتم تشغيل تداول حقيقي بعد. لا توجد حالياً أوامر بيع وشراء قابلة للتنفيذ أو حسابات تداول ممولة في هذه الخدمة. السعر المرجعي البالغ 64,000 دولار ليس سعراً سوقياً. لا تودع أموالاً بغرض التداول من خلال هذه الواجهة.</div>
 </main>
@@ -255,4 +317,84 @@ finally{button.disabled=!authenticated;}
 });
 $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddresses").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
 </script>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
+<script defer>
+(()=> {
+ const canvas=document.getElementById('btc3d-canvas');
+ if(!canvas || !window.matchMedia) return;
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const mobile=window.matchMedia('(max-width: 700px)').matches;
+ const start=()=> {
+  if(!window.THREE || !canvas.isConnected) return;
+  const THREE=window.THREE;
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:!mobile,powerPreference:'low-power'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobile?1.25:1.8));
+  renderer.setSize(window.innerWidth,window.innerHeight,false);
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,100);
+  camera.position.set(0,0,9);
+  const root=new THREE.Group();scene.add(root);
+  const coin=new THREE.Group();root.add(coin);
+  const metal=new THREE.MeshStandardMaterial({color:0xc8d4e3,metalness:.96,roughness:.22});
+  const edge=new THREE.MeshStandardMaterial({color:0x5e86bd,metalness:.9,roughness:.24});
+  const face=new THREE.Mesh(new THREE.CylinderGeometry(1.48,1.48,.22,96,1,false),metal);face.rotation.x=Math.PI/2;coin.add(face);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(1.43,.075,12,100),edge);rim.position.z=.15;coin.add(rim);
+  const inner=new THREE.Mesh(new THREE.TorusGeometry(1.27,.018,8,100),new THREE.MeshBasicMaterial({color:0x78baff,transparent:true,opacity:.7}));inner.position.z=.17;coin.add(inner);
+  const glyphCanvas=document.createElement('canvas');glyphCanvas.width=512;glyphCanvas.height=512;
+  const ctx=glyphCanvas.getContext('2d');ctx.clearRect(0,0,512,512);ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='900 340px system-ui, sans-serif';ctx.fillStyle='#18365e';ctx.shadowColor='#ffffff';ctx.shadowBlur=2;ctx.fillText('₿',256,267);
+  ctx.lineWidth=7;ctx.strokeStyle='#eff6ff';ctx.strokeText('₿',256,267);
+  const tex=new THREE.CanvasTexture(glyphCanvas);tex.colorSpace=THREE.SRGBColorSpace;
+  const mark=new THREE.Mesh(new THREE.PlaneGeometry(2.25,2.25),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}));mark.position.z=.19;coin.add(mark);
+  const rings=new THREE.Group();root.add(rings);
+  for(let i=0;i<3;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(2.0+i*.27,.009,6,160),new THREE.MeshBasicMaterial({color:i===1?0x4c91df:0x8abfff,transparent:true,opacity:.3-i*.05}));r.rotation.x=Math.PI/2+(i-1)*.35;r.rotation.y=i*.6;rings.add(r);}
+  const nodes=new THREE.Group();rings.add(nodes);
+  for(let i=0;i<18;i++){const a=i/18*Math.PI*2;const n=new THREE.Mesh(new THREE.SphereGeometry(.035,8,8),new THREE.MeshBasicMaterial({color:0x83c4ff}));n.position.set(Math.cos(a)*2.45,Math.sin(a)*2.45,0);nodes.add(n);}
+  const particleCount=mobile?90:260,positions=new Float32Array(particleCount*3);
+  for(let i=0;i<particleCount;i++){positions[i*3]=(Math.random()-.5)*12;positions[i*3+1]=(Math.random()-.5)*8;positions[i*3+2]=(Math.random()-.5)*5;}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+  const particles=new THREE.Points(geo,new THREE.PointsMaterial({color:0x77baff,size:mobile?.018:.025,transparent:true,opacity:.55}));scene.add(particles);
+  scene.add(new THREE.HemisphereLight(0xb8d9ff,0x101827,1.6));
+  const key=new THREE.DirectionalLight(0xffffff,3.2);key.position.set(-3,4,6);scene.add(key);
+  const rimLight=new THREE.PointLight(0x347ed0,24,12);rimLight.position.set(3,-1,3);scene.add(rimLight);
+  const shield=new THREE.Group();root.add(shield);shield.visible=false;
+  const shieldMat=new THREE.MeshBasicMaterial({color:0x64aaff,wireframe:true,transparent:true,opacity:.42});
+  const shieldMesh=new THREE.Mesh(new THREE.IcosahedronGeometry(1.9,1),shieldMat);shield.add(shieldMesh);
+  const shieldCore=new THREE.Mesh(new THREE.OctahedronGeometry(1.1,1),new THREE.MeshBasicMaterial({color:0x9ccfff,wireframe:true,transparent:true,opacity:.34}));shield.add(shieldCore);
+  let mx=0,my=0,scroll=0,raf=0,disposed=false;
+  const onMove=e=>{mx=(e.clientX/innerWidth-.5)*.75;my=(e.clientY/innerHeight-.5)*.55;};
+  const onScroll=()=>{scroll=window.scrollY/Math.max(1,document.body.scrollHeight-innerHeight);};
+  const resize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);};
+  window.addEventListener('pointermove',onMove,{passive:true});window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('resize',resize);
+  const tick=()=>{if(disposed)return;raf=requestAnimationFrame(tick);const t=performance.now()*.00035;
+   const vaultTop=document.getElementById('vault-zone')?.getBoundingClientRect().top??Infinity;
+   const vaultMode=vaultTop<innerHeight*.55;
+   coin.visible=!vaultMode;shield.visible=vaultMode;
+   const targetX=vaultMode?0:(scroll>.08?1.65:0);
+   root.position.x+=(targetX-root.position.x)*.035;
+   root.position.y+=((vaultMode?0:-.08)-root.position.y)*.025;
+   coin.rotation.y+=(mx+Math.sin(t)*.12-coin.rotation.y)*.035;
+   coin.rotation.x+=(-my+Math.cos(t*.7)*.08-coin.rotation.x)*.035;
+   coin.position.y=Math.sin(t*2)*.09;
+   rings.rotation.z=t*.8;rings.rotation.x=Math.sin(t)*.12;
+   shield.rotation.y=t*.45+mx;shield.rotation.x=Math.sin(t*.8)*.2;
+   particles.rotation.y=t*.08;
+   renderer.render(scene,camera);
+  };
+  onScroll();tick();
+  window.addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(raf);window.removeEventListener('pointermove',onMove);window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',resize);renderer.dispose();},{once:true});
+ };
+ if(document.readyState==='complete')start();else window.addEventListener('load',start,{once:true});
+})();
+const amount=document.getElementById('quickBtcAmount'),out=document.getElementById('quickUsdtAmount'),state=document.getElementById('quickQuoteState');
+async function quote(){if(!amount||!out)return;const n=Number(amount.value);if(!Number.isFinite(n)||n<=0){out.textContent='—';state.textContent='أدخل كمية صحيحة';return;}
+ try{const r=await fetch('/api/v1/exchange/market-catalog',{cache:'no-store'});if(!r.ok)throw Error('catalog unavailable');const d=await r.json();const m=(d.markets||[]).find(x=>x.base_symbol==='BTC'&&x.quote_symbol==='USDT'&&x.status==='active'&&x.base_trading_enabled&&x.quote_trading_enabled);
+ if(!m)throw Error('no verified BTC/USDT market');const b=await fetch('/api/v1/exchange/trades?market='+encodeURIComponent(m.id),{cache:'no-store'});if(!b.ok)throw Error('trades unavailable');const t=await b.json();const p=Number(t.trades?.[0]?.price);if(!Number.isFinite(p)||p<=0)throw Error('no executed market price');out.textContent=(n*p).toLocaleString(undefined,{maximumFractionDigits:4})+' USDT';state.textContent='آخر صفقة منفذة · ليس عرض تنفيذ';
+ }catch{out.textContent='—';state.textContent='لا يوجد سعر سوق موثّق';}}
+amount?.addEventListener('input',quote);quote();
+})();
+</script>
+
 </body></html>
