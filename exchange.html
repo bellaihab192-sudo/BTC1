@@ -13,9 +13,9 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 
 /* BTC CEX 3D visual layer */
 :root{--btc-blue:#345d9d;--btc-cyan:#70b8ff;--glass:rgba(13,20,34,.72);--glass-line:rgba(130,174,232,.22)}
-html{scroll-behavior:smooth}body{background:radial-gradient(ellipse at 50% -12%,#1b3152 0,transparent 48%),#080d17;isolation:isolate}
-#btc3d-stage{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;opacity:.92}
-#btc3d-canvas{width:100%;height:100%;display:block}
+html{scroll-behavior:smooth}body{position:relative;background:radial-gradient(ellipse at 50% -12%,#1b3152 0,transparent 48%),#080d17;isolation:isolate}
+#btc3d-stage{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;opacity:.92}
+#btc3d-canvas{width:100%;height:100%;display:block}header,main,footer{position:relative;z-index:1}
 .btc-hero{position:relative;min-height:min(720px,82vh);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(290px,.7fr);gap:28px;align-items:center;padding:76px clamp(20px,5vw,76px);margin:8px 0 28px;overflow:hidden;border:1px solid var(--glass-line);border-radius:28px;background:linear-gradient(110deg,rgba(7,13,24,.88),rgba(10,20,36,.42) 58%,rgba(24,46,78,.18));box-shadow:0 28px 100px #0008,inset 0 1px #ffffff12;backdrop-filter:blur(8px)}
 .btc-hero-copy{position:relative;z-index:1;max-width:760px}.btc-eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 12px;border:1px solid #6d9bd455;border-radius:999px;background:#10213a99;color:#a9d0ff;font-size:11px;font-weight:800;letter-spacing:1.7px}
 .btc-eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#65b6ff;box-shadow:0 0 15px #65b6ff}
@@ -132,6 +132,7 @@ header{background:rgba(7,12,21,.84);backdrop-filter:blur(20px);border-color:#719
 </div>
 <p class="muted" style="font-size:12px">لا يتم إنشاء رصيد عند اكتشاف معاملة فقط. لا تُحتسب الإيداعات إلا بعد التحقق من الشبكة والتأكيدات والتسوية المحاسبية.</p>
 </section>
+<div id="spot-market"></div>
 <section class="marketbar">
 <div class="metric"><small>الزوج المختار</small><strong id="pair">BTC/USDT</strong></div>
 <div class="metric"><small>السعر المرجعي للمشروع</small><strong>$64,000</strong></div>
