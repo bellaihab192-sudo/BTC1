@@ -12,6 +12,10 @@ on:
       - "migrations/016_dex_native_reserve_backing.sql"
       - "migrations/017_amm_pools_and_swaps.sql"
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
+      - "migrations/019_seed_native_btc_network.sql"
+      - "migrations/020_native_btc_withdrawal_worker.sql"
+      - "native-btc-withdrawal-worker.js"
+      - "native-btc-withdrawal-worker.test.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
@@ -112,6 +116,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/015_native_network_reserve_sync.sql
+      - name: Apply disabled exchange market catalogue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
       - name: Apply DEX reserve backing schema
         env:
           PGPASSWORD: btc-ci-password
@@ -124,10 +132,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/018_require_launched_mainnet_for_reserve.sql
-      - name: Apply disabled exchange market catalogue
+      - name: Register native BTC exchange network with permissions disabled
         env:
           PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_seed_native_btc_network.sql
+      - name: Add durable native BTC withdrawal worker state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_native_btc_withdrawal_worker.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest

@@ -38,6 +38,8 @@ try {
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
+    new URL("../migrations/019_seed_native_btc_network.sql", import.meta.url),
+    new URL("../migrations/020_native_btc_withdrawal_worker.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -56,6 +58,9 @@ try {
       to_regclass('public.platform_chain_deposits') IS NOT NULL AS platform_chain_deposits,
       to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='signed_transaction') AS native_withdrawal_signed_tx,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='worker_lease_until') AS native_withdrawal_worker_lease,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='worker_lease_token') AS native_withdrawal_worker_lease_token,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,

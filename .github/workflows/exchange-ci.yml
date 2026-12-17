@@ -7,6 +7,10 @@ on:
       - "exchange-*.js"
       - "account-api.js"
       - "server.js"
+      - "native-*-*.js"
+      - "native-network-reserve-sync.js"
+      - "migrations/*.sql"
+      - "db/migrate.js"
       - "package.json"
       - "bun.lock*"
       - ".github/workflows/exchange-ci.yml"
@@ -25,9 +29,13 @@ jobs:
         run: bun install
       - name: Run exchange unit tests
         run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js
+      - name: Run native BTC withdrawal and reserve safety tests
+        run: bun test native-btc-withdrawal-worker.test.js native-network-reserve-sync.test.js bitcoin-mainnet-address.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./native-btc-withdrawal-worker.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./native-network-reserve-sync.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci

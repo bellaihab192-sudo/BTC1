@@ -43,10 +43,13 @@ WHERE NOT EXISTS (
 \ir ../migrations/012_link_btc_payouts_to_mining_rewards.sql
 \ir ../migrations/013_network_mining_conversion_policy.sql
 \ir ../migrations/014_bitcoin_mainnet_reserve_utxos.sql
+\ir ../migrations/014a_native_network_reserve_addresses.sql
 \ir ../migrations/015_native_network_reserve_sync.sql
 \ir ../migrations/016_dex_native_reserve_backing.sql
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
+\ir ../migrations/019_seed_native_btc_network.sql
+\ir ../migrations/020_native_btc_withdrawal_worker.sql
 
 DO $$
 BEGIN
@@ -63,6 +66,21 @@ BEGIN
      OR to_regclass('public.exchange_networks') IS NULL
      OR to_regclass('public.chain_deposits') IS NULL
      OR to_regclass('public.multichain_withdrawal_requests') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
+         AND column_name='signed_transaction'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
+         AND column_name='worker_lease_until'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
+         AND column_name='worker_lease_token'
+     )
      OR to_regclass('public.bridge_transfers') IS NULL
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
@@ -72,6 +90,7 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NULL
      OR to_regclass('public.network_mining_rewards') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NULL
+     OR to_regclass('public.native_network_reserve_addresses') IS NULL
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
