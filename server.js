@@ -1,4 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
+import { isSameOriginBroadcastRequest } from "./bitcoin-mainnet-broadcast-auth.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
@@ -67,9 +68,7 @@ async function proxy(req, path) {
   }
   if (isBitcoinMainnetBroadcast) {
     // Browser-origin check prevents cross-site form/fetch abuse of the authenticated session.
-    const origin = req.headers.get("origin") || "";
-    const fetchSite = req.headers.get("sec-fetch-site") || "";
-    if (origin !== url.origin || (fetchSite && fetchSite !== "same-origin")) {
+    if (!isSameOriginBroadcastRequest(req, url)) {
       return Response.json({error:"same-origin request required"}, {status:403, headers:noStore});
     }
     const auth = await authenticateAccountRequest(req);
