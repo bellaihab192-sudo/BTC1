@@ -65,6 +65,18 @@ async function proxy(req, path) {
   if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop && !isBitcoinMainnetBroadcast) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
   }
+  if (isBitcoinMainnetBroadcast) {
+    // Browser-origin check prevents cross-site form/fetch abuse of the authenticated session.
+    const origin = req.headers.get("origin") || "";
+    const fetchSite = req.headers.get("sec-fetch-site") || "";
+    if (origin !== url.origin || (fetchSite && fetchSite !== "same-origin")) {
+      return Response.json({error:"same-origin request required"}, {status:403, headers:noStore});
+    }
+    const auth = await authenticateAccountRequest(req);
+    if (auth.error) {
+      return Response.json({error:auth.error}, {status:auth.status, headers:noStore});
+    }
+  }
   if (isMiningStart || isMiningStop) {
     const supplied = req.headers.get("x-mining-admin-token") || "";
     if (!MINING_ADMIN_TOKEN || supplied !== MINING_ADMIN_TOKEN) {
