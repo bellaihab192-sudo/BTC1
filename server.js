@@ -62,6 +62,7 @@ async function proxy(req, path) {
   const isMiningStart = path === "/api/v1/mining/start" && req.method === "POST";
   const isMiningStop = path === "/api/v1/mining/stop" && req.method === "POST";
   const isBitcoinMainnetBroadcast = path === "/api/v1/bitcoin/mainnet/broadcast" && req.method === "POST";
+  const isBitcoinMainnetStatus = path === "/api/v1/bitcoin/mainnet/status" && req.method === "GET";
 
   if (!isRead && !isSignedTxSubmission && !isMiningStart && !isMiningStop && !isBitcoinMainnetBroadcast) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
@@ -116,6 +117,25 @@ async function proxy(req, path) {
     }
     headers["content-type"] = "application/json";
   }
+  if (isBitcoinMainnetStatus) {
+    if (!MAINNET_OBSERVER_TOKEN) {
+      return Response.json({error:"Bitcoin Mainnet observer authorization is not configured"},{status:503,headers:noStore});
+    }
+    try {
+      const upstream = await fetch(MAINNET_OBSERVER + "/bridge/btc/status", {
+        method:"GET",
+        headers:{authorization:"Bearer " + MAINNET_OBSERVER_TOKEN,accept:"application/json"},
+        signal:AbortSignal.timeout(20000)
+      });
+      const raw = await upstream.text();
+      let data;
+      try { data = JSON.parse(raw); } catch { data = {error:"invalid Bitcoin observer response"}; }
+      return Response.json(data,{status:upstream.status,headers:noStore});
+    } catch (e) {
+      return Response.json({error:"Bitcoin Mainnet observer unavailable",detail:String(e)},{status:502,headers:noStore});
+    }
+  }
+
   if (isBitcoinMainnetBroadcast) {
     if (!MAINNET_OBSERVER_TOKEN) {
       return Response.json({error:"Bitcoin Mainnet observer authorization is not configured"},{status:503,headers:noStore});
