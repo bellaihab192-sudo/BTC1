@@ -382,17 +382,87 @@ export async function listUserDeposits(userId, limit = 50) {
   `;
 }
 
+export function bitcoinAmountToSatoshis(value) {
+  const amountText = String(value ?? "");
+  if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(amountText)) {
+    throw Object.assign(new Error("amount must be a positive BTC value with at most 8 decimals"), { status: 400 });
+  }
+  const [whole, fraction = ""] = amountText.split(".");
+  const amountSats = BigInt(whole) * 100000000n + BigInt((fraction + "00000000").slice(0, 8));
+  if (amountSats <= 0n || amountSats > 2100000000000000n) {
+    throw Object.assign(new Error("withdrawal amount is outside the supported range"), { status: 400 });
+  }
+  return amountSats;
+}
+
+export async function createBitcoinMainnetWithdrawalRequest({
+  userId, destinationAddress, destinationScriptPubKey, amountBtc, idempotencyKey
+}) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  if (typeof destinationAddress !== "string" || typeof destinationScriptPubKey !== "string" ||
+      !/^(?:[0-9a-f]{2})+$/i.test(destinationScriptPubKey)) {
+    throw Object.assign(new Error("invalid Bitcoin Mainnet destination"), { status: 400 });
+  }
+  if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+    throw Object.assign(new Error("Idempotency-Key header required"), { status: 400 });
+  }
+  const amountSats = bitcoinAmountToSatoshis(amountBtc);
+  const canonical = [destinationAddress, destinationScriptPubKey.toLowerCase(), amountSats.toString()].join("|");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  const requestHash = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+  const client = db();
+  return client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":btc-mainnet-withdrawal:" + idempotencyKey}))`;
+    const prior = await tx`SELECT id::text, request_hash, status, amount_satoshis::text,
+      destination_address FROM bitcoin_mainnet_withdrawals
+      WHERE user_id=${userId} AND idempotency_key=${idempotencyKey} FOR UPDATE`;
+    if (prior[0]) {
+      if (prior[0].request_hash !== requestHash) {
+        throw Object.assign(new Error("idempotency key reused with different withdrawal details"), { status: 409 });
+      }
+      return { withdrawalId: prior[0].id, status: prior[0].status,
+        amountSatoshis: prior[0].amount_satoshis, destinationAddress: prior[0].destination_address,
+        created: false, fundsReserved: false, broadcast: false };
+    }
+    const inserted = await tx`INSERT INTO bitcoin_mainnet_withdrawals
+      (user_id, source_asset_id, destination_asset_id, destination_address,
+       destination_script_pub_key, amount_satoshis, idempotency_key, request_hash, status)
+      VALUES (${userId}, 'btc-native', 'bitcoin-mainnet', ${destinationAddress},
+       ${destinationScriptPubKey.toLowerCase()}, ${amountSats.toString()},
+       ${idempotencyKey}, ${requestHash}, 'requested')
+      RETURNING id::text, status, amount_satoshis::text`;
+    await tx`INSERT INTO bitcoin_mainnet_withdrawal_events
+      (withdrawal_id, event_type, actor, details)
+      VALUES (${inserted[0].id}, 'requested', 'user',
+       ${tx.json({ destinationAddress, amountSatoshis: amountSats.toString(), destinationNetwork: "bitcoin-mainnet" })})`;
+    return { withdrawalId: inserted[0].id, status: inserted[0].status,
+      amountSatoshis: inserted[0].amount_satoshis, destinationAddress,
+      created: true, fundsReserved: false, broadcast: false };
+  });
+}
+
 export async function listUserWithdrawals(userId, limit = 50) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const client = db();
   return client`
-    SELECT w.id::text, w.destination_address, w.amount_base_units::text,
-      w.fee_base_units::text, w.status, w.txid, w.created_at, w.updated_at,
-      a.symbol AS asset, n.display_name AS network
-    FROM multichain_withdrawal_requests w
-    JOIN exchange_assets a ON a.id=w.asset_id
-    JOIN exchange_networks n ON n.id=w.network_id
-    WHERE w.user_id=${userId}
-    ORDER BY w.created_at DESC LIMIT ${safeHistoryLimit(limit)}
+    SELECT id, destination_address, amount_base_units, fee_base_units, status, txid,
+      created_at, updated_at, asset, network
+    FROM (
+      SELECT w.id::text AS id, w.destination_address, w.amount_base_units::text AS amount_base_units,
+        w.fee_base_units::text AS fee_base_units, w.status, w.txid,
+        w.created_at, w.updated_at, a.symbol AS asset, n.display_name AS network
+      FROM multichain_withdrawal_requests w
+      JOIN exchange_assets a ON a.id=w.asset_id
+      JOIN exchange_networks n ON n.id=w.network_id
+      WHERE w.user_id=${userId}
+      UNION ALL
+      SELECT w.id::text, w.destination_address, w.amount_satoshis::text,
+        w.network_fee_satoshis::text, w.status, w.payout_txid,
+        w.created_at, w.updated_at, 'BTC'::text, 'Bitcoin Mainnet'::text
+      FROM bitcoin_mainnet_withdrawals w
+      WHERE w.user_id=${userId}
+    ) withdrawals
+    ORDER BY created_at DESC LIMIT ${safeHistoryLimit(limit)}
   `;
 }
 

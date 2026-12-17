@@ -38,6 +38,10 @@ try {
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
+    new URL("../migrations/019_bitcoin_mainnet_backed_user_withdrawals.sql", import.meta.url),
+    new URL("../migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql", import.meta.url),
+    new URL("../migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql", import.meta.url),
+    new URL("../migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -60,6 +64,13 @@ try {
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
+      to_regclass('public.bitcoin_mainnet_withdrawal_policy') IS NOT NULL AS bitcoin_mainnet_withdrawal_policy,
+      to_regclass('public.bitcoin_mainnet_withdrawals') IS NOT NULL AS bitcoin_mainnet_withdrawals,
+      to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_mainnet_withdrawal_utxo_reservations,
+      to_regclass('public.bitcoin_mainnet_withdrawal_events') IS NOT NULL AS bitcoin_mainnet_withdrawal_events,
+      to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal(uuid,bigint)') IS NOT NULL AS atomic_bitcoin_mainnet_withdrawal_reservation,
+      to_regprocedure('public.reserve_bitcoin_mainnet_withdrawal_exact(uuid,bigint,jsonb)') IS NOT NULL AS exact_bitcoin_mainnet_withdrawal_reservation,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bitcoin_mainnet_withdrawals' AND column_name='signed_raw_tx_ciphertext') AS durable_withdrawal_worker_state,
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
