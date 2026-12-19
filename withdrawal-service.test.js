@@ -9,6 +9,8 @@ describe("withdrawal destination validation", () => {
   test("rejects testnet and malformed Bitcoin addresses", () => {
     expect(() => validateWithdrawalDestination("bitcoin","bitcoin-mainnet","tb1qexampleaddress")).toThrow();
     expect(() => validateWithdrawalDestination("bitcoin","bitcoin-mainnet","not-an-address")).toThrow();
+    // Shape-valid but checksum-invalid Bech32 must not pass.
+    expect(() => validateWithdrawalDestination("bitcoin","bitcoin-mainnet","bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlg")).toThrow();
   });
   test("accepts EVM addresses but not malformed values", () => {
     expect(() => validateWithdrawalDestination("evm","ethereum","0x52908400098527886E0F7030069857D2E4169EE7")).not.toThrow();
