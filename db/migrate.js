@@ -38,6 +38,8 @@ try {
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
+    new URL("../migrations/019_withdrawal_execution_state_guard.sql", import.meta.url),
+    new URL("../migrations/020_withdrawal_broadcast_ambiguity_guard.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -56,6 +58,8 @@ try {
       to_regclass('public.platform_chain_deposits') IS NOT NULL AS platform_chain_deposits,
       to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
+      to_regclass('public.withdrawal_state_events') IS NOT NULL AS withdrawal_state_events,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='multichain_withdrawal_requests' AND column_name='broadcast_resolution') AS withdrawal_broadcast_resolution,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
