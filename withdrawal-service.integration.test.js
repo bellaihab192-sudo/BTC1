@@ -86,4 +86,26 @@ suite("PostgreSQL withdrawal reservation integration", () => {
     expect(results.filter(x => x.status === "fulfilled")).toHaveLength(1);
     expect(results.filter(x => x.status === "rejected" && x.reason?.status === 409)).toHaveLength(1);
   });
+  test("database rejects skipped execution states and keeps a broadcast txid immutable", async () => {
+    const request = await createWithdrawalRequest({ userId, networkId, assetId,
+      destinationAddress: destination, amountBaseUnits: "25", feeBaseUnits: "2",
+      idempotencyKey: "ci-state-guard-01" });
+    await expect(sql\`UPDATE multichain_withdrawal_requests SET status='broadcast',txid=\${"a".repeat(64)} WHERE id=\${request.withdrawalId}\`)
+      .rejects.toThrow(/invalid withdrawal state transition/);
+
+    await sql\`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=\${request.withdrawalId}\`;
+    await sql\`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=\${request.withdrawalId}\`;
+    await sql\`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=\${request.withdrawalId}\`;
+    const txid = "a".repeat(64);
+    await sql\`UPDATE multichain_withdrawal_requests SET status='broadcast',txid=\${txid} WHERE id=\${request.withdrawalId}\`;
+    await expect(sql\`UPDATE multichain_withdrawal_requests SET txid=\${"b".repeat(64)} WHERE id=\${request.withdrawalId}\`)
+      .rejects.toThrow(/txid is immutable/);
+    const [row] = await sql\`SELECT status,txid,broadcast_at FROM multichain_withdrawal_requests WHERE id=\${request.withdrawalId}\`;
+    expect(row.status).toBe("broadcast");
+    expect(row.txid).toBe(txid);
+    expect(row.broadcast_at).toBeTruthy();
+    const events = await sql\`SELECT to_status FROM withdrawal_state_events WHERE withdrawal_id=\${request.withdrawalId} ORDER BY created_at,id\`;
+    expect(events.map(x => x.to_status)).toEqual(["reviewing","approved","broadcasting","broadcast"]);
+  });
+
 });
