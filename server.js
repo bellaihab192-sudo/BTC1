@@ -495,7 +495,8 @@ Bun.serve({
             handoff = await db.begin(async tx => {
               const rows = await tx`
                 SELECT id::text,user_id::text,asset_id,network_id,destination_address,
-                  amount_base_units::text,fee_base_units::text,idempotency_key,status,txid
+                  amount_base_units::text,fee_base_units::text,idempotency_key,status,txid,
+                  ledger_journal_id::text
                 FROM multichain_withdrawal_requests
                 WHERE id=${submitSignedWithdrawal[1]} AND user_id=${auth.user.id}
                 FOR UPDATE
@@ -506,6 +507,30 @@ Bun.serve({
                 throw Object.assign(new Error("only BTC Native V31 signed withdrawals are supported here"),{status:409});
               if (w.status !== "approved" || w.txid)
                 throw Object.assign(new Error("withdrawal must be approved and not previously submitted"),{status:409});
+              if (!w.ledger_journal_id)
+                throw Object.assign(new Error("withdrawal reservation journal is missing"),{status:409});
+              const reservation = await tx`
+                SELECT j.status,count(p.id)::int AS posting_count,
+                  coalesce(sum(p.amount_base_units) FILTER (
+                    WHERE a.owner_user_id=${w.user_id} AND a.account_type='user_locked'
+                      AND p.asset_key=${w.asset_id}),0)::text AS locked_delta,
+                  coalesce(sum(p.amount_base_units) FILTER (
+                    WHERE a.owner_user_id=${w.user_id} AND a.account_type='user_available'
+                      AND p.asset_key=${w.asset_id}),0)::text AS available_delta,
+                  count(*) FILTER (WHERE p.asset_key<>${w.asset_id})::int AS other_asset_postings
+                FROM ledger_journals j
+                LEFT JOIN ledger_postings p ON p.journal_id=j.id
+                LEFT JOIN ledger_accounts a ON a.id=p.account_id
+                WHERE j.id=${w.ledger_journal_id}
+                GROUP BY j.id
+              `;
+              const expected = (BigInt(w.amount_base_units) + BigInt(w.fee_base_units)).toString();
+              if (!reservation[0] || reservation[0].status !== "posted" ||
+                  reservation[0].posting_count !== 2 ||
+                  reservation[0].locked_delta !== expected ||
+                  reservation[0].available_delta !== "-" + expected ||
+                  reservation[0].other_asset_postings !== 0)
+                throw Object.assign(new Error("withdrawal reservation journal failed integrity verification"),{status:409});
               await tx`UPDATE multichain_withdrawal_requests SET status='broadcasting',updated_at=now()
                 WHERE id=${w.id} AND status='approved' AND txid IS NULL`;
               return {
