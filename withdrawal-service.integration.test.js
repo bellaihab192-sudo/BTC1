@@ -8,7 +8,8 @@ const enabled = Bun.env.BTC_WITHDRAWAL_INTEGRATION_TESTS === "1";
 const suite = enabled ? describe : describe.skip;
 let sql;
 let userId;
-const assetId = "bitcoin-mainnet";
+// Bitcoin Mainnet is the destination network; BTC Native is the debited ledger asset.
+const assetId = "btc-native";
 const networkId = "bitcoin-mainnet";
 const destination = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
 let createWithdrawalRequest;
@@ -25,7 +26,7 @@ suite("PostgreSQL withdrawal reservation integration", () => {
     userId = crypto.randomUUID();
     await sql`INSERT INTO app_users(id,email,password_hash) VALUES (${userId},${userId + "@withdrawal-ci.invalid"},'ci-only')`;
     await sql`INSERT INTO exchange_networks(id,display_name,family,native_asset_id,withdrawal_enabled)
-      VALUES (${networkId},'Bitcoin Mainnet CI','bitcoin',${assetId},true)
+      VALUES (${networkId},'Bitcoin Mainnet CI','bitcoin','bitcoin-mainnet',true)
       ON CONFLICT (id) DO UPDATE SET withdrawal_enabled=true`;
     await sql`UPDATE exchange_assets SET withdrawal_enabled=true WHERE id=${assetId}`;
 

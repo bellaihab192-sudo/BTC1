@@ -7,6 +7,7 @@ on:
       - "amm-engine.js"
       - "amm-engine.test.js"
       - "amm-service.js"
+      - "migrations/014_bitcoin_mainnet_reserve_utxos.sql"
       - "migrations/014a_native_network_reserve_addresses.sql"
       - "migrations/015_native_network_reserve_sync.sql"
       - "migrations/016_dex_native_reserve_backing.sql"
@@ -14,6 +15,15 @@ on:
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
       - "migrations/019_withdrawal_execution_state_guard.sql"
       - "migrations/020_withdrawal_broadcast_ambiguity_guard.sql"
+      - "migrations/021_unified_bitcoin_mainnet_withdrawal_worker.sql"
+      - "migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql"
+      - "migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql"
+      - "migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql"
+      - "tests/sql/021_unified_bitcoin_mainnet_withdrawal_handoff.test.sql"
+      - "bitcoin-mainnet-withdrawal-worker.js"
+      - "bitcoin-mainnet-withdrawal-worker.integration.test.js"
+      - "bitcoin-mainnet-withdrawal-worker-entry.js"
+      - "bitcoin-mainnet-wallet-rpc.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
@@ -60,6 +70,8 @@ jobs:
         run: bun test
       - name: Build official web server
         run: bun build server.js --target=bun --outdir /tmp/btc-web-build
+      - name: Build Bitcoin Mainnet withdrawal worker entrypoint
+        run: bun build bitcoin-mainnet-withdrawal-worker-entry.js --target=bun --outdir /tmp/btc-worker-build
   postgres-schema:
     runs-on: ubuntu-latest
     services:
@@ -138,15 +150,39 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_withdrawal_execution_state_guard.sql
+      - name: Apply Bitcoin Mainnet reserve UTXO schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/014_bitcoin_mainnet_reserve_utxos.sql
       - name: Apply ambiguous broadcast outcome guard
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_withdrawal_broadcast_ambiguity_guard.sql
+      - name: Apply unified Bitcoin Mainnet withdrawal worker handoff
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_unified_bitcoin_mainnet_withdrawal_worker.sql
+      - name: Apply durable unified withdrawal worker state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql
+      - name: Apply exact UTXO reservation without duplicate ledger journal
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql
+      - name: Apply six-confirmation UTXO database guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - name: Install Bun dependencies
         run: bun install
+      - name: Verify unified Bitcoin Mainnet withdrawal handoff and exact UTXO maturity
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/021_unified_bitcoin_mainnet_withdrawal_handoff.test.sql
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
