@@ -20,7 +20,7 @@ function integerUnits(value, field, allowZero = false) {
   return n;
 }
 
-function validateRequest(input) {
+export function validateWithdrawalRequest(input) {
   if (!input?.userId || !input?.assetId || !input?.networkId)
     throw Object.assign(new Error("authenticated user, asset, and network are required"), { status: 400 });
   if (input.assetId !== "btc-native" || input.networkId !== "btc-native")
@@ -74,7 +74,7 @@ async function currentBalance(tx, accountId, assetId) {
 }
 
 export async function createWithdrawalRequest(input) {
-  const { amount, fee } = validateRequest(input);
+  const { amount, fee } = validateWithdrawalRequest(input);
   const total = amount + fee;
   const client = db();
   return client.begin(async tx => {
