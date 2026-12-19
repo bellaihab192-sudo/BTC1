@@ -489,6 +489,8 @@ Bun.serve({
           try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
           if (!body?.transaction || typeof body.transaction !== "object" || Array.isArray(body.transaction))
             return fail("signed transaction object required",400);
+          if (!Bun.env.BTC_NODE_TOKEN)
+            return fail("BTC node authentication is not configured; withdrawal was not claimed",503);
           const db = observerRegistryDb();
           let handoff;
           try {
@@ -542,7 +544,6 @@ Bun.serve({
           } catch(error) {
             return fail(error?.message || "withdrawal claim failed",error?.status || 503);
           }
-          if (!Bun.env.BTC_NODE_TOKEN) return fail("BTC node authentication is not configured; request remains in broadcasting for reconciliation",503);
           try {
             const upstream = await fetch(NODE + "/api/v1/withdrawal/submit",{
               method:"POST",
