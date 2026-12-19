@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { createWithdrawalRequest, releaseWithdrawalReservation } from "./withdrawal-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -441,6 +442,47 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({withdrawals:await listUserWithdrawals(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          if (Bun.env.EXCHANGE_WITHDRAWAL_REQUESTS_ENABLED !== "true")
+            return fail("withdrawal requests are disabled pending custody and signing release checks",503);
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (!raw || raw.length > 2048) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          try {
+            const result = await createWithdrawalRequest({
+              userId:auth.user.id,
+              assetId:body?.assetId,
+              networkId:body?.networkId,
+              destinationAddress:body?.destinationAddress,
+              destinationTag:body?.destinationTag,
+              amountBaseUnits:body?.amountBaseUnits,
+              feeBaseUnits:body?.feeBaseUnits ?? "0",
+              idempotencyKey:req.headers.get("idempotency-key")
+            });
+            return Response.json(result,{status:result.replayed?200:201,headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "withdrawal request failed",error?.status || 503);
+          }
+        }
+        const cancelWithdrawal = url.pathname.match(/^\\/api\\/v1\\/exchange\\/withdrawals\\/([0-9a-f-]{36})\\/cancel$/i);
+        if (cancelWithdrawal && req.method === "POST") {
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          try {
+            return Response.json(await releaseWithdrawalReservation({
+              userId:auth.user.id,withdrawalId:cancelWithdrawal[1],reason:"cancelled"
+            }),{headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "withdrawal cancellation failed",error?.status || 503);
+          }
         }
         if (url.pathname === "/api/v1/exchange/staking/programs" && req.method === "GET") {
           return Response.json({programs:await listStakingPrograms()},{headers:noStore});
