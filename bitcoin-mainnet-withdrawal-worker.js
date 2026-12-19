@@ -309,7 +309,7 @@ export async function settleBitcoinMainnetWithdrawalBroadcast(sql, withdrawal, t
   });
 }
 
-async function updateConfirmations(sql, rpc, withdrawal) {
+export async function updateBitcoinMainnetWithdrawalConfirmations(sql, rpc, withdrawal) {
   if (!withdrawal.payout_txid) throw new Error("broadcast withdrawal is missing its TXID");
   const tx = await rpc.call("gettransaction", [withdrawal.payout_txid, true], { wallet: true });
   const confirmations = Number(tx?.confirmations);
@@ -416,6 +416,11 @@ async function updateConfirmations(sql, rpc, withdrawal) {
         WHERE id=${withdrawal.id}
       `;
       await dbtx`
+        UPDATE multichain_withdrawal_requests
+        SET confirmations=${confirmations}
+        WHERE id=${rows[0].unified_request_id} AND status='broadcast'
+      `;
+      await dbtx`
         INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
         VALUES (${withdrawal.id},'confirmation_update','system',${dbtx.json({ txid: withdrawal.payout_txid, confirmations })})
       `;
@@ -513,7 +518,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
     }
     if (["broadcast","confirmed"].includes(withdrawal.status)) {
       await renewLease(sql,withdrawal);
-      await updateConfirmations(sql,rpc,withdrawal);
+      await updateBitcoinMainnetWithdrawalConfirmations(sql,rpc,withdrawal);
       return { processed: true, withdrawalId: withdrawal.id, status: "confirmation-checked" };
     }
     return { processed: true, withdrawalId: withdrawal.id, status: withdrawal.status };
