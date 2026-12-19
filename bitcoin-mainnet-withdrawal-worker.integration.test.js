@@ -397,6 +397,10 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
           throw new Error("simulated connection loss after remote acceptance");
         }
         return { txid: recoveryTxid };
+      },
+      call: async method => {
+        expect(method).toBe("gettransaction");
+        return { confirmations: 0 };
       }
     };
     try {
@@ -419,6 +423,17 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
         FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
           AND reference_id=${recoveryRow.id}`;
       expect(recoverySettlement.journals).toBe(1);
+
+      // A subsequent worker cycle must follow confirmation tracking, not
+      // rebroadcast or create another settlement journal.
+      const confirmationCycle = await processBitcoinMainnetWithdrawalOnce({ sql, rpc: recoveryRpc });
+      expect(confirmationCycle.status).toBe("confirmation-checked");
+      expect(broadcastAttempts).toBe(2);
+      expect(broadcastRaw).toEqual([recoveryRaw,recoveryRaw]);
+      const [settlementAfterConfirmationCycle] = await sql`SELECT count(*)::int AS journals
+        FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
+          AND reference_id=${recoveryRow.id}`;
+      expect(settlementAfterConfirmationCycle.journals).toBe(1);
     } finally {
       if (previousEnv.worker === undefined) delete Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED;
       else Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = previousEnv.worker;
