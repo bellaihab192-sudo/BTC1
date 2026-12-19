@@ -16,7 +16,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     const [db] = await sql`SELECT current_database() AS name`;
     if (db.name !== "btc_ci") throw new Error("Refusing settlement integration tests outside disposable btc_ci database");
     ({ createWithdrawalRequest } = await import("./withdrawal-service.js"));
-    ({ settleBitcoinMainnetWithdrawalBroadcast, updateBitcoinMainnetWithdrawalConfirmations } = await import("./bitcoin-mainnet-withdrawal-worker.js"));
+    ({ settleBitcoinMainnetWithdrawalBroadcast, updateBitcoinMainnetWithdrawalConfirmations, processBitcoinMainnetWithdrawalOnce } = await import("./bitcoin-mainnet-withdrawal-worker.js"));
   });
 
   afterAll(async () => { if (sql) await sql.end(); });
