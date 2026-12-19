@@ -6,7 +6,7 @@ const enabled = Bun.env.BTC_WITHDRAWAL_INTEGRATION_TESTS === "1";
 const suite = enabled ? describe : describe.skip;
 let sql;
 let createWithdrawalRequest;
-let settleBitcoinMainnetWithdrawalBroadcast;
+let settleBitcoinMainnetWithdrawalBroadcast;\nlet updateBitcoinMainnetWithdrawalConfirmations;
 
 suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
   beforeAll(async () => {
@@ -15,7 +15,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     const [db] = await sql`SELECT current_database() AS name`;
     if (db.name !== "btc_ci") throw new Error("Refusing settlement integration tests outside disposable btc_ci database");
     ({ createWithdrawalRequest } = await import("./withdrawal-service.js"));
-    ({ settleBitcoinMainnetWithdrawalBroadcast } = await import("./bitcoin-mainnet-withdrawal-worker.js"));
+    ({ settleBitcoinMainnetWithdrawalBroadcast, updateBitcoinMainnetWithdrawalConfirmations } = await import("./bitcoin-mainnet-withdrawal-worker.js"));
   });
 
   afterAll(async () => { if (sql) await sql.end(); });
@@ -130,5 +130,57 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
       FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
         AND reference_id=${worker.id}`;
     expect(settledAgain.journals).toBe(1);
+
+    const reserveAddressId = crypto.randomUUID();
+    const inputTxid = crypto.randomBytes(32).toString("hex");
+    await sql`INSERT INTO bitcoin_mainnet_reserve_addresses(id,address,address_type,script_pub_key,status)
+      VALUES (${reserveAddressId},'ci-reserve-'||${reserveAddressId}::text,'legacy','51','active')`;
+    await sql`INSERT INTO bitcoin_mainnet_reserve_utxos(
+      txid,output_index,reserve_address_id,amount_satoshis,script_pub_key,
+      block_hash,block_height,confirmations,status,proof_verified
+    ) VALUES (
+      ${inputTxid},0,${reserveAddressId},12000,'51',${crypto.randomBytes(32).toString("hex")},100,6,'confirmed_unspent',true
+    )`;
+    await sql`INSERT INTO bitcoin_mainnet_withdrawal_utxo_reservations(
+      withdrawal_id,utxo_txid,utxo_output_index,amount_satoshis,status
+    ) VALUES (${worker.id},${inputTxid},0,12000,'reserved')`;
+
+    const rpcAtTwo = { call: async () => ({ confirmations: 2 }) };
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,rpcAtTwo,{
+      id:worker.id,leaseToken:token,payout_txid:txid
+    });
+    const [pending] = await sql`SELECT status,confirmations FROM multichain_withdrawal_requests
+      WHERE id=${request.withdrawalId}`;
+    expect(pending.status).toBe("broadcast");
+    expect(pending.confirmations).toBe(2);
+
+    const rpcAtSix = { call: async () => ({ confirmations: 6 }) };
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,rpcAtSix,{
+      id:worker.id,leaseToken:token,payout_txid:txid
+    });
+    const [finalized] = await sql`SELECT status,confirmations FROM multichain_withdrawal_requests
+      WHERE id=${request.withdrawalId}`;
+    expect(finalized.status).toBe("confirmed");
+    expect(finalized.confirmations).toBe(6);
+    const [spentInput] = await sql`SELECT status,spent_by_txid
+      FROM bitcoin_mainnet_withdrawal_utxo_reservations
+      WHERE withdrawal_id=${worker.id} AND utxo_txid=${inputTxid}`;
+    expect(spentInput.status).toBe("spent");
+    expect(spentInput.spent_by_txid).toBe(txid);
+
+    const conflicted = { call: async () => ({ confirmations: -1 }) };
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,conflicted,{
+      id:worker.id,leaseToken:token,payout_txid:txid
+    });
+    const [review] = await sql`SELECT status,review_note FROM multichain_withdrawal_requests
+      WHERE id=${request.withdrawalId}`;
+    expect(review.status).toBe("confirmed");
+    expect(review.review_note).toMatch(/conflicted or reorged/);
+    const [quarantined] = await sql`SELECT status FROM bitcoin_mainnet_withdrawal_utxo_reservations
+      WHERE withdrawal_id=${worker.id} AND utxo_txid=${inputTxid}`;
+    expect(quarantined.status).toBe("quarantined");
+    const [workerReview] = await sql`SELECT status,failure_code FROM bitcoin_mainnet_withdrawals WHERE id=${worker.id}`;
+    expect(workerReview.status).toBe("manual_review");
+    expect(workerReview.failure_code).toBe("bitcoin_transaction_conflicted_or_reorged");
   });
 });
