@@ -16,7 +16,8 @@ on:
       - "exchange-engine.test.js"
       - "server.js"
       - "withdrawal-service.js"
-      - "withdrawal-service.test.js"\n      - "withdrawal-service.integration.test.js"
+      - "withdrawal-service.test.js"
+      - "withdrawal-service.integration.test.js"
       - "exchange.html"
       - "account-api.js"
       - "exchange-service.test.js"
@@ -40,7 +41,8 @@ on:
       - "main"
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
-      - "feature/bitcoin-mainnet-deposit-settlement"\n      - "feature/withdrawal-request-reserve"
+      - "feature/bitcoin-mainnet-deposit-settlement"
+      - "feature/withdrawal-request-reserve"
 
 jobs:
   exchange-engine:
