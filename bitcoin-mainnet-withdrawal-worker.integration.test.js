@@ -251,6 +251,81 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
       WHERE withdrawal_id=${reorgWorker.id} AND utxo_txid=${reorgInputTxid}`;
     expect(depthQuarantine.status).toBe("quarantined");
 
+    // A signed transaction in PostgreSQL must remain signed when the
+    // broadcast feature flag is disabled. This is a real PostgreSQL-backed
+    // worker test: no RPC broadcast call and no canonical settlement are allowed.
+    const disabledRequest = await createWithdrawalRequest({
+      userId,
+      networkId: "bitcoin-mainnet",
+      assetId: "btc-native",
+      destinationAddress: "1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      amountBaseUnits: "4000",
+      feeBaseUnits: "1000",
+      idempotencyKey: "ci-btc-broadcast-disabled-" + userId
+    });
+    await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${disabledRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${disabledRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${disabledRequest.withdrawalId}`;
+    const [disabledWorker] = await sql`SELECT id::text FROM bitcoin_mainnet_withdrawals
+      WHERE unified_request_id=${disabledRequest.withdrawalId}`;
+    const disabledTxid = crypto.randomBytes(32).toString("hex");
+    await sql`UPDATE bitcoin_mainnet_withdrawals
+      SET status='signed',payout_txid=${disabledTxid},
+          raw_transaction_hash=${crypto.createHash("sha256").update("disabled-gate-raw").digest("hex")},
+          signed_raw_tx_ciphertext='intentionally-not-decrypted',
+          signed_raw_tx_nonce='intentionally-not-decrypted',
+          signed_raw_tx_tag='intentionally-not-decrypted',
+          signed_at=now(),worker_lease_token=NULL,worker_lease_until=now()-interval '2 minutes'
+      WHERE id=${disabledWorker.id}`;
+
+    const previousGateEnv = {
+      worker: Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED,
+      broadcast: Bun.env.BTC_MAINNET_BROADCAST_ENABLED,
+      key: Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY
+    };
+    Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = "true";
+    Bun.env.BTC_MAINNET_BROADCAST_ENABLED = "false";
+    Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
+    let disabledBroadcastCalls = 0;
+    try {
+      const disabledResult = await processBitcoinMainnetWithdrawalOnce({
+        sql,
+        rpc: {
+          broadcastFinalizedTransaction: async () => {
+            disabledBroadcastCalls += 1;
+            return { txid: disabledTxid };
+          }
+        }
+      });
+      expect(disabledResult).toEqual({
+        processed: false,
+        reason: "broadcast-disabled",
+        withdrawalId: disabledWorker.id
+      });
+      expect(disabledBroadcastCalls).toBe(0);
+      const [stillSigned] = await sql`SELECT status,payout_txid,worker_lease_token
+        FROM bitcoin_mainnet_withdrawals WHERE id=${disabledWorker.id}`;
+      expect(stillSigned.status).toBe("signed");
+      expect(stillSigned.payout_txid).toBe(disabledTxid);
+      expect(stillSigned.worker_lease_token).toBeNull();
+      const [stillCanonical] = await sql`SELECT status,txid,broadcast_resolution
+        FROM multichain_withdrawal_requests WHERE id=${disabledRequest.withdrawalId}`;
+      expect(stillCanonical.status).toBe("broadcasting");
+      expect(stillCanonical.txid).toBeNull();
+      expect(stillCanonical.broadcast_resolution).toBe("not_started");
+      const [noSettlement] = await sql`SELECT count(*)::int AS journals
+        FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
+          AND reference_id=${disabledWorker.id}`;
+      expect(noSettlement.journals).toBe(0);
+    } finally {
+      if (previousGateEnv.worker === undefined) delete Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED;
+      else Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = previousGateEnv.worker;
+      if (previousGateEnv.broadcast === undefined) delete Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+      else Bun.env.BTC_MAINNET_BROADCAST_ENABLED = previousGateEnv.broadcast;
+      if (previousGateEnv.key === undefined) delete Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY;
+      else Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY = previousGateEnv.key;
+    }
+
     // Simulate a process crash after Bitcoin Core accepted the transaction but
     // before PostgreSQL settlement committed. On restart, only the persisted,
     // encrypted raw transaction may be retried; signing a replacement is forbidden.
