@@ -318,6 +318,11 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
         FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
           AND reference_id=${disabledWorker.id}`;
       expect(noSettlement.journals).toBe(0);
+      // Keep this intentionally malformed signed row out of the subsequent
+      // restart-recovery claim; it exists only to prove the broadcast gate.
+      await sql`UPDATE bitcoin_mainnet_withdrawals
+        SET worker_lease_until=now()+interval '1 hour'
+        WHERE id=${disabledWorker.id}`;
     } finally {
       if (previousGateEnv.worker === undefined) delete Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED;
       else Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = previousGateEnv.worker;
