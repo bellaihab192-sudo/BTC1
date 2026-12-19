@@ -313,7 +313,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
         FROM multichain_withdrawal_requests WHERE id=${disabledRequest.withdrawalId}`;
       expect(stillCanonical.status).toBe("broadcasting");
       expect(stillCanonical.txid).toBeNull();
-      expect(stillCanonical.broadcast_resolution).toBe("not_started");
+      expect(stillCanonical.broadcast_resolution).toBeNull();
       const [noSettlement] = await sql`SELECT count(*)::int AS journals
         FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
           AND reference_id=${disabledWorker.id}`;
