@@ -140,6 +140,7 @@ jobs:
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
+          BTC_WITHDRAWAL_INTEGRATION_TESTS: "1"
         run: |
           set +e
           bun test 2>&1 | tee /tmp/postgres-bun-test.log
