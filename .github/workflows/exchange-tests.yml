@@ -16,7 +16,7 @@ on:
       - "exchange-engine.test.js"
       - "server.js"
       - "withdrawal-service.js"
-      - "withdrawal-service.test.js"
+      - "withdrawal-service.test.js"\n      - "withdrawal-service.integration.test.js"
       - "exchange.html"
       - "account-api.js"
       - "exchange-service.test.js"
