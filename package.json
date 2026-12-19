@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "bun run db/migrate.js && bun run server.js",
-    "start:bitcoin-mainnet-withdrawal-worker": "bun run db/migrate.js && bun run bitcoin-mainnet-withdrawal-worker-entry.js",
+    "start:bitcoin-mainnet-withdrawal-worker": "bun run bitcoin-mainnet-withdrawal-worker-entry.js",
     "test": "bun test"
   },
   "dependencies": {
