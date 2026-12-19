@@ -10,7 +10,7 @@ function db() {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INTEGER = /^(?:0|[1-9][0-9]{0,77})$/;
 function fail(message, status=400) { throw Object.assign(new Error(message), { status }); }
-function validateDestination(family, networkId, address) {
+export function validateWithdrawalDestination(family, networkId, address) {
   if (typeof address !== "string" || address !== address.trim() || address.length < 20 || address.length > 128) fail("invalid destination address");
   if (family === "bitcoin") {
     if (networkId === "bitcoin-mainnet" && /^(?:bc1[ac-hj-np-z02-9]{11,71}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(address)) return;
@@ -60,7 +60,7 @@ export async function createWithdrawalRequest({userId,networkId,assetId,destinat
     const network=networks[0];
     if(!network) fail("network or asset not found",404);
     if(!network.withdrawal_enabled || !network.asset_withdrawal_enabled) fail("withdrawals are disabled for this network or asset",503);
-    validateDestination(network.family,networkId,destinationAddress);
+    validateWithdrawalDestination(network.family,networkId,destinationAddress);
     const available=await account(tx,userId,assetId,"user_available");
     const locked=await account(tx,userId,assetId,"user_locked");
     const rows=await tx`SELECT COALESCE(SUM(amount_base_units),0)::text AS balance
