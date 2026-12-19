@@ -99,7 +99,7 @@ suite("PostgreSQL withdrawal reservation integration", () => {
     await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${request.withdrawalId}`;
     await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${request.withdrawalId}`;
     const txid = "a".repeat(64);
-    await sql`UPDATE multichain_withdrawal_requests SET status='broadcast',txid=${txid} WHERE id=${request.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcast',txid=${txid},broadcast_resolution='accepted',broadcast_resolution_ref='ci-node-accepted-01' WHERE id=${request.withdrawalId}`;
     await expect(sql`UPDATE multichain_withdrawal_requests SET txid=${"b".repeat(64)} WHERE id=${request.withdrawalId}`)
       .rejects.toThrow(/txid is immutable/);
     const [row] = await sql`SELECT status,txid,broadcast_at FROM multichain_withdrawal_requests WHERE id=${request.withdrawalId}`;
