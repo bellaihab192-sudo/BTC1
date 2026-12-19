@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 let sql;
@@ -13,7 +14,14 @@ function fail(message, status=400) { throw Object.assign(new Error(message), { s
 export function validateWithdrawalDestination(family, networkId, address) {
   if (typeof address !== "string" || address !== address.trim() || address.length < 20 || address.length > 128) fail("invalid destination address");
   if (family === "bitcoin") {
-    if (networkId === "bitcoin-mainnet" && /^(?:bc1[ac-hj-np-z02-9]{11,71}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(address)) return;
+    if (networkId === "bitcoin-mainnet") {
+      try {
+        inspectBitcoinMainnetAddress(address);
+        return;
+      } catch {
+        fail("destination is not a valid Bitcoin Mainnet address");
+      }
+    }
     fail("destination is not a valid Bitcoin Mainnet address");
   }
   if (family === "evm") {
