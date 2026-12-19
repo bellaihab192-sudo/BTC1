@@ -12,9 +12,12 @@ describe("withdrawal destination validation", () => {
     // Shape-valid but checksum-invalid Bech32 must not pass.
     expect(() => validateWithdrawalDestination("bitcoin","bitcoin-mainnet","bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlg")).toThrow();
   });
-  test("accepts EVM addresses but not malformed values", () => {
-    expect(() => validateWithdrawalDestination("evm","ethereum","0x52908400098527886E0F7030069857D2E4169EE7")).not.toThrow();
-    expect(() => validateWithdrawalDestination("evm","bnb-smart-chain","0x52908400098527886E0F7030069857D2E4169EE7")).not.toThrow();
+  test("accepts EVM address shapes only on explicitly supported network IDs", () => {
+    const address = "0x52908400098527886E0F7030069857D2E4169EE7";
+    expect(() => validateWithdrawalDestination("evm","ethereum",address)).not.toThrow();
+    expect(() => validateWithdrawalDestination("evm","bnb-smart-chain",address)).not.toThrow();
+    expect(() => validateWithdrawalDestination("evm","unknown-evm-network",address))
+      .toThrow("withdrawals are not supported for this EVM network");
     expect(() => validateWithdrawalDestination("evm","ethereum","0x1234")).toThrow();
   });
   test("accepts only the BTC Native address shape on its native network", () => {
