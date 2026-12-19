@@ -42,20 +42,20 @@ BEGIN
     IF NEW.txid IS NULL OR NEW.txid !~ '^[0-9a-f]{64}$' THEN
       RAISE EXCEPTION 'broadcast requires a valid Bitcoin transaction id' USING ERRCODE='23514';
     END IF;
-    IF NEW.broadcast_resolution <> 'accepted' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
+    IF NEW.broadcast_resolution IS DISTINCT FROM 'accepted' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
       RAISE EXCEPTION 'broadcast requires accepted outcome evidence' USING ERRCODE='23514';
     END IF;
     NEW.broadcast_at := COALESCE(NEW.broadcast_at, now());
   END IF;
 
   IF NEW.status='broadcast_unknown' THEN
-    IF NEW.broadcast_resolution <> 'unknown' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
+    IF NEW.broadcast_resolution IS DISTINCT FROM 'unknown' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
       RAISE EXCEPTION 'ambiguous broadcast requires a durable observer reference' USING ERRCODE='23514';
     END IF;
   END IF;
 
   IF NEW.status='failed' THEN
-    IF NEW.broadcast_resolution <> 'not_broadcast' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
+    IF NEW.broadcast_resolution IS DISTINCT FROM 'not_broadcast' OR length(COALESCE(NEW.broadcast_resolution_ref,'')) < 8 THEN
       RAISE EXCEPTION 'failed withdrawal requires evidence that transaction was not broadcast' USING ERRCODE='23514';
     END IF;
   END IF;
