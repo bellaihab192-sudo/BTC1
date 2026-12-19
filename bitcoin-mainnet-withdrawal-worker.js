@@ -190,6 +190,32 @@ async function signAndPersist(sql, rpc, withdrawal) {
   `;
 }
 
+async function markCanonicalBroadcasting(sql, withdrawal) {
+  const changed = await sql`
+    UPDATE multichain_withdrawal_requests
+    SET status='broadcasting'
+    WHERE id=${withdrawal.unified_request_id} AND status='approved'
+    RETURNING id
+  `;
+  if (changed.length) return;
+  const rows = await sql`
+    SELECT status FROM multichain_withdrawal_requests WHERE id=${withdrawal.unified_request_id}
+  `;
+  if (!rows.length || !['broadcasting','broadcast_unknown'].includes(rows[0].status)) {
+    throw new Error("canonical withdrawal is not eligible for Bitcoin Mainnet broadcast");
+  }
+}
+
+async function markCanonicalBroadcastUnknown(sql, withdrawal) {
+  await sql`
+    UPDATE multichain_withdrawal_requests
+    SET status='broadcast_unknown',
+        broadcast_resolution='unknown',
+        broadcast_resolution_ref=${"bitcoin-core-ambiguous:" + withdrawal.id}
+    WHERE id=${withdrawal.unified_request_id} AND status='broadcasting'
+  `;
+}
+
 async function settleBroadcast(sql, withdrawal, txid) {
   await sql.begin(async tx => {
     const rows = await tx`
@@ -209,7 +235,7 @@ async function settleBroadcast(sql, withdrawal, txid) {
       FROM multichain_withdrawal_requests
       WHERE id=${rows[0].unified_request_id} FOR UPDATE
     `;
-    if (!canonical.length || canonical[0].status !== "approved" ||
+    if (!canonical.length || !["broadcasting","broadcast_unknown"].includes(canonical[0].status) ||
         canonical[0].asset_id !== "btc-native" || canonical[0].network_id !== "bitcoin-mainnet" ||
         canonical[0].ledger_journal_id !== rows[0].ledger_reservation_journal_id) {
       throw new Error("canonical approved withdrawal or original ledger reservation changed before settlement");
@@ -246,10 +272,6 @@ async function settleBroadcast(sql, withdrawal, txid) {
     const feeRefund = lockedTotal - actualTotal;
     const journalId = crypto.randomUUID();
 
-    await tx`
-      UPDATE multichain_withdrawal_requests SET status='broadcasting'
-      WHERE id=${rows[0].unified_request_id} AND status='approved'
-    `;
     await tx`
       INSERT INTO ledger_journals(id,reference_type,reference_id,status)
       VALUES (${journalId},'bitcoin_mainnet_withdrawal_settlement',${withdrawal.id},'pending')
@@ -472,7 +494,20 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
       }
       await renewLease(sql,withdrawal);
       const raw = await decryptRawTransaction(withdrawal);
-      const broadcast = await rpc.broadcastFinalizedTransaction(raw);
+      await markCanonicalBroadcasting(sql,withdrawal);
+      let broadcast;
+      try {
+        broadcast = await rpc.broadcastFinalizedTransaction(raw);
+      } catch (error) {
+        // A timeout or transport error is ambiguous: keep the user's funds locked
+        // and require a deterministic retry/lookup of the same signed transaction.
+        await markCanonicalBroadcastUnknown(sql,withdrawal);
+        throw error;
+      }
+      if (!broadcast?.txid || broadcast.txid !== withdrawal.payout_txid) {
+        await markCanonicalBroadcastUnknown(sql,withdrawal);
+        throw new Error("Bitcoin Core broadcast TXID did not match the persisted signed transaction");
+      }
       await settleBroadcast(sql,withdrawal,broadcast.txid);
       return { processed: true, withdrawalId: withdrawal.id, status: "broadcast", txid: broadcast.txid };
     }
