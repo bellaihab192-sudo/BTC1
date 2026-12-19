@@ -6,7 +6,8 @@ const enabled = Bun.env.BTC_WITHDRAWAL_INTEGRATION_TESTS === "1";
 const suite = enabled ? describe : describe.skip;
 let sql;
 let createWithdrawalRequest;
-let settleBitcoinMainnetWithdrawalBroadcast;\nlet updateBitcoinMainnetWithdrawalConfirmations;
+let settleBitcoinMainnetWithdrawalBroadcast;
+let updateBitcoinMainnetWithdrawalConfirmations;
 
 suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
   beforeAll(async () => {
