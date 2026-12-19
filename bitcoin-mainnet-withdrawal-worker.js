@@ -216,7 +216,7 @@ async function markCanonicalBroadcastUnknown(sql, withdrawal) {
   `;
 }
 
-async function settleBroadcast(sql, withdrawal, txid) {
+export async function settleBitcoinMainnetWithdrawalBroadcast(sql, withdrawal, txid) {
   await sql.begin(async tx => {
     const rows = await tx`
       SELECT id,status,user_id::text,unified_request_id::text,amount_satoshis::text,
@@ -508,7 +508,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
         await markCanonicalBroadcastUnknown(sql,withdrawal);
         throw new Error("Bitcoin Core broadcast TXID did not match the persisted signed transaction");
       }
-      await settleBroadcast(sql,withdrawal,broadcast.txid);
+      await settleBitcoinMainnetWithdrawalBroadcast(sql,withdrawal,broadcast.txid);
       return { processed: true, withdrawalId: withdrawal.id, status: "broadcast", txid: broadcast.txid };
     }
     if (["broadcast","confirmed"].includes(withdrawal.status)) {
