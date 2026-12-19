@@ -16,6 +16,7 @@ on:
       - "migrations/020_atomic_bitcoin_mainnet_withdrawal_reservation.sql"
       - "migrations/021_exact_bitcoin_mainnet_withdrawal_inputs.sql"
       - "migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql"
+      - "migrations/023_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "bitcoin-mainnet-wallet-rpc.js"
       - "bitcoin-mainnet-wallet-rpc.test.js"
       - "bitcoin-mainnet-withdrawal-worker.js"
@@ -162,6 +163,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_durable_bitcoin_mainnet_withdrawal_worker.sql
+      - name: Enforce six-confirmation floor for reserved Mainnet inputs
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
