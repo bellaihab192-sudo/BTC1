@@ -49,3 +49,10 @@ A persistent PostgreSQL database is required before enabling order placement. Th
 - Every posted ledger transaction must balance debits and credits per asset.
 - Never mutate or delete posted ledger entries; reverse with compensating entries.
 - Market reference prices are not executable prices and must not be represented as such.
+
+## Withdrawal request reservation — feature branch
+- Added authenticated `POST /api/v1/exchange/withdrawals` with mandatory `Idempotency-Key`.
+- The request validates the configured network/asset withdrawal flags and destination address family, checks the user's available ledger balance, then atomically reserves amount plus fee into the user's locked ledger account and records a `requested` withdrawal linked to its balanced ledger journal.
+- Replays with the same idempotency key and identical request return the existing request; reuse with different parameters returns HTTP 409.
+- This is deliberately a reservation/request stage only. It does not sign, broadcast, or confirm transactions. Funds remain locked until an audited chain-specific signer/broadcaster and an explicit rejection/cancellation release workflow are integrated.
+- The endpoint is not deployed or enabled on Railway. Merge and deployment remain gated on CI, database integration tests, operational review, and chain-specific adapter readiness.
