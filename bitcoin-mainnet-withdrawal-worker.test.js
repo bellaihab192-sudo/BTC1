@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chooseInputs } from "./bitcoin-mainnet-withdrawal-worker.js";
+import { chooseInputs, isBitcoinMainnetBroadcastEnabled } from "./bitcoin-mainnet-withdrawal-worker.js";
 
 describe("Bitcoin Mainnet withdrawal UTXO selection", () => {
   test("selects only wallet-spendable outpoints also verified in the reserve database", () => {
@@ -35,5 +35,14 @@ describe("Bitcoin Mainnet withdrawal UTXO selection", () => {
     ];
     expect(() => chooseInputs(walletRows, verifiedRows, "999000", 100))
       .toThrow("insufficient verified spendable UTXOs");
+  });
+});
+
+
+describe("Bitcoin Mainnet withdrawal broadcast gate", () => {
+  test("broadcast remains disabled unless explicitly enabled", () => {
+    expect(isBitcoinMainnetBroadcastEnabled({})).toBe(false);
+    expect(isBitcoinMainnetBroadcastEnabled({ BTC_MAINNET_BROADCAST_ENABLED: "false" })).toBe(false);
+    expect(isBitcoinMainnetBroadcastEnabled({ BTC_MAINNET_BROADCAST_ENABLED: "true" })).toBe(true);
   });
 });
