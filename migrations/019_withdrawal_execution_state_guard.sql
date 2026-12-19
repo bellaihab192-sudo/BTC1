@@ -18,6 +18,9 @@ BEGIN
   IF NEW.txid IS DISTINCT FROM OLD.txid AND OLD.txid IS NOT NULL THEN
     RAISE EXCEPTION 'withdrawal txid is immutable once recorded' USING ERRCODE='23514';
   END IF;
+  IF NEW.txid IS DISTINCT FROM OLD.txid AND NEW.status <> 'broadcast' THEN
+    RAISE EXCEPTION 'txid may only be recorded during the broadcast transition' USING ERRCODE='23514';
+  END IF;
   IF NEW.status = OLD.status THEN
     RETURN NEW;
   END IF;
