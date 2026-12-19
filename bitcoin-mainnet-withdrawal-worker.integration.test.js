@@ -251,6 +251,52 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
       WHERE withdrawal_id=${reorgWorker.id} AND utxo_txid=${reorgInputTxid}`;
     expect(depthQuarantine.status).toBe("quarantined");
 
+    // If Bitcoin Core cannot find the transaction during a transient wallet/RPC
+    // lookup failure, the worker must not infer a drop, refund the user, or
+    // mutate the already-settled broadcast state.
+    const lookupRequest = await createWithdrawalRequest({
+      userId,
+      networkId: "bitcoin-mainnet",
+      assetId: "btc-native",
+      destinationAddress: "1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      amountBaseUnits: "3000",
+      feeBaseUnits: "1000",
+      idempotencyKey: "ci-btc-lookup-unavailable-" + userId
+    });
+    await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${lookupRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${lookupRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${lookupRequest.withdrawalId}`;
+    const [lookupWorker] = await sql`SELECT id::text FROM bitcoin_mainnet_withdrawals
+      WHERE unified_request_id=${lookupRequest.withdrawalId}`;
+    const lookupToken = crypto.randomUUID();
+    const lookupTxid = crypto.randomBytes(32).toString("hex");
+    await sql`UPDATE bitcoin_mainnet_withdrawals
+      SET status='signed',network_fee_satoshis=500,payout_txid=${lookupTxid},
+          raw_transaction_hash=${crypto.createHash("sha256").update("ci-lookup-unavailable").digest("hex")},
+          signed_raw_tx_ciphertext='ci-ciphertext',signed_raw_tx_nonce='ci-nonce',
+          signed_raw_tx_tag='ci-tag',signed_at=now(),reserved_at=now(),
+          worker_lease_token=${lookupToken},worker_lease_until=now()+interval '5 minutes'
+      WHERE id=${lookupWorker.id}`;
+    await settleBitcoinMainnetWithdrawalBroadcast(sql,{
+      id:lookupWorker.id,leaseToken:lookupToken,unified_request_id:lookupRequest.withdrawalId
+    },lookupTxid);
+    await expect(updateBitcoinMainnetWithdrawalConfirmations(sql,{
+      call:async()=>{ throw new Error("simulated Bitcoin Core transaction lookup unavailable"); }
+    },{id:lookupWorker.id,leaseToken:lookupToken,payout_txid:lookupTxid}))
+      .rejects.toThrow("simulated Bitcoin Core transaction lookup unavailable");
+    const [lookupWorkerAfter] = await sql`SELECT status,confirmations FROM bitcoin_mainnet_withdrawals
+      WHERE id=${lookupWorker.id}`;
+    const [lookupCanonicalAfter] = await sql`SELECT status,confirmations,txid
+      FROM multichain_withdrawal_requests WHERE id=${lookupRequest.withdrawalId}`;
+    expect(lookupWorkerAfter.status).toBe("broadcast");
+    expect(lookupCanonicalAfter.status).toBe("broadcast");
+    expect(lookupCanonicalAfter.txid).toBe(lookupTxid);
+    expect(lookupCanonicalAfter.confirmations).toBe(0);
+    const [lookupSettlement] = await sql`SELECT count(*)::int AS journals
+      FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
+        AND reference_id=${lookupWorker.id}`;
+    expect(lookupSettlement.journals).toBe(1);
+
     // A signed transaction in PostgreSQL must remain signed when the
     // broadcast feature flag is disabled. This is a real PostgreSQL-backed
     // worker test: no RPC broadcast call and no canonical settlement are allowed.
