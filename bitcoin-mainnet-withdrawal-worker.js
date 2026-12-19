@@ -103,7 +103,7 @@ async function claimOne(sql) {
           worker_lease_until=now()+make_interval(secs => ${LEASE_SECONDS}),
           updated_at=now()
       WHERE id=${rows[0].id}
-      RETURNING id::text, status, destination_address, destination_script_pub_key,
+      RETURNING id::text, status, unified_request_id::text, destination_address, destination_script_pub_key,
         amount_satoshis::text, network_fee_satoshis::text, required_confirmations,
         unsigned_psbt, draft_inputs, draft_fee_satoshis::text,
         signed_raw_tx_ciphertext, signed_raw_tx_nonce, signed_raw_tx_tag,
@@ -127,7 +127,7 @@ async function reserveDraft(sql, withdrawal, draft, inputs) {
     `;
     if (!staged.length) throw new Error("withdrawal lease was lost before exact UTXO reservation");
     const result = await tx`
-      SELECT public.reserve_bitcoin_mainnet_withdrawal_exact(
+      SELECT public.reserve_unified_bitcoin_mainnet_withdrawal_exact(
         ${withdrawal.id}::uuid,
         ${draft.feeSatoshis}::bigint,
         ${tx.json(inputs)}::jsonb
@@ -193,8 +193,8 @@ async function signAndPersist(sql, rpc, withdrawal) {
 async function settleBroadcast(sql, withdrawal, txid) {
   await sql.begin(async tx => {
     const rows = await tx`
-      SELECT id,status,user_id::text,amount_satoshis::text,network_fee_satoshis::text,
-        ledger_reservation_journal_id::text
+      SELECT id,status,user_id::text,unified_request_id::text,amount_satoshis::text,
+        network_fee_satoshis::text,ledger_reservation_journal_id::text
       FROM bitcoin_mainnet_withdrawals
       WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
       FOR UPDATE
@@ -202,13 +202,30 @@ async function settleBroadcast(sql, withdrawal, txid) {
     if (!rows.length) throw new Error("withdrawal lease was lost before broadcast settlement");
     if (rows[0].status === "broadcast" || rows[0].status === "confirmed") return;
     if (rows[0].status !== "signed") throw new Error("withdrawal is not in signed state");
-    const accounts = await tx`
+
+    const canonical = await tx`
+      SELECT id::text,status,asset_id,network_id,amount_base_units::text,fee_base_units::text,
+        ledger_journal_id::text
+      FROM multichain_withdrawal_requests
+      WHERE id=${rows[0].unified_request_id} FOR UPDATE
+    `;
+    if (!canonical.length || canonical[0].status !== "approved" ||
+        canonical[0].asset_id !== "btc-native" || canonical[0].network_id !== "bitcoin-mainnet" ||
+        canonical[0].ledger_journal_id !== rows[0].ledger_reservation_journal_id) {
+      throw new Error("canonical approved withdrawal or original ledger reservation changed before settlement");
+    }
+
+    const locked = await tx`
       SELECT id FROM ledger_accounts
       WHERE owner_user_id=${rows[0].user_id} AND asset_id='btc-native'
-        AND account_type='user_locked'
-      FOR UPDATE
+        AND account_type='user_locked' FOR UPDATE
     `;
-    if (!accounts.length) throw new Error("locked BTC-native ledger account is missing");
+    const available = await tx`
+      SELECT id FROM ledger_accounts
+      WHERE owner_user_id=${rows[0].user_id} AND asset_id='btc-native'
+        AND account_type='user_available' FOR UPDATE
+    `;
+    if (!locked.length || !available.length) throw new Error("BTC-native user ledger accounts are missing");
     await tx`
       INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
       VALUES (NULL,'btc-native','clearing')
@@ -216,12 +233,23 @@ async function settleBroadcast(sql, withdrawal, txid) {
     `;
     const clearing = await tx`
       SELECT id FROM ledger_accounts
-      WHERE owner_user_id IS NULL AND asset_id='btc-native' AND account_type='clearing'
-      FOR UPDATE
+      WHERE owner_user_id IS NULL AND asset_id='btc-native' AND account_type='clearing' FOR UPDATE
     `;
     if (!clearing.length) throw new Error("BTC-native clearing ledger account is missing");
-    const total = BigInt(rows[0].amount_satoshis) + BigInt(rows[0].network_fee_satoshis);
+
+    const amount = BigInt(rows[0].amount_satoshis);
+    const actualFee = BigInt(rows[0].network_fee_satoshis);
+    const reservedFee = BigInt(canonical[0].fee_base_units);
+    if (actualFee > reservedFee) throw new Error("actual Bitcoin fee exceeds the amount reserved by the canonical request");
+    const lockedTotal = amount + reservedFee;
+    const actualTotal = amount + actualFee;
+    const feeRefund = lockedTotal - actualTotal;
     const journalId = crypto.randomUUID();
+
+    await tx`
+      UPDATE multichain_withdrawal_requests SET status='broadcasting'
+      WHERE id=${rows[0].unified_request_id} AND status='approved'
+    `;
     await tx`
       INSERT INTO ledger_journals(id,reference_type,reference_id,status)
       VALUES (${journalId},'bitcoin_mainnet_withdrawal_settlement',${withdrawal.id},'pending')
@@ -229,9 +257,15 @@ async function settleBroadcast(sql, withdrawal, txid) {
     await tx`
       INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
       VALUES
-        (${crypto.randomUUID()},${journalId},${accounts[0].id},'btc-native',${(-total).toString()}),
-        (${crypto.randomUUID()},${journalId},${clearing[0].id},'btc-native',${total.toString()})
+        (${crypto.randomUUID()},${journalId},${locked[0].id},'btc-native',${(-lockedTotal).toString()}),
+        (${crypto.randomUUID()},${journalId},${clearing[0].id},'btc-native',${actualTotal.toString()})
     `;
+    if (feeRefund > 0n) {
+      await tx`
+        INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+        VALUES (${crypto.randomUUID()},${journalId},${available[0].id},'btc-native',${feeRefund.toString()})
+      `;
+    }
     await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
     await tx`
       UPDATE bitcoin_mainnet_withdrawals
@@ -239,8 +273,16 @@ async function settleBroadcast(sql, withdrawal, txid) {
       WHERE id=${withdrawal.id}
     `;
     await tx`
+      UPDATE multichain_withdrawal_requests
+      SET status='broadcast',txid=${txid},confirmations=0,
+          broadcast_resolution='accepted',
+          broadcast_resolution_ref=${"bitcoin-core:" + txid}
+      WHERE id=${rows[0].unified_request_id} AND status='broadcasting'
+    `;
+    await tx`
       INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
-      VALUES (${withdrawal.id},'broadcast','system',${tx.json({ txid, settlementJournalId: journalId })})
+      VALUES (${withdrawal.id},'broadcast','system',
+        ${tx.json({ txid, settlementJournalId: journalId, reusedReservationJournalId: rows[0].ledger_reservation_journal_id, feeRefundSatoshis: feeRefund.toString() })})
     `;
   });
 }
