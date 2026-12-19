@@ -462,7 +462,7 @@ Bun.serve({
           });
           return Response.json(result,{status:result.duplicate?200:202,headers:noStore});
         }
-        const cancelWithdrawalMatch = url.pathname.match(/^\\/api\\/v1\\/exchange\\/withdrawals\\/([0-9a-f-]{36})\\/cancel$/i);
+        const cancelWithdrawalMatch = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/cancel$/i);
         if (cancelWithdrawalMatch && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
