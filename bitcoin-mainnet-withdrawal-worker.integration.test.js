@@ -8,6 +8,7 @@ let sql;
 let createWithdrawalRequest;
 let settleBitcoinMainnetWithdrawalBroadcast;
 let updateBitcoinMainnetWithdrawalConfirmations;
+let processBitcoinMainnetWithdrawalOnce;
 
 suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
   beforeAll(async () => {
