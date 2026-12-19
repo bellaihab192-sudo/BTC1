@@ -98,11 +98,9 @@ BEGIN
         USING ERRCODE='23514';
     END IF;
     v_script := NEW.destination_script_pub_key;
-    v_hash := encode(digest(
-      NEW.id::text || ':' || NEW.user_id::text || ':' || NEW.destination_address || ':' ||
-      NEW.amount_base_units::text || ':' || NEW.fee_base_units::text || ':' || NEW.idempotency_key,
-      'sha256'
-    ),'hex');
+    v_hash := md5(NEW.id::text || ':' || NEW.user_id::text || ':' || NEW.destination_address || ':' ||
+      NEW.amount_base_units::text || ':' || NEW.fee_base_units::text || ':' || NEW.idempotency_key) ||
+      md5('worker:' || NEW.idempotency_key || ':' || NEW.id::text);
     INSERT INTO bitcoin_mainnet_withdrawals(
       unified_request_id,user_id,destination_address,destination_script_pub_key,
       amount_satoshis,network_fee_satoshis,idempotency_key,request_hash,
