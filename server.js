@@ -455,6 +455,11 @@ Bun.serve({
           if (!raw || raw.length > 2048) return fail("invalid request size",413);
           let body;
           try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (Object.hasOwn(body || {}, "feeBaseUnits"))
+            return fail("withdrawal fee is calculated by the server and cannot be supplied by the client",400);
+          const serverFee = Bun.env.BTC_NATIVE_WITHDRAWAL_FEE_BASE_UNITS;
+          if (typeof serverFee !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(serverFee))
+            return fail("server withdrawal fee policy is not configured",503);
           try {
             const result = await createWithdrawalRequest({
               userId:auth.user.id,
@@ -463,7 +468,7 @@ Bun.serve({
               destinationAddress:body?.destinationAddress,
               destinationTag:body?.destinationTag,
               amountBaseUnits:body?.amountBaseUnits,
-              feeBaseUnits:body?.feeBaseUnits ?? "0",
+              feeBaseUnits:serverFee,
               idempotencyKey:req.headers.get("idempotency-key")
             });
             return Response.json(result,{status:result.replayed?200:201,headers:noStore});
