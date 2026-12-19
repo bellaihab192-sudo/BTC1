@@ -176,7 +176,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     });
     const [review] = await sql`SELECT status,review_note FROM multichain_withdrawal_requests
       WHERE id=${request.withdrawalId}`;
-    expect(review.status).toBe("confirmed");
+    expect(review.status).toBe("manual_review");
     expect(review.review_note).toMatch(/conflicted or reorged/);
     const [quarantined] = await sql`SELECT status FROM bitcoin_mainnet_withdrawal_utxo_reservations
       WHERE withdrawal_id=${worker.id} AND utxo_txid=${inputTxid}`;
