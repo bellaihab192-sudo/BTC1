@@ -46,6 +46,8 @@ try {
     new URL("../migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql", import.meta.url),
     new URL("../migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql", import.meta.url),
     new URL("../migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql", import.meta.url),
+    // Reorg/conflict outcomes must be persisted as manual review, not shown as success.
+    new URL("../migrations/025_withdrawal_reorg_manual_review.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -101,7 +103,13 @@ try {
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
           AND column_name='destination_script_pub_key'
-      ) AS withdrawal_destination_script_binding
+      ) AS withdrawal_destination_script_binding,
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.multichain_withdrawal_requests'::regclass
+          AND conname = 'multichain_withdrawal_requests_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%manual_review%'
+      ) AS withdrawal_reorg_manual_review
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
