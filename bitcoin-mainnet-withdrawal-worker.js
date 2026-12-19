@@ -54,10 +54,19 @@ async function decryptRawTransaction(row) {
 }
 
 export function chooseInputs(walletRows, verifiedRows, requiredSatoshis, feeRate) {
-  const verified = new Map(verifiedRows.map(row => [row.txid + ":" + Number(row.output_index), BigInt(row.amount_satoshis)]));
-  const candidates = walletRows.filter(row => verified.has(row.txid + ":" + row.vout) &&
-    verified.get(row.txid + ":" + row.vout) === BigInt(row.amountSatoshis))
-    .sort((a,b) => b.amountSatoshis - a.amountSatoshis);
+  const verified = new Map(verifiedRows.map(row => [
+    row.txid + ":" + Number(row.output_index),
+    { amount: BigInt(row.amount_satoshis), scriptPubKey: String(row.script_pub_key || "").toLowerCase() }
+  ]));
+  const candidates = walletRows.filter(row => {
+    const proof = verified.get(row.txid + ":" + row.vout);
+    return proof &&
+      proof.amount === BigInt(row.amountSatoshis) &&
+      /^[0-9a-f]+$/.test(proof.scriptPubKey) &&
+      proof.scriptPubKey.length % 2 === 0 &&
+      typeof row.scriptPubKey === "string" &&
+      row.scriptPubKey.toLowerCase() === proof.scriptPubKey;
+  }).sort((a,b) => b.amountSatoshis - a.amountSatoshis);
   const selected = [];
   let total = 0n;
   for (const row of candidates) {
@@ -444,7 +453,7 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
       await renewLease(sql,withdrawal);
       const walletRows = await rpc.listSpendableUtxos({ minConfirmations: 6 });
       const verifiedRows = await sql`
-        SELECT u.txid,u.output_index,u.amount_satoshis::text
+        SELECT u.txid,u.output_index,u.amount_satoshis::text,u.script_pub_key
         FROM bitcoin_mainnet_reserve_utxos u
         JOIN bitcoin_mainnet_reserve_addresses a ON a.id=u.reserve_address_id AND a.status='active'
         WHERE u.status='confirmed_unspent' AND u.proof_verified=true
