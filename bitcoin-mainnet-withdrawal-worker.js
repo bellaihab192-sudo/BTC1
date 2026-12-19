@@ -347,7 +347,7 @@ export async function updateBitcoinMainnetWithdrawalConfirmations(sql, rpc, with
       `;
       await dbtx`
         UPDATE multichain_withdrawal_requests
-        SET status='manual_review',
+        SET status='manual_review',confirmations=0,
             review_note='Bitcoin Core reports the payout as conflicted or reorged; manual reconciliation is required.'
         WHERE id=${rows[0].unified_request_id} AND status IN ('broadcast','confirmed')
       `;
@@ -390,7 +390,7 @@ export async function updateBitcoinMainnetWithdrawalConfirmations(sql, rpc, with
       `;
       await dbtx`
         UPDATE multichain_withdrawal_requests
-        SET status='manual_review',
+        SET status='manual_review',confirmations=${confirmations},
             review_note='Confirmation depth fell below finality after confirmation; manual reconciliation is required.'
         WHERE id=${rows[0].unified_request_id} AND status='confirmed'
       `;
