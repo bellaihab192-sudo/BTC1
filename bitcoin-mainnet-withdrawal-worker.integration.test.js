@@ -186,6 +186,71 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     expect(workerReview.status).toBe("manual_review");
     expect(workerReview.failure_code).toBe("bitcoin_transaction_conflicted_or_reorged");
 
+    // A previously confirmed payout whose depth falls below finality must be
+    // moved out of confirmed in both records, and its reserved inputs quarantined.
+    const reorgRequest = await createWithdrawalRequest({
+      userId,
+      networkId: "bitcoin-mainnet",
+      assetId: "btc-native",
+      destinationAddress: "1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      amountBaseUnits: "5000",
+      feeBaseUnits: "1000",
+      idempotencyKey: "ci-btc-depth-reorg-" + userId
+    });
+    await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${reorgRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${reorgRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${reorgRequest.withdrawalId}`;
+    const [reorgWorker] = await sql`SELECT id::text FROM bitcoin_mainnet_withdrawals
+      WHERE unified_request_id=${reorgRequest.withdrawalId}`;
+    const reorgToken = crypto.randomUUID();
+    const reorgTxid = crypto.randomBytes(32).toString("hex");
+    await sql`UPDATE bitcoin_mainnet_withdrawals
+      SET status='signed',network_fee_satoshis=500,payout_txid=${reorgTxid},
+          raw_transaction_hash=${crypto.createHash("sha256").update("ci-reorg-raw").digest("hex")},
+          signed_raw_tx_ciphertext='ci-ciphertext',signed_raw_tx_nonce='ci-nonce',
+          signed_raw_tx_tag='ci-tag',signed_at=now(),reserved_at=now(),
+          worker_lease_token=${reorgToken},worker_lease_until=now()+interval '5 minutes'
+      WHERE id=${reorgWorker.id}`;
+    await settleBitcoinMainnetWithdrawalBroadcast(sql,{
+      id:reorgWorker.id,leaseToken:reorgToken,unified_request_id:reorgRequest.withdrawalId
+    },reorgTxid);
+    const reorgAddressId = crypto.randomUUID();
+    const reorgInputTxid = crypto.randomBytes(32).toString("hex");
+    await sql`INSERT INTO bitcoin_mainnet_reserve_addresses(id,address,address_type,script_pub_key,status)
+      VALUES (${reorgAddressId},'ci-reorg-reserve-'||${reorgAddressId}::text,'legacy','51','active')`;
+    await sql`INSERT INTO bitcoin_mainnet_reserve_utxos(
+      txid,output_index,reserve_address_id,amount_satoshis,script_pub_key,
+      block_hash,block_height,confirmations,status,proof_verified
+    ) VALUES (
+      ${reorgInputTxid},0,${reorgAddressId},7000,'51',${crypto.randomBytes(32).toString("hex")},101,6,'confirmed_unspent',true
+    )`;
+    await sql`INSERT INTO bitcoin_mainnet_withdrawal_utxo_reservations(
+      withdrawal_id,utxo_txid,utxo_output_index,amount_satoshis,status
+    ) VALUES (${reorgWorker.id},${reorgInputTxid},0,7000,'reserved')`;
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,{call:async()=>({confirmations:6})},{
+      id:reorgWorker.id,leaseToken:reorgToken,payout_txid:reorgTxid
+    });
+    const [reorgFinalized] = await sql`SELECT status,confirmations FROM multichain_withdrawal_requests
+      WHERE id=${reorgRequest.withdrawalId}`;
+    expect(reorgFinalized.status).toBe("confirmed");
+    expect(reorgFinalized.confirmations).toBe(6);
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,{call:async()=>({confirmations:5})},{
+      id:reorgWorker.id,leaseToken:reorgToken,payout_txid:reorgTxid
+    });
+    const [depthReview] = await sql`SELECT status,confirmations,review_note FROM multichain_withdrawal_requests
+      WHERE id=${reorgRequest.withdrawalId}`;
+    expect(depthReview.status).toBe("manual_review");
+    expect(depthReview.confirmations).toBe(5);
+    expect(depthReview.review_note).toMatch(/below finality/);
+    const [workerDepthReview] = await sql`SELECT status,failure_code,confirmations
+      FROM bitcoin_mainnet_withdrawals WHERE id=${reorgWorker.id}`;
+    expect(workerDepthReview.status).toBe("manual_review");
+    expect(workerDepthReview.failure_code).toBe("bitcoin_confirmation_reorg");
+    expect(workerDepthReview.confirmations).toBe(5);
+    const [depthQuarantine] = await sql`SELECT status FROM bitcoin_mainnet_withdrawal_utxo_reservations
+      WHERE withdrawal_id=${reorgWorker.id} AND utxo_txid=${reorgInputTxid}`;
+    expect(depthQuarantine.status).toBe("quarantined");
+
     // Simulate a process crash after Bitcoin Core accepted the transaction but
     // before PostgreSQL settlement committed. On restart, only the persisted,
     // encrypted raw transaction may be retried; signing a replacement is forbidden.
