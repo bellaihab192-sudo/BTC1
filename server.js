@@ -476,6 +476,93 @@ Bun.serve({
             return fail(error?.message || "withdrawal request failed",error?.status || 503);
           }
         }
+        const submitSignedWithdrawal = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/submit$/i);
+        if (submitSignedWithdrawal && req.method === "POST") {
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (!raw || raw.length > MAX_TX_BYTES) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (!body?.transaction || typeof body.transaction !== "object" || Array.isArray(body.transaction))
+            return fail("signed transaction object required",400);
+          const db = observerRegistryDb();
+          let handoff;
+          try {
+            handoff = await db.begin(async tx => {
+              const rows = await tx`
+                SELECT id::text,user_id::text,asset_id,network_id,destination_address,
+                  amount_base_units::text,fee_base_units::text,idempotency_key,status,txid
+                FROM multichain_withdrawal_requests
+                WHERE id=${submitSignedWithdrawal[1]} AND user_id=${auth.user.id}
+                FOR UPDATE
+              `;
+              const w = rows[0];
+              if (!w) throw Object.assign(new Error("withdrawal not found"),{status:404});
+              if (w.asset_id !== "btc-native" || w.network_id !== "btc-native")
+                throw Object.assign(new Error("only BTC Native V31 signed withdrawals are supported here"),{status:409});
+              if (w.status !== "approved" || w.txid)
+                throw Object.assign(new Error("withdrawal must be approved and not previously submitted"),{status:409});
+              await tx`UPDATE multichain_withdrawal_requests SET status='broadcasting',updated_at=now()
+                WHERE id=${w.id} AND status='approved' AND txid IS NULL`;
+              return {
+                withdrawalId:w.id, destinationAddress:w.destination_address,
+                amountBaseUnits:w.amount_base_units, feeBaseUnits:w.fee_base_units,
+                idempotencyKey:w.idempotency_key
+              };
+            });
+          } catch(error) {
+            return fail(error?.message || "withdrawal claim failed",error?.status || 503);
+          }
+          if (!Bun.env.BTC_NODE_TOKEN) return fail("BTC node authentication is not configured; request remains in broadcasting for reconciliation",503);
+          try {
+            const upstream = await fetch(NODE + "/api/v1/withdrawal/submit",{
+              method:"POST",
+              headers:{"content-type":"application/json","x-token":Bun.env.BTC_NODE_TOKEN,accept:"application/json"},
+              body:JSON.stringify({
+                request:{
+                  exchange:"btc-exchange",network_id:"btc-native-v31",asset:"BTC",
+                  address:handoff.destinationAddress,amount_base_units:handoff.amountBaseUnits,
+                  idempotency_key:handoff.idempotencyKey
+                },
+                max_fee_base_units:handoff.feeBaseUnits,
+                transaction:body.transaction
+              }),
+              signal:AbortSignal.timeout(20000)
+            });
+            const responseText = await upstream.text();
+            let result;
+            try { result=JSON.parse(responseText); } catch { result={error:"invalid node response"}; }
+            if (!upstream.ok) {
+              if (upstream.status >= 400 && upstream.status < 500) {
+                await db`UPDATE multichain_withdrawal_requests SET status='approved',updated_at=now()
+                  WHERE id=${handoff.withdrawalId} AND status='broadcasting' AND txid IS NULL`;
+              }
+              return fail(result.error || "node rejected signed withdrawal",upstream.status);
+            }
+            if (upstream.status !== 202 || result.network_id !== "btc-native-v31" ||
+                result.withdrawal_idempotency_key !== handoff.idempotencyKey ||
+                typeof result.txid !== "string" || !/^[0-9a-f]{64}$/.test(result.txid)) {
+              return fail("node response did not prove accepted BTC Native V31 transaction; manual reconciliation required",502);
+            }
+            const saved = await db`
+              UPDATE multichain_withdrawal_requests SET status='broadcast',txid=${result.txid},
+                broadcast_at=now(),updated_at=now()
+              WHERE id=${handoff.withdrawalId} AND status='broadcasting' AND txid IS NULL
+              RETURNING id::text,status,txid,broadcast_at
+            `;
+            if (!saved[0]) return fail("broadcast accepted but database state needs manual reconciliation",503);
+            return Response.json({withdrawal:saved[0],nodeStatus:result.status,
+              peersAttempted:result.peers_attempted,peersAccepted:result.peers_accepted},
+              {status:202,headers:noStore});
+          } catch(error) {
+            console.error("signed withdrawal handoff requires reconciliation:",error?.message || String(error));
+            return fail("withdrawal submission outcome is unknown; reservation retained for chain reconciliation",503);
+          }
+        }
         const cancelWithdrawal = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/cancel$/i);
         if (cancelWithdrawal && req.method === "POST") {
           if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
