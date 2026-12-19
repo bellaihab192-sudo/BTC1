@@ -93,6 +93,8 @@ suite("PostgreSQL withdrawal reservation integration", () => {
     await expect(sql`UPDATE multichain_withdrawal_requests SET status='broadcast',txid=${"a".repeat(64)} WHERE id=${request.withdrawalId}`)
       .rejects.toThrow(/invalid withdrawal state transition/);
 
+    await expect(sql`UPDATE multichain_withdrawal_requests SET txid=${"c".repeat(64)} WHERE id=${request.withdrawalId}`)
+      .rejects.toThrow(/only be recorded during the broadcast transition/);
     await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${request.withdrawalId}`;
     await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${request.withdrawalId}`;
     await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${request.withdrawalId}`;
