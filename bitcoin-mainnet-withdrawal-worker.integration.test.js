@@ -170,6 +170,25 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     expect(spentInput.status).toBe("spent");
     expect(spentInput.spent_by_txid).toBe(txid);
 
+    // Re-reading the same final confirmation depth must be idempotent:
+    // no second confirmed event, no new ledger settlement, and no UTXO rewrite.
+    await updateBitcoinMainnetWithdrawalConfirmations(sql,rpcAtSix,{
+      id:worker.id,leaseToken:token,payout_txid:txid
+    });
+    const [confirmedEvents] = await sql`SELECT count(*)::int AS events
+      FROM bitcoin_mainnet_withdrawal_events
+      WHERE withdrawal_id=${worker.id} AND event_type='confirmed'`;
+    expect(confirmedEvents.events).toBe(1);
+    const [confirmedSettlement] = await sql`SELECT count(*)::int AS journals
+      FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
+        AND reference_id=${worker.id}`;
+    expect(confirmedSettlement.journals).toBe(1);
+    const [spentInputAfterRepeat] = await sql`SELECT status,spent_by_txid
+      FROM bitcoin_mainnet_withdrawal_utxo_reservations
+      WHERE withdrawal_id=${worker.id} AND utxo_txid=${inputTxid}`;
+    expect(spentInputAfterRepeat.status).toBe("spent");
+    expect(spentInputAfterRepeat.spent_by_txid).toBe(txid);
+
     const conflicted = { call: async () => ({ confirmations: -1 }) };
     await updateBitcoinMainnetWithdrawalConfirmations(sql,conflicted,{
       id:worker.id,leaseToken:token,payout_txid:txid
