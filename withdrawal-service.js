@@ -16,8 +16,7 @@ export function validateWithdrawalDestination(family, networkId, address) {
   if (family === "bitcoin") {
     if (networkId === "bitcoin-mainnet") {
       try {
-        inspectBitcoinMainnetAddress(address);
-        return;
+        return inspectBitcoinMainnetAddress(address);
       } catch {
         fail("destination is not a valid Bitcoin Mainnet address");
       }
@@ -25,7 +24,7 @@ export function validateWithdrawalDestination(family, networkId, address) {
     fail("destination is not a valid Bitcoin Mainnet address");
   }
   if (family === "evm") {
-    if (/^0x[0-9a-fA-F]{40}$/.test(address)) return;
+    if (/^0x[0-9a-fA-F]{40}$/.test(address)) return null;
     fail("destination is not a valid EVM address");
   }
   if (family === "other" && networkId === "btc-native" && /^btc[0-9a-f]{64}$/i.test(address)) return;
@@ -68,7 +67,9 @@ export async function createWithdrawalRequest({userId,networkId,assetId,destinat
     const network=networks[0];
     if(!network) fail("network or asset not found",404);
     if(!network.withdrawal_enabled || !network.asset_withdrawal_enabled) fail("withdrawals are disabled for this network or asset",503);
-    validateWithdrawalDestination(network.family,networkId,destinationAddress);
+    if (network.family === "bitcoin" && (networkId !== "bitcoin-mainnet" || assetId !== "btc-native")) fail("Bitcoin Mainnet withdrawals must debit the btc-native ledger asset",400);
+    const destination = validateWithdrawalDestination(network.family,networkId,destinationAddress);
+    const destinationScriptPubKey = destination?.scriptPubKey || null;
     const available=await account(tx,userId,assetId,"user_available");
     const locked=await account(tx,userId,assetId,"user_locked");
     const rows=await tx`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
@@ -86,9 +87,9 @@ export async function createWithdrawalRequest({userId,networkId,assetId,destinat
     await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
     await tx`INSERT INTO multichain_withdrawal_requests(
       id,user_id,asset_id,network_id,destination_address,destination_tag,amount_base_units,fee_base_units,
-      status,idempotency_key,ledger_journal_id
+      status,idempotency_key,ledger_journal_id,destination_script_pub_key
     ) VALUES (${id},${userId},${assetId},${networkId},${destinationAddress},${destinationTag||null},
-      ${amountBaseUnits},${feeBaseUnits},'requested',${idempotencyKey},${journalId})`;
+      ${amountBaseUnits},${feeBaseUnits},'requested',${idempotencyKey},${journalId},${destinationScriptPubKey})`;
     return {withdrawalId:id,status:"requested",txid:null,duplicate:false,amountBaseUnits,feeBaseUnits,
       note:"Funds are reserved. No transaction has been signed or broadcast."};
   });

@@ -42,6 +42,12 @@ try {
     // the application accepts withdrawal requests.
     new URL("../migrations/019_withdrawal_execution_state_guard.sql", import.meta.url),
     new URL("../migrations/020_withdrawal_broadcast_ambiguity_guard.sql", import.meta.url),
+    new URL("../migrations/021_unified_bitcoin_mainnet_withdrawal_worker.sql", import.meta.url),
+    new URL("../migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql", import.meta.url),
+    new URL("../migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql", import.meta.url),
+    new URL("../migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql", import.meta.url),
+    // Reorg/conflict outcomes must be persisted as manual review, not shown as success.
+    new URL("../migrations/025_withdrawal_reorg_manual_review.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -60,6 +66,7 @@ try {
       to_regclass('public.platform_chain_deposits') IS NOT NULL AS platform_chain_deposits,
       to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
+      to_regclass('public.bitcoin_mainnet_withdrawals') IS NOT NULL AS bitcoin_mainnet_withdrawals,
       to_regclass('public.withdrawal_state_events') IS NOT NULL AS withdrawal_state_events,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
@@ -91,7 +98,18 @@ try {
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
           AND column_name='broadcast_resolution'
-      ) AS withdrawal_broadcast_resolution
+      ) AS withdrawal_broadcast_resolution,
+      EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='multichain_withdrawal_requests'
+          AND column_name='destination_script_pub_key'
+      ) AS withdrawal_destination_script_binding,
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.multichain_withdrawal_requests'::regclass
+          AND conname = 'multichain_withdrawal_requests_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%manual_review%'
+      ) AS withdrawal_reorg_manual_review
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
