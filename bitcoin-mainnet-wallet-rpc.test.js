@@ -219,7 +219,7 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     const prior = Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
     Bun.env.BTC_MAINNET_BROADCAST_ENABLED = "true";
     try {
-      await expect(rpc.broadcastFinalizedTransaction("02000000000100000000000000000000")).rejects.toThrow("mempool rejection");
+      await expect(rpc.broadcastFinalizedTransaction("02000000000100000000000000000000")).rejects.toThrow("Bitcoin Core RPC rejected the request");
     } finally {
       if (prior === undefined) delete Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
       else Bun.env.BTC_MAINNET_BROADCAST_ENABLED = prior;
