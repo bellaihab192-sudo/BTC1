@@ -275,6 +275,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
           signed_raw_tx_ciphertext='intentionally-not-decrypted',
           signed_raw_tx_nonce='intentionally-not-decrypted',
           signed_raw_tx_tag='intentionally-not-decrypted',
+          reserved_at=COALESCE(reserved_at,now()),
           signed_at=now(),worker_lease_token=NULL,worker_lease_until=now()-interval '2 minutes'
       WHERE id=${disabledWorker.id}`;
 
