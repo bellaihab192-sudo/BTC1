@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chooseInputs, isBitcoinMainnetBroadcastEnabled } from "./bitcoin-mainnet-withdrawal-worker.js";
 
+// The allowlist proof includes the exact output script, not only its outpoint and value.
 describe("Bitcoin Mainnet withdrawal UTXO selection", () => {
   test("selects only wallet-spendable outpoints also verified in the reserve database", () => {
     const walletRows = [
