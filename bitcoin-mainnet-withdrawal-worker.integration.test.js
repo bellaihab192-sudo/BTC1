@@ -183,5 +183,101 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
     const [workerReview] = await sql`SELECT status,failure_code FROM bitcoin_mainnet_withdrawals WHERE id=${worker.id}`;
     expect(workerReview.status).toBe("manual_review");
     expect(workerReview.failure_code).toBe("bitcoin_transaction_conflicted_or_reorged");
+
+    // Simulate a process crash after Bitcoin Core accepted the transaction but
+    // before PostgreSQL settlement committed. On restart, only the persisted,
+    // encrypted raw transaction may be retried; signing a replacement is forbidden.
+    const recoveryRequest = await createWithdrawalRequest({
+      userId,
+      networkId: "bitcoin-mainnet",
+      assetId: "btc-native",
+      destinationAddress: "1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      amountBaseUnits: "5000",
+      feeBaseUnits: "1000",
+      idempotencyKey: "ci-btc-recovery-" + userId
+    });
+    await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${recoveryRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${recoveryRequest.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${recoveryRequest.withdrawalId}`;
+    const [recoveryRow] = await sql`SELECT id::text FROM bitcoin_mainnet_withdrawals
+      WHERE unified_request_id=${recoveryRequest.withdrawalId}`;
+    const recoveryTxid = crypto.randomBytes(32).toString("hex");
+    const recoveryRaw = "020000000001" + "ab".repeat(40);
+    const recoveryNonce = crypto.randomBytes(12);
+    const recoveryKey = crypto.randomBytes(32);
+    const cipher = crypto.createCipheriv("aes-256-gcm", recoveryKey, recoveryNonce);
+    cipher.setAAD(Buffer.from("bitcoin-mainnet-withdrawal-v1"));
+    const encryptedRaw = Buffer.concat([cipher.update(Buffer.from(recoveryRaw,"hex")),cipher.final()]);
+    const recoveryInput = { txid: crypto.randomBytes(32).toString("hex"), vout: 0 };
+    await sql`UPDATE bitcoin_mainnet_withdrawals
+      SET status='reserved',reserved_at=now(),network_fee_satoshis=500,
+          draft_inputs=${sql.json([recoveryInput])}
+      WHERE id=${recoveryRow.id}`;
+    await sql`UPDATE bitcoin_mainnet_withdrawals SET status='signing' WHERE id=${recoveryRow.id}`;
+    await sql`UPDATE bitcoin_mainnet_withdrawals
+      SET status='signed',
+          payout_txid=${recoveryTxid},
+          raw_transaction_hash=${crypto.createHash("sha256").update(Buffer.from(recoveryRaw,"hex")).digest("hex")},
+          signed_raw_tx_ciphertext=${encryptedRaw.toString("base64")},
+          signed_raw_tx_nonce=${recoveryNonce.toString("base64")},
+          signed_raw_tx_tag=${cipher.getAuthTag().toString("base64")},
+          signed_at=now(),
+          worker_lease_token=NULL,
+          worker_lease_until=now()-interval '2 minutes'
+      WHERE id=${recoveryRow.id}`;
+
+    const previousEnv = {
+      worker: Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED,
+      broadcast: Bun.env.BTC_MAINNET_BROADCAST_ENABLED,
+      key: Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY
+    };
+    Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = "true";
+    Bun.env.BTC_MAINNET_BROADCAST_ENABLED = "true";
+    Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY = recoveryKey.toString("hex");
+    const broadcastRaw = [];
+    let broadcastAttempts = 0;
+    const recoveryRpc = {
+      lockReservedUtxos: async inputs => {
+        expect(inputs).toEqual([recoveryInput]);
+        return { locked: true, count: inputs.length };
+      },
+      broadcastFinalizedTransaction: async raw => {
+        broadcastRaw.push(raw);
+        broadcastAttempts += 1;
+        if (broadcastAttempts === 1) {
+          // The remote node accepted the transaction, but the response was lost.
+          throw new Error("simulated connection loss after remote acceptance");
+        }
+        return { txid: recoveryTxid };
+      }
+    };
+    try {
+      await expect(processBitcoinMainnetWithdrawalOnce({ sql, rpc: recoveryRpc }))
+        .rejects.toThrow("simulated connection loss");
+      const [unknown] = await sql`SELECT status FROM multichain_withdrawal_requests
+        WHERE id=${recoveryRequest.withdrawalId}`;
+      expect(unknown.status).toBe("broadcast_unknown");
+
+      const restarted = await processBitcoinMainnetWithdrawalOnce({ sql, rpc: recoveryRpc });
+      expect(restarted.status).toBe("broadcast");
+      expect(restarted.txid).toBe(recoveryTxid);
+      expect(broadcastAttempts).toBe(2);
+      expect(broadcastRaw).toEqual([recoveryRaw,recoveryRaw]);
+      const [recovered] = await sql`SELECT status,payout_txid FROM bitcoin_mainnet_withdrawals
+        WHERE id=${recoveryRow.id}`;
+      expect(recovered.status).toBe("broadcast");
+      expect(recovered.payout_txid).toBe(recoveryTxid);
+      const [recoverySettlement] = await sql`SELECT count(*)::int AS journals
+        FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
+          AND reference_id=${recoveryRow.id}`;
+      expect(recoverySettlement.journals).toBe(1);
+    } finally {
+      if (previousEnv.worker === undefined) delete Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED;
+      else Bun.env.BTC_MAINNET_WITHDRAWAL_WORKER_ENABLED = previousEnv.worker;
+      if (previousEnv.broadcast === undefined) delete Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+      else Bun.env.BTC_MAINNET_BROADCAST_ENABLED = previousEnv.broadcast;
+      if (previousEnv.key === undefined) delete Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY;
+      else Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY = previousEnv.key;
+    }
   });
 });
