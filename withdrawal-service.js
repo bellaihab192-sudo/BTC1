@@ -83,3 +83,32 @@ export async function createWithdrawalRequest({userId,networkId,assetId,destinat
       note:"Funds are reserved. No transaction has been signed or broadcast."};
   });
 }
+
+export async function cancelWithdrawalRequest({userId,withdrawalId}) {
+  if (!UUID.test(String(userId)) || !UUID.test(String(withdrawalId))) fail("invalid withdrawal request",400);
+  const client=db();
+  return client.begin(async tx=>{
+    const rows=await tx`SELECT id::text,asset_id,status,amount_base_units::text,fee_base_units::text,txid
+      FROM multichain_withdrawal_requests WHERE id=${withdrawalId} AND user_id=${userId} FOR UPDATE`;
+    const request=rows[0];
+    if(!request) fail("withdrawal request not found",404);
+    if(request.status==="cancelled") return {withdrawalId,status:"cancelled",duplicate:true};
+    if(!["requested","reviewing"].includes(request.status) || request.txid) fail("withdrawal can no longer be cancelled",409);
+    const total=BigInt(request.amount_base_units)+BigInt(request.fee_base_units);
+    const available=await account(tx,userId,request.asset_id,"user_available");
+    const locked=await account(tx,userId,request.asset_id,"user_locked");
+    const lockedBalance=await tx`SELECT COALESCE(SUM(amount_base_units),0)::text AS balance
+      FROM ledger_postings WHERE account_id=${locked} AND asset_key=${request.asset_id}`;
+    if(BigInt(lockedBalance[0].balance)<total) fail("locked withdrawal balance is inconsistent; manual review required",409);
+    const journalId=crypto.randomUUID();
+    await tx`INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+      VALUES (${journalId},'withdrawal_cancel',${withdrawalId},'pending')`;
+    await tx`INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+      VALUES (${crypto.randomUUID()},${journalId},${locked},${request.asset_id},${(-total).toString()}),
+             (${crypto.randomUUID()},${journalId},${available},${request.asset_id},${total.toString()})`;
+    await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
+    await tx`UPDATE multichain_withdrawal_requests SET status='cancelled',updated_at=now()
+      WHERE id=${withdrawalId}`;
+    return {withdrawalId,status:"cancelled",duplicate:false,releasedBaseUnits:total.toString()};
+  });
+}
