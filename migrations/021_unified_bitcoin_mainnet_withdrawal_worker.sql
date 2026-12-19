@@ -4,8 +4,9 @@ BEGIN;
 -- row. The exchange request owns the only initial ledger reservation.
 ALTER TABLE multichain_withdrawal_requests
   ADD COLUMN IF NOT EXISTS destination_script_pub_key TEXT
-    CHECK (destination_script_pub_key IS NULL OR destination_script_pub_key ~ '^([0-9a-f]{2})+
-
+    CHECK (destination_script_pub_key IS NULL OR destination_script_pub_key ~ '^([0-9a-f]{2})+$'),
+  ADD COLUMN IF NOT EXISTS confirmations INTEGER NOT NULL DEFAULT 0 CHECK (confirmations >= 0),
+  ADD COLUMN IF NOT EXISTS required_confirmations INTEGER NOT NULL DEFAULT 6 CHECK (required_confirmations >= 1);
 CREATE TABLE IF NOT EXISTS bitcoin_mainnet_withdrawals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   unified_request_id UUID NOT NULL UNIQUE REFERENCES multichain_withdrawal_requests(id),
