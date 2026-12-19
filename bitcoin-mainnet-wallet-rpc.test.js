@@ -201,6 +201,31 @@ describe("Bitcoin Mainnet wallet RPC adapter", () => {
     }
   });
 
+  test("does not treat a wallet-known but unconfirmed transaction as broadcast after mempool lookup fails", async () => {
+    const txid = "ef".repeat(32);
+    const rpc = new BitcoinMainnetWalletRpc({
+      endpoint: "http://127.0.0.1:8332", username: "u", password: "p", wallet: "reserve",
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        if (request.method === "getblockchaininfo") return Response.json({ result: { chain: "main", initialblockdownload: false, blocks: 900000, headers: 900000 }, error: null, id: request.id });
+        if (request.method === "getwalletinfo") return Response.json({ result: { walletname: "reserve" }, error: null, id: request.id });
+        if (request.method === "decoderawtransaction") return Response.json({ result: { txid }, error: null, id: request.id });
+        if (request.method === "sendrawtransaction") return Response.json({ result: null, error: { code: -26, message: "mempool rejection" }, id: request.id });
+        if (request.method === "getmempoolentry") return Response.json({ result: null, error: { code: -5, message: "not in mempool" }, id: request.id });
+        if (request.method === "gettransaction") return Response.json({ result: { confirmations: 0 }, error: null, id: request.id });
+        throw new Error("unexpected RPC method " + request.method);
+      }
+    });
+    const prior = Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+    Bun.env.BTC_MAINNET_BROADCAST_ENABLED = "true";
+    try {
+      await expect(rpc.broadcastFinalizedTransaction("02000000000100000000000000000000")).rejects.toThrow("mempool rejection");
+    } finally {
+      if (prior === undefined) delete Bun.env.BTC_MAINNET_BROADCAST_ENABLED;
+      else Bun.env.BTC_MAINNET_BROADCAST_ENABLED = prior;
+    }
+  });
+
   test("rejects an invalid fee confirmation target before RPC access", async () => {
     const { rpc, calls } = rpcWith({});
     await expect(rpc.estimateFeeRateSatPerVbyte(0)).rejects.toThrow("invalid Bitcoin fee confirmation target");
