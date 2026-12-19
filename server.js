@@ -471,7 +471,7 @@ Bun.serve({
             return fail(error?.message || "withdrawal request failed",error?.status || 503);
           }
         }
-        const cancelWithdrawal = url.pathname.match(/^\\/api\\/v1\\/exchange\\/withdrawals\\/([0-9a-f-]{36})\\/cancel$/i);
+        const cancelWithdrawal = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/cancel$/i);
         if (cancelWithdrawal && req.method === "POST") {
           if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
           const auth = await authenticateAccountRequest(req);
