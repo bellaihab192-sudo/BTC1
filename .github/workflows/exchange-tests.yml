@@ -21,6 +21,7 @@ on:
       - "migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql"
       - "tests/sql/021_unified_bitcoin_mainnet_withdrawal_handoff.test.sql"
       - "bitcoin-mainnet-withdrawal-worker.js"
+      - "bitcoin-mainnet-withdrawal-worker.integration.test.js"
       - "bitcoin-mainnet-withdrawal-worker-entry.js"
       - "bitcoin-mainnet-wallet-rpc.js"
       - "native-network-reserve-sync.js"
