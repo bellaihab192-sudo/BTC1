@@ -48,6 +48,7 @@ on:
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
       - "feature/bitcoin-mainnet-deposit-settlement"
+      - "feat/bitcoin-mainnet-backed-withdrawals"
 
 jobs:
   exchange-engine:
