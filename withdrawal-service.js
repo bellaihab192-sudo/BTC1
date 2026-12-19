@@ -63,8 +63,10 @@ export async function createWithdrawalRequest({userId,networkId,assetId,destinat
     validateWithdrawalDestination(network.family,networkId,destinationAddress);
     const available=await account(tx,userId,assetId,"user_available");
     const locked=await account(tx,userId,assetId,"user_locked");
-    const rows=await tx`SELECT COALESCE(SUM(amount_base_units),0)::text AS balance
-      FROM ledger_postings WHERE account_id=${available} AND asset_key=${assetId}`;
+    const rows=await tx`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
+      FROM ledger_postings p
+      JOIN ledger_journals j ON j.id=p.journal_id AND j.status='posted'
+      WHERE p.account_id=${available} AND p.asset_key=${assetId}`;
     if(BigInt(rows[0].balance)<total) fail("insufficient available balance",409);
     const id=crypto.randomUUID();
     const journalId=crypto.randomUUID();
@@ -97,8 +99,10 @@ export async function cancelWithdrawalRequest({userId,withdrawalId}) {
     const total=BigInt(request.amount_base_units)+BigInt(request.fee_base_units);
     const available=await account(tx,userId,request.asset_id,"user_available");
     const locked=await account(tx,userId,request.asset_id,"user_locked");
-    const lockedBalance=await tx`SELECT COALESCE(SUM(amount_base_units),0)::text AS balance
-      FROM ledger_postings WHERE account_id=${locked} AND asset_key=${request.asset_id}`;
+    const lockedBalance=await tx`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
+      FROM ledger_postings p
+      JOIN ledger_journals j ON j.id=p.journal_id AND j.status='posted'
+      WHERE p.account_id=${locked} AND p.asset_key=${request.asset_id}`;
     if(BigInt(lockedBalance[0].balance)<total) fail("locked withdrawal balance is inconsistent; manual review required",409);
     const journalId=crypto.randomUUID();
     await tx`INSERT INTO ledger_journals(id,reference_type,reference_id,status)
