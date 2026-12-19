@@ -10,6 +10,10 @@ function database() {
   return postgres(DATABASE_URL, { max: 3, idle_timeout: 10, connect_timeout: 10 });
 }
 
+export function isBitcoinMainnetBroadcastEnabled(env = Bun.env) {
+  return env.BTC_MAINNET_BROADCAST_ENABLED === "true";
+}
+
 function encryptionKey() {
   const value = String(Bun.env.BTC_MAINNET_SIGNED_TX_ENCRYPTION_KEY || "");
   if (!/^[0-9a-f]{64}$/i.test(value)) {
@@ -402,6 +406,9 @@ export async function processBitcoinMainnetWithdrawalOnce({ sql = database(), rp
       Object.assign(withdrawal,signedRow[0]);
     }
     if (withdrawal.status === "signed") {
+      if (!isBitcoinMainnetBroadcastEnabled()) {
+        return { processed: false, reason: "broadcast-disabled", withdrawalId: withdrawal.id };
+      }
       await renewLease(sql,withdrawal);
       const raw = await decryptRawTransaction(withdrawal);
       const broadcast = await rpc.broadcastFinalizedTransaction(raw);
