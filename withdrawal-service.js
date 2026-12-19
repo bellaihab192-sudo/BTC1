@@ -161,6 +161,23 @@ export async function releaseWithdrawalReservation({ userId, withdrawalId, reaso
     const availableId = await getAccount(tx,userId,w.asset_id,"user_available");
     const lockedId = await getAccount(tx,userId,w.asset_id,"user_locked");
     const total = BigInt(w.amount_base_units) + BigInt(w.fee_base_units);
+    const reservation = await tx`
+      SELECT j.status, count(p.id)::int AS posting_count,
+        coalesce(sum(p.amount_base_units) FILTER (
+          WHERE p.account_id=${lockedId} AND p.asset_key=${w.asset_id}),0)::text AS locked_delta,
+        coalesce(sum(p.amount_base_units) FILTER (
+          WHERE p.account_id=${availableId} AND p.asset_key=${w.asset_id}),0)::text AS available_delta,
+        count(*) FILTER (WHERE p.asset_key<>${w.asset_id})::int AS other_asset_postings
+      FROM ledger_journals j LEFT JOIN ledger_postings p ON p.journal_id=j.id
+      WHERE j.id=${w.ledger_journal_id}
+      GROUP BY j.id
+    `;
+    if (!reservation[0] || reservation[0].status !== "posted" ||
+        reservation[0].posting_count !== 2 ||
+        BigInt(reservation[0].locked_delta) !== total ||
+        BigInt(reservation[0].available_delta) !== -total ||
+        reservation[0].other_asset_postings !== 0)
+      throw Object.assign(new Error("reservation journal does not match this withdrawal; manual reconciliation required"), { status: 409 });
     const lockedBalance = await currentBalance(tx,lockedId,w.asset_id);
     if (lockedBalance < total)
       throw Object.assign(new Error("locked balance does not cover reservation; manual reconciliation required"), { status: 409 });
