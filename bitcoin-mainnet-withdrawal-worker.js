@@ -299,7 +299,7 @@ async function settleBroadcast(sql, withdrawal, txid) {
       SET status='broadcast',txid=${txid},confirmations=0,
           broadcast_resolution='accepted',
           broadcast_resolution_ref=${"bitcoin-core:" + txid}
-      WHERE id=${rows[0].unified_request_id} AND status='broadcasting'
+      WHERE id=${rows[0].unified_request_id} AND status IN ('broadcasting','broadcast_unknown')
     `;
     await tx`
       INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
