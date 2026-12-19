@@ -19,6 +19,7 @@ on:
       - "migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql"
       - "migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql"
       - "migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql"
+      - "migrations/025_withdrawal_reorg_manual_review.sql"
       - "tests/sql/021_unified_bitcoin_mainnet_withdrawal_handoff.test.sql"
       - "bitcoin-mainnet-withdrawal-worker.js"
       - "bitcoin-mainnet-withdrawal-worker.integration.test.js"
@@ -174,6 +175,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql
+      - name: Allow reorged withdrawals to enter manual review
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_withdrawal_reorg_manual_review.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
