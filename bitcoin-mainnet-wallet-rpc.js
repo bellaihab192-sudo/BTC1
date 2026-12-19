@@ -450,7 +450,7 @@ export class BitcoinMainnetWalletRpc {
       } catch {}
       try {
         const known = await this.call("gettransaction", [expectedTxid, true], { wallet: true });
-        if (known && Number.isSafeInteger(known.confirmations) && known.confirmations >= 0) {
+        if (known && Number.isSafeInteger(known.confirmations) && known.confirmations > 0) {
           return { txid: expectedTxid, network: "bitcoin-mainnet", alreadyKnown: true };
         }
       } catch {}
