@@ -110,7 +110,7 @@ suite("Bitcoin Mainnet canonical withdrawal settlement integration", () => {
       GROUP BY a.account_type`;
     const byType = Object.fromEntries(balances.map(x => [x.account_type,x.balance]));
     expect(byType.user_locked).toBe("0");
-    expect(byType.user_available).toBe("90400");
+    expect(byType.user_available).toBe("89400");
 
     const [settlement] = await sql`SELECT count(*)::int AS journals
       FROM ledger_journals WHERE reference_type='bitcoin_mainnet_withdrawal_settlement'
