@@ -7,6 +7,7 @@ on:
       - "amm-engine.js"
       - "amm-engine.test.js"
       - "amm-service.js"
+      - "migrations/014_bitcoin_mainnet_reserve_utxos.sql"
       - "migrations/014a_native_network_reserve_addresses.sql"
       - "migrations/015_native_network_reserve_sync.sql"
       - "migrations/016_dex_native_reserve_backing.sql"
@@ -148,14 +149,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_withdrawal_execution_state_guard.sql
-      - name: Apply ambiguous broadcast outcome guard
-        env:
-          PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_withdrawal_broadcast_ambiguity_guard.sql
       - name: Apply Bitcoin Mainnet reserve UTXO schema
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/014_bitcoin_mainnet_reserve_utxos.sql
+      - name: Apply ambiguous broadcast outcome guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_withdrawal_broadcast_ambiguity_guard.sql
       - name: Apply unified Bitcoin Mainnet withdrawal worker handoff
         env:
           PGPASSWORD: btc-ci-password
