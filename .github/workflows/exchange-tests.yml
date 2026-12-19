@@ -40,7 +40,7 @@ on:
       - "main"
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
-      - "feature/bitcoin-mainnet-deposit-settlement"
+      - "feature/bitcoin-mainnet-deposit-settlement"\n      - "feature/withdrawal-request-reserve"
 
 jobs:
   exchange-engine:
