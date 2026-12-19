@@ -94,6 +94,26 @@ BEGIN
   IF v_after_journals <> v_before_journals OR v_after_postings <> v_before_postings THEN
     RAISE EXCEPTION 'UTXO reservation created duplicate ledger postings or journals';
   END IF;
+
+  -- Reorg safety: a withdrawal that was already handed to the broadcaster can
+  -- be moved to manual review, never silently left looking successful.
+  UPDATE multichain_withdrawal_requests
+  SET status='broadcasting'
+  WHERE id=v_request;
+  UPDATE multichain_withdrawal_requests
+  SET status='manual_review'
+  WHERE id=v_request;
+  IF (SELECT status FROM multichain_withdrawal_requests WHERE id=v_request) <> 'manual_review' THEN
+    RAISE EXCEPTION 'reorged withdrawal did not enter manual review';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM withdrawal_state_events
+    WHERE withdrawal_id=v_request
+      AND from_status='broadcasting'
+      AND to_status='manual_review'
+  ) THEN
+    RAISE EXCEPTION 'manual review transition was not recorded in withdrawal state events';
+  END IF;
 END;
 $$;
 ROLLBACK;
