@@ -110,4 +110,30 @@ suite("PostgreSQL withdrawal reservation integration", () => {
     expect(events.map(x => x.to_status)).toEqual(["reviewing","approved","broadcasting","broadcast"]);
   });
 
+  test("ambiguous broadcast remains reserved until independently resolved", async () => {
+    const request = await createWithdrawalRequest({ userId, networkId, assetId,
+      destinationAddress: destination, amountBaseUnits: "40", feeBaseUnits: "3",
+      idempotencyKey: "ci-ambiguous-01" });
+    await sql`UPDATE multichain_withdrawal_requests SET status='reviewing' WHERE id=${request.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=${request.withdrawalId}`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='broadcasting' WHERE id=${request.withdrawalId}`;
+    await expect(sql`UPDATE multichain_withdrawal_requests SET status='failed' WHERE id=${request.withdrawalId}`)
+      .rejects.toThrow(/requires evidence that transaction was not broadcast/);
+    await sql`UPDATE multichain_withdrawal_requests
+      SET status='broadcast_unknown',broadcast_resolution='unknown',
+          broadcast_resolution_ref='observer-timeout-01'
+      WHERE id=${request.withdrawalId}`;
+    const [held] = await sql`SELECT status FROM multichain_withdrawal_requests WHERE id=${request.withdrawalId}`;
+    expect(held.status).toBe("broadcast_unknown");
+    await expect(sql`UPDATE multichain_withdrawal_requests SET status='failed' WHERE id=${request.withdrawalId}`)
+      .rejects.toThrow(/requires evidence that transaction was not broadcast/);
+    await sql`UPDATE multichain_withdrawal_requests
+      SET status='failed',broadcast_resolution='not_broadcast',
+          broadcast_resolution_ref='observer-lookup-absent-01'
+      WHERE id=${request.withdrawalId}`;
+    const [resolved] = await sql`SELECT status,broadcast_resolution FROM multichain_withdrawal_requests WHERE id=${request.withdrawalId}`;
+    expect(resolved.status).toBe("failed");
+    expect(resolved.broadcast_resolution).toBe("not_broadcast");
+  });
+
 });
