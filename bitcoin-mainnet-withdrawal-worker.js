@@ -296,7 +296,7 @@ async function updateConfirmations(sql, rpc, withdrawal) {
   }
   await sql.begin(async dbtx => {
     const rows = await dbtx`
-      SELECT status,required_confirmations,confirmations FROM bitcoin_mainnet_withdrawals
+      SELECT status,required_confirmations,confirmations,unified_request_id::text FROM bitcoin_mainnet_withdrawals
       WHERE id=${withdrawal.id} AND worker_lease_token=${withdrawal.leaseToken}
       FOR UPDATE
     `;
@@ -315,6 +315,11 @@ async function updateConfirmations(sql, rpc, withdrawal) {
         WHERE id=${withdrawal.id}
       `;
       await dbtx`
+        UPDATE multichain_withdrawal_requests
+        SET review_note='Bitcoin Core reports the payout as conflicted or reorged; manual reconciliation is required.'
+        WHERE id=${rows[0].unified_request_id} AND status='broadcast'
+      `;
+      await dbtx`
         INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
         VALUES (${withdrawal.id},'manual_review','system',${dbtx.json({ txid: withdrawal.payout_txid, reason: "conflicted-or-reorged" })})
       `;
@@ -326,6 +331,10 @@ async function updateConfirmations(sql, rpc, withdrawal) {
           UPDATE bitcoin_mainnet_withdrawals
           SET confirmations=${confirmations},updated_at=now()
           WHERE id=${withdrawal.id}
+        `;
+        await dbtx`
+          UPDATE multichain_withdrawal_requests SET confirmations=${confirmations}
+          WHERE id=${rows[0].unified_request_id} AND status='confirmed'
         `;
         await dbtx`
           INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
@@ -348,6 +357,11 @@ async function updateConfirmations(sql, rpc, withdrawal) {
         WHERE id=${withdrawal.id}
       `;
       await dbtx`
+        UPDATE multichain_withdrawal_requests
+        SET review_note='Confirmation depth fell below finality after confirmation; manual reconciliation is required.'
+        WHERE id=${rows[0].unified_request_id} AND status='confirmed'
+      `;
+      await dbtx`
         INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
         VALUES (${withdrawal.id},'manual_review','system',${dbtx.json({ txid: withdrawal.payout_txid, confirmations, reason: "confirmation-reorg" })})
       `;
@@ -363,6 +377,11 @@ async function updateConfirmations(sql, rpc, withdrawal) {
         UPDATE bitcoin_mainnet_withdrawals
         SET status='confirmed',confirmations=${confirmations},confirmed_at=now(),updated_at=now()
         WHERE id=${withdrawal.id}
+      `;
+      await dbtx`
+        UPDATE multichain_withdrawal_requests
+        SET status='confirmed',confirmations=${confirmations}
+        WHERE id=${rows[0].unified_request_id} AND status='broadcast'
       `;
       await dbtx`
         INSERT INTO bitcoin_mainnet_withdrawal_events(withdrawal_id,event_type,actor,details)
