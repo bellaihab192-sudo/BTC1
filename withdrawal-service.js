@@ -25,6 +25,11 @@ export function validateWithdrawalDestination(family, networkId, address) {
     fail("destination is not a valid Bitcoin Mainnet address");
   }
   if (family === "evm") {
+    // Address shape alone is not enough: bind the destination to an explicitly
+    // supported network ID so an unknown EVM chain cannot pass validation.
+    if (!["ethereum", "bnb-smart-chain"].includes(networkId)) {
+      fail("withdrawals are not supported for this EVM network");
+    }
     if (/^0x[0-9a-fA-F]{40}$/.test(address)) return;
     fail("destination is not a valid EVM address");
   }
