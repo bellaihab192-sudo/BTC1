@@ -19,6 +19,8 @@ const PURPOSES = Object.freeze({
  * The supplied xpub must be a purpose-specific Mainnet account xpub
  * (public account node at m/purpose'/0'/0'): purpose 44 (P2PKH),
  * 49 (P2SH-P2WPKH), 84 (P2WPKH), or 86 (P2TR).
+ * accountPath is caller-attested metadata and must be bound to a verified
+ * wallet descriptor; an xpub alone cannot prove its purpose path.
  * This function never accepts or exports private keys. Keep the matching seed
  * and account xprv in the user's self-custody wallet, not in this service.
  */
