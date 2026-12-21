@@ -1,7 +1,8 @@
 import { BIP32Factory } from "bip32";
 import * as ecc from "tiny-secp256k1";
-import { networks, payments } from "bitcoinjs-lib";
+import { initEccLib, networks, payments } from "bitcoinjs-lib";
 
+initEccLib(ecc);
 const bip32 = BIP32Factory(ecc);
 const ACCOUNT_ZERO = 0x80000000;
 
