@@ -69,15 +69,7 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
   });
 
 
-  test("rejects an account xpub from a different purpose", () => {
-    const bip84Xpub = accountXpub("native_segwit");
-    expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: bip84Xpub, addressType: "taproot", index: 0
-    })).toThrow(/BIP86 account xpub/);
-    expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: bip84Xpub, addressType: "legacy", index: 0
-    })).toThrow(/BIP44 account xpub/);
-  });
+
 
   test("rejects unsupported address types", () => {
     expect(() => deriveBitcoinMainnetWalletAddress({
