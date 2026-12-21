@@ -24,6 +24,7 @@ const PURPOSES = Object.freeze({
  */
 export function deriveBitcoinMainnetWalletAddress({
   accountXpub,
+  accountPath,
   addressType = "native_segwit",
   index,
   change = 0
@@ -31,6 +32,10 @@ export function deriveBitcoinMainnetWalletAddress({
   const purpose = PURPOSES[addressType];
   if (!purpose) {
     throw Object.assign(new Error("unsupported Bitcoin Mainnet address type"), { status: 400 });
+  }
+  const expectedAccountPath = `m/${purpose}'/0'/0'`;
+  if (accountPath !== expectedAccountPath) {
+    throw Object.assign(new Error(`Bitcoin account path metadata must match ${expectedAccountPath}`), { status: 400 });
   }
   if (typeof accountXpub !== "string" || !accountXpub.startsWith("xpub")) {
     throw Object.assign(new Error("a Bitcoin Mainnet account-level xpub is required"), { status: 400 });
