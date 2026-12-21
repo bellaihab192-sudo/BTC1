@@ -9,6 +9,7 @@ const username = String(Bun.env.BTC_MAINNET_WALLET_RPC_USER || "");
 const password = String(Bun.env.BTC_MAINNET_WALLET_RPC_PASSWORD || "");
 const wallet = String(Bun.env.BTC_MAINNET_WALLET_NAME || "").trim();
 const enabled = Boolean(endpoint && username && password && wallet);
+const required = String(Bun.env.BTC_MAINNET_DESCRIPTOR_INTEGRATION_REQUIRED || "").toLowerCase() === "true";
 const purposes = { legacy: 44, nested_segwit: 49, native_segwit: 84, taproot: 86 };
 const bip32 = BIP32Factory(ecc);
 const seed = Buffer.from("000102030405060708090a0b0c0d0e0f", "hex");
@@ -30,6 +31,14 @@ async function core(method, params = [], useWallet = false) {
 }
 
 describe("Bitcoin Core Mainnet descriptor parity (live, broadcast-free)", () => {
+  test("live Bitcoin Core credentials are present when this integration gate is required", () => {
+    if (!enabled && required) {
+      throw new Error("LIVE_MAINNET_DESCRIPTOR_CHECK_REQUIRED: configure BTC_MAINNET_WALLET_RPC_URL, BTC_MAINNET_WALLET_RPC_USER, BTC_MAINNET_WALLET_RPC_PASSWORD, and BTC_MAINNET_WALLET_NAME; skipped is not a passing validation.");
+    }
+    if (!enabled) console.warn("SKIPPED LIVE MAINNET DESCRIPTOR PARITY: RPC credentials are not configured; this is not evidence of Bitcoin Core compatibility.");
+    expect(required || !enabled || enabled).toBe(true);
+  });
+
   test.skipIf(!enabled)(
     "matches Core-derived addresses and scriptPubKeys for BIP44/49/84/86 receive and change branches",
     async () => {
