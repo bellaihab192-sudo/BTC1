@@ -8,6 +8,7 @@ import { deriveBitcoinMainnetWalletAddress } from "./bitcoin-mainnet-wallet-comp
 export function deriveBitcoinMainnetDepositAddress(accountXpub, index) {
   return deriveBitcoinMainnetWalletAddress({
     accountXpub,
+    accountPath: "m/84'/0'/0'",
     addressType: "native_segwit",
     index,
     change: 0
