@@ -26,7 +26,7 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
     ["taproot", /^bc1p/, /^5120[0-9a-f]{64}$/]
   ])("derives %s addresses and matching scripts", (addressType, addressPattern, scriptPattern) => {
     const xpub = accountXpub(addressType);
-    const first = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, addressType, index: 0 });
+    const first = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, accountPath: `m/${purposes[addressType]}'/0'/0'`, addressType, index: 0 });
     const repeat = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, addressType, index: 0 });
     const second = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, addressType, index: 1 });
     expect(first.network).toBe("bitcoin-mainnet");
@@ -37,10 +37,17 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
     expect(second.address).not.toBe(first.address);
   });
 
+  test("rejects purpose metadata that does not match the selected address type", () => {
+    expect(() => deriveBitcoinMainnetWalletAddress({
+      accountXpub: accountXpub("native_segwit"), accountPath: "m/44'/0'/0'",
+      addressType: "native_segwit", index: 0
+    })).toThrow(/account path metadata/);
+  });
+
   test("supports the BIP change branch independently of receive addresses", () => {
     const xpub = accountXpub("native_segwit");
     const receive = deriveBitcoinMainnetWalletAddress({
-      accountXpub: xpub, addressType: "native_segwit", index: 7, change: 0
+      accountXpub: xpub, accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 7, change: 0
     });
     const change = deriveBitcoinMainnetWalletAddress({
       accountXpub: xpub, addressType: "native_segwit", index: 7, change: 1
@@ -53,15 +60,15 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
   test("rejects testnet xpubs, root xpubs, and invalid branch/index values", () => {
     const testnetXpub = accountXpub("native_segwit", networks.testnet);
     expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: testnetXpub, addressType: "native_segwit", index: 0
+      accountXpub: testnetXpub, accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 0
     })).toThrow(/Bitcoin Mainnet/);
 
     const rootXpub = bip32.fromSeed(seed, networks.bitcoin).neutered().toBase58();
     expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: rootXpub, addressType: "native_segwit", index: 0
+      accountXpub: rootXpub, accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 0
     })).toThrow(/account node/);
     expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: accountXpub("native_segwit"), addressType: "native_segwit", index: -1
+      accountXpub: accountXpub("native_segwit"), accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: -1
     })).toThrow(/index/);
     expect(() => deriveBitcoinMainnetWalletAddress({
       accountXpub: accountXpub("native_segwit"), addressType: "native_segwit", index: 0, change: 2
