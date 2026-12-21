@@ -40,6 +40,7 @@ on:
       - "bitcoin-deposit-address.js"
       - "bitcoin-mainnet-wallet-compat.js"
       - "bitcoin-mainnet-wallet-compat.test.js"
+      - "bitcoin-mainnet-wallet-descriptor.integration.test.js"
       - "bitcoin-deposit-address.test.js"
       - "bitcoin-deposit-address.integration.test.js"
       - "package.json"
@@ -66,6 +67,13 @@ jobs:
         run: bun install
       - name: Run exchange engine tests
         run: bun test
+      - name: Verify wallet descriptors against Bitcoin Core Mainnet when configured
+        env:
+          BTC_MAINNET_WALLET_RPC_URL: ${{ secrets.BTC_MAINNET_WALLET_RPC_URL }}
+          BTC_MAINNET_WALLET_RPC_USER: ${{ secrets.BTC_MAINNET_WALLET_RPC_USER }}
+          BTC_MAINNET_WALLET_RPC_PASSWORD: ${{ secrets.BTC_MAINNET_WALLET_RPC_PASSWORD }}
+          BTC_MAINNET_WALLET_NAME: ${{ secrets.BTC_MAINNET_WALLET_NAME }}
+        run: bun test bitcoin-mainnet-wallet-descriptor.integration.test.js
       - name: Build official web server
         run: bun build server.js --target=bun --outdir /tmp/btc-web-build
       - name: Build withdrawal service module
