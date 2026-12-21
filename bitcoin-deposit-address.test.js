@@ -24,7 +24,7 @@ describe("Bitcoin Mainnet deposit address derivation", () => {
 
   test("rejects a root xpub instead of an account-level BIP84 xpub", () => {
     const rootXpub = bip32.fromSeed(seed, networks.bitcoin).neutered().toBase58();
-    expect(() => deriveBitcoinMainnetDepositAddress(rootXpub, 0)).toThrow(/BIP84 account xpub/);
+    expect(() => deriveBitcoinMainnetDepositAddress(rootXpub, 0)).toThrow(/account node/);
   });
 
   test("rejects invalid derivation indexes and testnet extended keys", () => {
