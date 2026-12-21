@@ -27,8 +27,8 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
   ])("derives %s addresses and matching scripts", (addressType, addressPattern, scriptPattern) => {
     const xpub = accountXpub(addressType);
     const first = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, accountPath: `m/${purposes[addressType]}'/0'/0'`, addressType, index: 0 });
-    const repeat = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, addressType, index: 0 });
-    const second = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, addressType, index: 1 });
+    const repeat = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, accountPath: `m/${purposes[addressType]}'/0'/0'`, addressType, index: 0 });
+    const second = deriveBitcoinMainnetWalletAddress({ accountXpub: xpub, accountPath: `m/${purposes[addressType]}'/0'/0'`, addressType, index: 1 });
     expect(first.network).toBe("bitcoin-mainnet");
     expect(first.address).toMatch(addressPattern);
     expect(first.scriptPubKey).toMatch(scriptPattern);
@@ -50,7 +50,7 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
       accountXpub: xpub, accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 7, change: 0
     });
     const change = deriveBitcoinMainnetWalletAddress({
-      accountXpub: xpub, addressType: "native_segwit", index: 7, change: 1
+      accountXpub: xpub, accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 7, change: 1
     });
     expect(receive.derivationPath).toBe("0/7");
     expect(change.derivationPath).toBe("1/7");
@@ -71,7 +71,7 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
       accountXpub: accountXpub("native_segwit"), accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: -1
     })).toThrow(/index/);
     expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: accountXpub("native_segwit"), addressType: "native_segwit", index: 0, change: 2
+      accountXpub: accountXpub("native_segwit"), accountPath: "m/84'/0'/0'", addressType: "native_segwit", index: 0, change: 2
     })).toThrow(/branch/);
   });
 
@@ -80,7 +80,7 @@ describe("Bitcoin Mainnet wallet compatibility derivation", () => {
 
   test("rejects unsupported address types", () => {
     expect(() => deriveBitcoinMainnetWalletAddress({
-      accountXpub: accountXpub("native_segwit"), addressType: "bech32m", index: 0
+      accountXpub: accountXpub("native_segwit"), accountPath: "m/84'/0'/0'", addressType: "bech32m", index: 0
     })).toThrow(/unsupported/);
   });
 });
