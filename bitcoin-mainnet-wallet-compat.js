@@ -16,7 +16,7 @@ const PURPOSES = Object.freeze({
 /**
  * Derive a public Bitcoin Mainnet receiving/change address from an account xpub.
  *
- * The supplied xpub must be the public account node at m/purpose'/0'/0':
+ * The supplied xpub must be a BIP84 account xpub (public account node at m/purpose'/0'/0'):
  * purpose 44 (P2PKH), 49 (P2SH-P2WPKH), 84 (P2WPKH), or 86 (P2TR).
  * This function never accepts or exports private keys. Keep the matching seed
  * and account xprv in the user's self-custody wallet, not in this service.
@@ -78,6 +78,7 @@ export function deriveBitcoinMainnetWalletAddress({
     purpose,
     derivationPath: `${change}/${index}`,
     change,
-    index
+    index,
+    derivationIndex: index
   };
 }
