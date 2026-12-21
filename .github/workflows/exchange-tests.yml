@@ -38,6 +38,8 @@ on:
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
+      - "bitcoin-mainnet-wallet-compat.js"
+      - "bitcoin-mainnet-wallet-compat.test.js"
       - "bitcoin-deposit-address.test.js"
       - "bitcoin-deposit-address.integration.test.js"
       - "package.json"
