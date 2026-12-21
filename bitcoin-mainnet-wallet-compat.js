@@ -48,8 +48,8 @@ export function deriveBitcoinMainnetWalletAddress({
   } catch {
     throw Object.assign(new Error("account xpub is not valid for Bitcoin Mainnet"), { status: 400 });
   }
-  if (account.depth !== 3 || account.index !== (purpose + ACCOUNT_ZERO) || !account.isNeutered()) {
-    throw Object.assign(new Error(`BIP${purpose} account xpub required: expected public account node at m/${purpose}'/0'/0'`), { status: 400 });
+  if (account.depth !== 3 || account.index !== ACCOUNT_ZERO || !account.isNeutered()) {
+    throw Object.assign(new Error(`Bitcoin Mainnet account xpub required: expected a depth-3 public account node ending in /0' for the selected purpose`), { status: 400 });
   }
 
   const child = account.derive(change).derive(index);
