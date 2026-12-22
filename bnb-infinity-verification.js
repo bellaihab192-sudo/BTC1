@@ -10,6 +10,54 @@ export const BNB_INFINITY_CONTRACTS = Object.freeze({
 
 const TOKEN_ADDRESS = "0x5542ba9116f2888615be7be1f082d712896ef047";
 
+const CL_INITIALIZE_TOPIC = "0x426cc62fe6a33a40ba2788c2c87a9c34ee4582b95bc9fa5a7bb7ae70b750b99c";
+const DISCOVERY_LOOKBACK_BLOCKS = 50000;
+const LOG_CHUNK_BLOCKS = 2000;
+
+function topicAddress(topic) {
+  if (typeof topic !== "string" || !/^0x[0-9a-f]{64}$/i.test(topic)) return null;
+  return "0x" + topic.slice(-40).toLowerCase();
+}
+
+async function discoverClTokenPools(rpc, tokenAddress, latestBlock) {
+  const to = BigInt(latestBlock);
+  const from = to > BigInt(DISCOVERY_LOOKBACK_BLOCKS)
+    ? to - BigInt(DISCOVERY_LOOKBACK_BLOCKS) + 1n : 0n;
+  const token = tokenAddress.toLowerCase();
+  const pools = new Map();
+  for (let start = from; start <= to; start += BigInt(LOG_CHUNK_BLOCKS)) {
+    const end = start + BigInt(LOG_CHUNK_BLOCKS) - 1n > to
+      ? to : start + BigInt(LOG_CHUNK_BLOCKS) - 1n;
+    const logs = await rpc("eth_getLogs", [{
+      address: BNB_INFINITY_CONTRACTS.clPoolManager,
+      fromBlock: "0x" + start.toString(16),
+      toBlock: "0x" + end.toString(16),
+      topics: [CL_INITIALIZE_TOPIC]
+    }]);
+    if (!Array.isArray(logs)) fail("invalid CL Initialize log response");
+    for (const log of logs) {
+      const topics = log?.topics;
+      if (!Array.isArray(topics) || topics.length !== 4 ||
+          String(topics[0]).toLowerCase() !== CL_INITIALIZE_TOPIC) continue;
+      const currency0 = topicAddress(topics[2]);
+      const currency1 = topicAddress(topics[3]);
+      if (!currency0 || !currency1 || (currency0 !== token && currency1 !== token)) continue;
+      const poolId = String(topics[1]).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(poolId)) continue;
+      pools.set(poolId, {
+        poolId,
+        currency0,
+        currency1,
+        counterCurrency: currency0 === token ? currency1 : currency0,
+        initializeBlock: log.blockNumber || null,
+        manager: BNB_INFINITY_CONTRACTS.clPoolManager
+      });
+    }
+  }
+  return { pools: [...pools.values()], fromBlock: from.toString(), toBlock: to.toString() };
+}
+
+
 function fail(message, status = 503) {
   throw Object.assign(new Error(message), { status });
 }
@@ -75,7 +123,7 @@ export async function readBnbInfinityDeploymentStatus({
     contracts: checks,
     allContractsDeployed: missing.length === 0,
     missingContracts: missing,
-    poolDiscovery: "not_performed",
+    poolDiscovery: "cl-initialize-events-last-50000-blocks",\n    clDiscoveryWindow: { fromBlock: clDiscovery.fromBlock, toBlock: clDiscovery.toBlock, complete: false },\n    clPoolsContainingBtcToken: clDiscovery.pools,\n    clPoolCount: clDiscovery.pools.length,
     liquidityVerified: false,
     quoteVerified: false,
     tradingEnabled: false,
