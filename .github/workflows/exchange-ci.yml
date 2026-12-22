@@ -11,6 +11,8 @@ on:
       - "server.js"
       - "package.json"
       - "bun.lock*"
+      - "contracts/**"
+      - "foundry.toml"
       - ".github/workflows/exchange-ci.yml"
   pull_request:
     branches: [main]
@@ -34,3 +36,15 @@ jobs:
           bun build ./bitcoin-mainnet-broadcast-auth.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
+
+  solidity-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Compile bridge contract
+        run: forge build --sizes
