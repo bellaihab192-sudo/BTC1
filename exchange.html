@@ -352,6 +352,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       target.textContent = "PancakeSwap Infinity قراءة RPC عند الكتلة " + data.pinnedBlock +
         " · العقود المنشورة " + deployedCount + "/" + contractNames.length +
         " · مجمعات Bin التي تطابق عقد BTC: " + (data.binPoolCount ?? 0) +
+        " · ربط Router بالـ Vault ومديري CL/Bin: " + (data.routerWiringVerified ? "مطابق" : "غير مثبت") +
         " · " + scope + " (" + (discovery.fromBlock ?? "—") + " إلى " + (discovery.toBlock ?? "—") + ")" +
         (poolSummary ? " · " + poolSummary : "") +
         " · إثبات السيولة الكامل: " + (data.liquidityVerified ? "نعم" : "لا") +
