@@ -28,6 +28,7 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, ne
       const data = request.params[0].data.toLowerCase();
       if (data === failedRouterGetter) throw new Error("router getter reverted");
       if (data.startsWith("0x70a08231")) result = "0x" + word(vaultBalance);
+      else if (data.startsWith("0x322c3620")) result = "0x" + word(vaultBalance);
       else if (data === "0xfbfa77cf") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.vault);
       else if (data === "0x40679361") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.clPoolManager);
       else if (data === "0x1a6ae425") result = "0x" + addressWord(routerBinPoolManager);
@@ -76,7 +77,11 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.currency1.balanceRaw).toBe("9000000");
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.currency0CoversSampledBinReserve).toBe(true);
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.currency1CoversSampledBinReserve).toBe(true);
-    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.note).toContain("not proof of pool-specific backing");
+    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.binPoolManagerCurrency0.reserveRaw).toBe("9000000");
+    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.binPoolManagerCurrency1.reserveRaw).toBe("9000000");
+    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.managerCurrency0CoversSampledBinReserve).toBe(true);
+    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.managerCurrency1CoversSampledBinReserve).toBe(true);
+    expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.note).toContain("aggregate across all its pools");
     expect(status.binPoolsContainingBtcToken[0].state.sampleComplete).toBe(false);
     expect(status.binQuoteVerified).toBe(false);
     expect(status.poolDiscoveryStatus).toBe("incomplete-lookback");
@@ -129,6 +134,8 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     const custody = status.binPoolsContainingBtcToken[0].state.vaultCustody;
     expect(custody.currency0CoversSampledBinReserve).toBe(false);
     expect(custody.currency1CoversSampledBinReserve).toBe(false);
+    expect(custody.managerCurrency0CoversSampledBinReserve).toBe(false);
+    expect(custody.managerCurrency1CoversSampledBinReserve).toBe(false);
     expect(status.liquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
