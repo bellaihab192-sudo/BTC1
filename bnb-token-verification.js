@@ -37,11 +37,12 @@ export async function readBnbTokenStatus({
   let requestId = 0;
   async function rpc(method, params) {
     let response;
+    const id = ++requestId;
     try {
       response = await fetchImpl(rpcUrl, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: ++requestId, method, params }),
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
         signal: AbortSignal.timeout(timeoutMs)
       });
     } catch {
@@ -49,7 +50,7 @@ export async function readBnbTokenStatus({
     }
     if (!response?.ok) fail("BNB Mainnet RPC returned HTTP " + (response?.status || "error"), 503);
     const payload = await response.json();
-    if (payload?.error || payload?.id !== requestId || !Object.hasOwn(payload || {}, "result")) {
+    if (payload?.error || payload?.id !== id || !Object.hasOwn(payload || {}, "result")) {
       fail("invalid BNB Mainnet RPC response for " + method, 503);
     }
     return payload.result;
