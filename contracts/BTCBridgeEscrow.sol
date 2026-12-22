@@ -27,6 +27,7 @@ contract BTCBridgeEscrow {
     event BTCDepositReleased(bytes32 indexed outpoint, address indexed recipient, uint256 satoshis, uint64 sourceHeight);
     event NativeWithdrawalRequested(bytes32 indexed requestId, address indexed requester, bytes32 indexed recipientScriptHash, uint256 satoshis);
     event NativeWithdrawalConfirmed(bytes32 indexed requestId, bytes32 indexed bitcoinTxid, uint256 satoshis);
+    event NativeWithdrawalCancelled(bytes32 indexed requestId, address indexed requester, uint256 satoshis);
     event ValidatorSetUpdated(uint8 threshold, uint256 validatorCount);
     event PausedStateChanged(bool paused);
 
@@ -40,9 +41,14 @@ contract BTCBridgeEscrow {
     bytes32 private constant PAYOUT_TYPEHASH = keccak256(
         "NativePayout(bytes32 requestId,bytes32 bitcoinTxid,bytes32 recipientScriptHash,uint256 satoshis)"
     );
+    bytes32 private constant CANCEL_TYPEHASH = keccak256(
+        "CancelNativeWithdrawal(bytes32 requestId,address requester,bytes32 recipientScriptHash,uint256 satoshis,uint64 expiresAt,uint64 observedAt)"
+    );
     bytes32 private constant DOMAIN_TYPEHASH = keccak256(
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
     );
+
+    enum WithdrawalStatus { None, Pending, Confirmed, Cancelled }
 
     IERC20BTC public immutable btcToken;
     bytes32 public immutable sourceChainId;
@@ -64,6 +70,9 @@ contract BTCBridgeEscrow {
     mapping(bytes32 => bool) public processedOutpoints;
     mapping(bytes32 => bool) public processedWithdrawalRequests;
     mapping(bytes32 => uint256) public withdrawalSatoshis;
+    mapping(bytes32 => address) public withdrawalRequester;
+    mapping(bytes32 => uint64) public withdrawalExpiry;
+    mapping(bytes32 => WithdrawalStatus) public withdrawalStatus;
     mapping(bytes32 => bytes32) public withdrawalRecipientScriptHash;
     mapping(bytes32 => bool) public processedPayoutTxids;
     address[] private validatorList;
@@ -174,6 +183,9 @@ contract BTCBridgeEscrow {
 
         processedWithdrawalRequests[requestId] = true;
         withdrawalSatoshis[requestId] = satoshis;
+        withdrawalRequester[requestId] = msg.sender;
+        withdrawalExpiry[requestId] = uint64(block.timestamp + 7 days);
+        withdrawalStatus[requestId] = WithdrawalStatus.Pending;
         withdrawalRecipientScriptHash[requestId] = recipientScriptHash;
         pendingWithdrawalSats += satoshis;
         _safeTransferFrom(msg.sender, address(this), satoshis);
@@ -188,8 +200,8 @@ contract BTCBridgeEscrow {
         uint256 satoshis,
         bytes[] calldata signatures
     ) external whenNotPaused {
-        if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) ||
-            satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
+        if (!processedWithdrawalRequests[requestId] || withdrawalStatus[requestId] != WithdrawalStatus.Pending ||
+            bitcoinTxid == bytes32(0) || satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
         if (processedPayoutTxids[bitcoinTxid]) revert AlreadyProcessed();
 
         bytes32 recipientScriptHash = withdrawalRecipientScriptHash[requestId];
@@ -202,9 +214,35 @@ contract BTCBridgeEscrow {
         if (satoshis > outstandingSats || satoshis > pendingWithdrawalSats) revert ReserveLimitExceeded();
         processedPayoutTxids[bitcoinTxid] = true;
         withdrawalSatoshis[requestId] = 0;
+        withdrawalStatus[requestId] = WithdrawalStatus.Confirmed;
         pendingWithdrawalSats -= satoshis;
         outstandingSats -= satoshis;
         emit NativeWithdrawalConfirmed(requestId, bitcoinTxid, satoshis);
+    }
+
+    /// @notice Refunds a pending withdrawal only after expiry and a fresh validator
+    /// quorum attestation that no native payout was broadcast or settled. Validators
+    /// must check mempool and chain history; the EVM cannot prove absence of a payout.
+    function cancelExpiredNativeWithdrawal(bytes32 requestId, uint64 observedAt, bytes[] calldata signatures)
+        external whenNotPaused
+    {
+        if (withdrawalStatus[requestId] != WithdrawalStatus.Pending) revert InvalidInput();
+        uint64 expiry = withdrawalExpiry[requestId];
+        uint256 satoshis = withdrawalSatoshis[requestId];
+        address requester = withdrawalRequester[requestId];
+        bytes32 recipientScriptHash = withdrawalRecipientScriptHash[requestId];
+        if (satoshis == 0 || requester == address(0) || recipientScriptHash == bytes32(0) ||
+            block.timestamp <= expiry || observedAt < expiry || observedAt > block.timestamp ||
+            block.timestamp - observedAt > MAX_RESERVE_AGE) revert InvalidInput();
+        bytes32 structHash = keccak256(abi.encode(
+            CANCEL_TYPEHASH, requestId, requester, recipientScriptHash, satoshis, expiry, observedAt
+        ));
+        _verifyQuorum(_digest(structHash), signatures);
+        withdrawalStatus[requestId] = WithdrawalStatus.Cancelled;
+        withdrawalSatoshis[requestId] = 0;
+        pendingWithdrawalSats -= satoshis;
+        _safeTransfer(requester, satoshis);
+        emit NativeWithdrawalCancelled(requestId, requester, satoshis);
     }
 
     function _requireFreshReserve() internal view {
