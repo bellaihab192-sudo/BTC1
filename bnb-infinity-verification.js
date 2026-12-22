@@ -3,7 +3,7 @@ const DEFAULT_RPC = "https://bsc-dataseed.binance.org/";
 const TOKEN_ADDRESS = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const DISCOVERY_LOOKBACK_BLOCKS = 50000;
 const LOG_CHUNK_BLOCKS = 2000;
-const BIN_SCAN_LIMIT_PER_DIRECTION = 8;
+const BIN_SCAN_LIMIT_PER_DIRECTION = 64;
 const BIN_INITIALIZE_TOPIC = "0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9";
 
 export const BNB_INFINITY_CONTRACTS = Object.freeze({
@@ -166,16 +166,30 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
 
   const bins = new Map();
   bins.set(activeId, await getBin(activeId));
-  const directions = [{ swapForY: true }, { swapForY: false }];
+  const directions = [{ name: "towardY", swapForY: true }, { name: "towardX", swapForY: false }];
+  const directionStatus = {};
   for (const direction of directions) {
     let cursor = activeId;
+    const visited = new Set([activeId]);
+    let reachedSentinel = false;
     for (let i = 0; i < BIN_SCAN_LIMIT_PER_DIRECTION; i++) {
       const next = await nextNonEmpty(cursor, direction.swapForY);
       // PancakeSwap uses 0xffffff as the no-next-bin sentinel.
-      if (!Number.isSafeInteger(next) || next <= 0 || next >= 0xffffff || next === cursor || bins.has(next)) break;
-      bins.set(next, await getBin(next));
+      if (next === 0xffffff) {
+        reachedSentinel = true;
+        break;
+      }
+      if (!Number.isSafeInteger(next) || next <= 0 || next >= 0xffffff || visited.has(next)) break;
+      visited.add(next);
+      if (!bins.has(next)) bins.set(next, await getBin(next));
+      // A bin may already have been sampled from the opposite direction; still walk onward.
       cursor = next;
     }
+    directionStatus[direction.name] = {
+      complete: reachedSentinel,
+      scannedSteps: visited.size - 1,
+      stoppedAtCap: !reachedSentinel && visited.size - 1 >= BIN_SCAN_LIMIT_PER_DIRECTION
+    };
   }
 
   const sampled = [...bins.values()];
@@ -187,9 +201,11 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
     lpFee,
     bins: sampled,
     sampledBinCount: sampled.length,
+    directionStatus,
+    scanLimitPerDirection: BIN_SCAN_LIMIT_PER_DIRECTION,
+    sampleComplete: directionStatus.towardY.complete && directionStatus.towardX.complete,
     reserveXSampled,
     reserveYSampled,
-    sampleComplete: false,
     quoteVerified: false
   };
 }
