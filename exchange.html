@@ -94,6 +94,15 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </div>
 <div class="notice" id="marketCatalog">جارٍ تحميل قائمة أزواج التداول وحالة جاهزيتها…</div>
 <div class="notice"><b>حالة التنفيذ:</b> هذه أول واجهة Exchange مضافة للموقع. لم يتم تشغيل تداول حقيقي بعد. لا توجد حالياً أوامر بيع وشراء قابلة للتنفيذ أو حسابات تداول ممولة في هذه الخدمة. السعر المرجعي البالغ 64,000 دولار ليس سعراً سوقياً. لا تودع أموالاً بغرض التداول من خلال هذه الواجهة.</div>
+
+<section class="panel" id="bnbWalletPanel" style="margin-top:14px">
+  <h2>ربط محفظة BNB Chain — الشبكة الرئيسية</h2>
+  <p class="muted">الاتصال يتم من محفظتك مباشرة. لن يطلب الموقع المفتاح الخاص ولن يرسل معاملة عند مجرد الربط.</p>
+  <div class="notice" style="margin:10px 0">PancakeSwap Infinity Universal Router: <code>0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB</code> · Chain ID: 56</div>
+  <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
+  <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
+  <div class="muted" style="margin-top:8px;font-size:12px">حالة الربط لا تعني تفعيل تداول BTC الخاص بشبكتنا. يلزم عنوان عقد BTC على BNB Chain قبل إظهار زوج تداول أو السماح بالمبادلة.</div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -254,5 +263,45 @@ $("depositAddressMessage").textContent=data.address.depositEnabled?"عنوان B
 finally{button.disabled=!authenticated;}
 });
 $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddresses").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
+</script>
+
+<script>
+(() => {
+  const button = document.getElementById("connectBnbWallet");
+  const status = document.getElementById("bnbWalletStatus");
+  const chainId = "0x38";
+  const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
+  const rpc = "https://bsc-dataseed.binance.org/";
+  const set = value => { status.textContent = value; };
+  button.addEventListener("click", async () => {
+    if (!window.ethereum) { set("لم يتم العثور على محفظة متوافقة مثل MetaMask."); return; }
+    button.disabled = true;
+    try {
+      const accounts = await window.ethereum.request({method:"eth_requestAccounts"});
+      if (!accounts || !accounts[0]) throw new Error("لم يتم اختيار حساب في المحفظة.");
+      let activeChain = await window.ethereum.request({method:"eth_chainId"});
+      if (activeChain !== chainId) {
+        try {
+          await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId}]});
+        } catch (switchError) {
+          if (switchError && switchError.code === 4902) {
+            await window.ethereum.request({method:"wallet_addEthereumChain",params:[{
+              chainId, chainName:"BNB Smart Chain", nativeCurrency:{name:"BNB",symbol:"BNB",decimals:18},
+              rpcUrls:[rpc], blockExplorerUrls:["https://bscscan.com/"]
+            }]});
+          } else { throw switchError; }
+        }
+        activeChain = await window.ethereum.request({method:"eth_chainId"});
+      }
+      if (activeChain !== chainId) throw new Error("المحفظة ليست على BNB Smart Chain Mainnet (56).");
+      const code = await window.ethereum.request({method:"eth_getCode",params:[router,"latest"]});
+      if (!code || code === "0x") throw new Error("لم يتم العثور على bytecode للموجّه الرسمي على هذه الشبكة؛ أوقفنا الربط.");
+      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. تم التحقق من وجود عقد Router. لم يتم توقيع أو إرسال أي معاملة.");
+      button.textContent = "تم ربط المحفظة";
+    } catch (error) {
+      set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
+    } finally { button.disabled = false; }
+  });
+})();
 </script>
 </body></html>
