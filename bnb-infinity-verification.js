@@ -10,14 +10,18 @@ export const BNB_INFINITY_CONTRACTS = Object.freeze({
   universalRouter: "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB",
   vault: "0x238a358808379702088667322f80aC48bAd5e6c4",
   clPoolManager: "0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b",
-  binPoolManager: "0xC697d2898e0D09264376196696c51D7aBbbAA4a9"
+  binPoolManager: "0xC697d2898e0D09264376196696c51D7aBbbAA4a9",
+  binQuoter: "0xC631f4B0Fc2Dd68AD45f74B2942628db117dD359"
 });
 
 const BIN_SELECTORS = Object.freeze({
   poolIdToPoolKey: "0x0e2d484a",
   getSlot0: "0xc815641c",
   getBin: "0x4580c3c5",
-  getNextNonEmptyBin: "0xbf7b7286"
+  getNextNonEmptyBin: "0xbf7b7286",
+  routerVault: "0xfbfa77cf",
+  routerClPoolManager: "0x40679361",
+  routerBinPoolManager: "0x1a6ae425"
 });
 
 function fail(message, status = 503) {
@@ -268,6 +272,29 @@ export async function readBnbInfinityDeploymentStatus({
   const checks = Object.fromEntries(codeResults);
   const missing = Object.entries(checks).filter(([, value]) => !value.deployed).map(([name]) => name);
 
+  const routerWiring = {};
+  if (checks.universalRouter.deployed) {
+    for (const [name, selector, expected] of [
+      ["vault", BIN_SELECTORS.routerVault, BNB_INFINITY_CONTRACTS.vault],
+      ["clPoolManager", BIN_SELECTORS.routerClPoolManager, BNB_INFINITY_CONTRACTS.clPoolManager],
+      ["binPoolManager", BIN_SELECTORS.routerBinPoolManager, BNB_INFINITY_CONTRACTS.binPoolManager]
+    ]) {
+      const value = await rpc("eth_call", [{
+        to: BNB_INFINITY_CONTRACTS.universalRouter,
+        data: selector
+      }, blockTag]);
+      const actual = typeof value === "string" && /^0x[0-9a-f]{64}$/i.test(value)
+        ? addressAt(value, 0) : null;
+      routerWiring[name] = {
+        expected,
+        actual,
+        matches: actual !== null && actual.toLowerCase() === expected.toLowerCase()
+      };
+    }
+  }
+  const routerWiringVerified = Object.keys(routerWiring).length === 3 &&
+    Object.values(routerWiring).every(item => item.matches);
+
   let binPools = [];
   if (checks.binPoolManager.deployed && checks.btcToken.deployed) {
     const discovered = await discoverBinTokenPools(rpc, TOKEN_ADDRESS, fromBlock, pinnedBlock);
@@ -283,6 +310,8 @@ export async function readBnbInfinityDeploymentStatus({
     contracts: checks,
     allContractsDeployed: missing.length === 0,
     missingContracts: missing,
+    routerWiring,
+    routerWiringVerified,
     poolDiscoveryStatus: fromBlock === 0n ? "full-history-scanned" : "incomplete-lookback",
     binDiscovery: {
       manager: BNB_INFINITY_CONTRACTS.binPoolManager,
