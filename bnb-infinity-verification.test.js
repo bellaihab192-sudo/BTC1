@@ -59,7 +59,7 @@ function encodedPoolKey() {
 
 describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
   test("pins discovery and every Bin state read to one block", async () => {
-    const { fetchImpl, calls } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey() });
+    const { fetchImpl, calls } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey(), nextBin: 8388607 });
     const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
     expect(status.chainId).toBe(56);
     expect(status.pinnedBlock).toBe("4660");
