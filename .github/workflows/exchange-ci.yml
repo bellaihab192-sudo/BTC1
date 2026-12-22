@@ -2,7 +2,7 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/bnb-mainnet-btc-bridge-escrow]
     paths:
       - "exchange-*.js"
       - "account-api.js"
