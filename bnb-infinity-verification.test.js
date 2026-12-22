@@ -1,51 +1,99 @@
 import { describe, expect, test } from "bun:test";
 import { BNB_INFINITY_CONTRACTS, readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 
-function rpcFetch({ chainId = "0x38", block = "0x1234", missing = [] } = {}) {
-  return async (_url, init) => {
+const POOL_ID = "0x" + "ab".repeat(32);
+const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
+const PIN = "0x1234";
+
+function word(value) {
+  return BigInt(value).toString(16).padStart(64, "0");
+}
+
+function addressWord(value) {
+  return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null } = {}) {
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
+    calls.push(request);
     let result;
     if (request.method === "eth_chainId") result = chainId;
     else if (request.method === "eth_blockNumber") result = block;
-    else if (request.method === "eth_getLogs") result = [];\n    else if (request.method === "eth_getCode") {
-      const address = request.params[0].toLowerCase();
-      const absent = missing.some(item => item.toLowerCase() === address);
-      result = absent ? "0x" : "0x60016000";
-    } else throw new Error("unexpected method");
+    else if (request.method === "eth_getCode") result = "0x60016000";
+    else if (request.method === "eth_getLogs") result = logs;
+    else if (request.method === "eth_call") {
+      const data = request.params[0].data.toLowerCase();
+      if (data.startsWith("0x0e2d484a")) result = poolKey || "0x" + "0".repeat(384);
+      else if (data.startsWith("0xc815641c")) result = "0x" + word(8388608) + word(0) + word(2500);
+      else if (data.startsWith("0x4580c3c5")) result = "0x" + word(1000000) + word(2000000) + word(3000000) + word(4000000);
+      else if (data.startsWith("0xbf7b7286")) result = "0x" + word(0);
+      else throw new Error("unexpected eth_call selector " + data.slice(0, 10));
+    } else throw new Error("unexpected method " + request.method);
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
+  };
+  return { fetchImpl, calls };
+}
+
+function initializeLog() {
+  return {
+    address: BNB_INFINITY_CONTRACTS.binPoolManager,
+    blockNumber: PIN,
+    topics: ["0x" + "11".repeat(32), POOL_ID, "0x" + addressWord(BTC), "0x" + addressWord(WBNB)],
+    data: "0x" + word(0) + word(2500) + word(1) + word(8388608)
   };
 }
 
-describe("BNB Mainnet PancakeSwap Infinity deployment verifier", () => {
-  test("checks token, router, vault and both PoolManagers on chain 56", async () => {
-    const status = await readBnbInfinityDeploymentStatus({ fetchImpl: rpcFetch() });
+function encodedPoolKey() {
+  return "0x" + addressWord(BTC) + addressWord(WBNB) + addressWord("0x0000000000000000000000000000000000000000") +
+    addressWord(BNB_INFINITY_CONTRACTS.binPoolManager) + word(2500) + word(1);
+}
+
+describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
+  test("pins discovery and every Bin state read to one block", async () => {
+    const { fetchImpl, calls } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey() });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
     expect(status.chainId).toBe(56);
-    expect(status.allContractsDeployed).toBe(true);
-    expect(Object.keys(status.contracts)).toEqual([
-      "btcToken", "universalRouter", "vault", "clPoolManager", "binPoolManager"
-    ]);
-    expect(status.contracts.clPoolManager.address).toBe(BNB_INFINITY_CONTRACTS.clPoolManager);
-    expect(status.clPoolCount).toBe(0);\n    expect(status.clDiscoveryWindow.complete).toBe(false);\n    expect(status.tradingEnabled).toBe(false);
-    expect(status.liquidityVerified).toBe(false);
+    expect(status.pinnedBlock).toBe("4660");
+    expect(status.pinnedBlockTag).toBe(PIN);
+    expect(status.binPoolCount).toBe(1);
+    expect(status.binPoolsContainingBtcToken[0].poolId).toBe(POOL_ID);
+    expect(status.binPoolsContainingBtcToken[0].state.activeId).toBe(8388608);
+    expect(status.binPoolsContainingBtcToken[0].state.reserveXSampled).toBe("1000000");
+    expect(status.binPoolsContainingBtcToken[0].state.reserveYSampled).toBe("2000000");
+    expect(status.binPoolsContainingBtcToken[0].state.sampleComplete).toBe(false);
+    expect(status.binQuoteVerified).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
+    for (const call of calls.filter(item => item.method === "eth_call")) {
+      expect(call.params[1]).toBe(PIN);
+    }
+    for (const call of calls.filter(item => item.method === "eth_getCode")) {
+      expect(call.params[1]).toBe(PIN);
+    }
+    const logCall = calls.find(item => item.method === "eth_getLogs");
+    expect(logCall.params[0].toBlock).toBe(PIN);
+  });
+
+  test("returns no Bin pools without a matching initialized BTC PoolKey", async () => {
+    const { fetchImpl } = rpcFetch({ logs: [initializeLog()] });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    expect(status.binPoolCount).toBe(0);
+    expect(status.binLiquidityVerified).toBe(false);
+    expect(status.quoteVerified).toBe(false);
   });
 
   test("rejects a non-BNB chain", async () => {
-    await expect(readBnbInfinityDeploymentStatus({
-      fetchImpl: rpcFetch({ chainId: "0x61" })
-    })).rejects.toThrow("chain ID 56");
-  });
-
-  test("reports missing bytecode without claiming deployment", async () => {
-    const status = await readBnbInfinityDeploymentStatus({
-      fetchImpl: rpcFetch({ missing: [BNB_INFINITY_CONTRACTS.binPoolManager] })
-    });
-    expect(status.allContractsDeployed).toBe(false);
-    expect(status.missingContracts).toContain("binPoolManager");
+    const { fetchImpl } = rpcFetch({ chainId: "0x61" });
+    await expect(readBnbInfinityDeploymentStatus({ fetchImpl })).rejects.toThrow("chain ID 56");
   });
 
   test("requires HTTPS RPC", async () => {
-    await expect(readBnbInfinityDeploymentStatus({
-      rpcUrl: "http://example.invalid"
-    })).rejects.toThrow("HTTPS");
+    await expect(readBnbInfinityDeploymentStatus({ rpcUrl: "http://example.invalid" })).rejects.toThrow("HTTPS");
+  });
+
+  test("rejects an invalid discovery range", async () => {
+    await expect(readBnbInfinityDeploymentStatus({ discoveryLookbackBlocks: 0 })).rejects.toThrow("positive safe integer");
   });
 });
