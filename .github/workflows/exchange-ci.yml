@@ -12,6 +12,7 @@ on:
       - "package.json"
       - "bun.lock*"
       - "contracts/**"
+      - "test/**"
       - "foundry.toml"
       - ".github/workflows/exchange-ci.yml"
   pull_request:
@@ -48,3 +49,5 @@ jobs:
           version: stable
       - name: Compile bridge contract
         run: forge build --sizes
+      - name: Run bridge contract tests
+        run: forge test -vvv
