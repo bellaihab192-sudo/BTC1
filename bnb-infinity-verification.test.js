@@ -82,7 +82,7 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.managerCurrency0CoversSampledBinReserve).toBe(true);
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.managerCurrency1CoversSampledBinReserve).toBe(true);
     expect(status.binPoolsContainingBtcToken[0].state.vaultCustody.note).toContain("aggregate across all its pools");
-    expect(status.binPoolsContainingBtcToken[0].state.sampleComplete).toBe(false);
+    expect(status.binPoolsContainingBtcToken[0].state.sampleComplete).toBe(true);
     expect(status.binQuoteVerified).toBe(false);
     expect(status.poolDiscoveryStatus).toBe("incomplete-lookback");
     expect(status.tradingEnabled).toBe(false);
