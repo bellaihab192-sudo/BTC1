@@ -215,4 +215,88 @@ contract BTCBridgeEscrowTest {
         return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(verifyingContract, block.chainid), structHash));
     }
 
+
+    function testNativeWithdrawalConfirmsExactDestination() external {
+        MockBTC token = new MockBTC(8);
+        address validator = vm.addr(VALIDATOR_KEY);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = validator;
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        token.mint(address(escrow), 100);
+        bytes32 reserveHash = keccak256("native-block-10");
+        uint64 observedAt = uint64(block.timestamp);
+        bytes[] memory reserveSignatures = new bytes[](1);
+        reserveSignatures[0] = _sign(VALIDATOR_KEY, _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1));
+        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+
+        address recipient = address(0xBEEF);
+        bytes32 depositTxid = keccak256("native-deposit-for-withdrawal");
+        uint64 expiry = uint64(block.timestamp + 1 hours);
+        bytes[] memory depositSignatures = new bytes[](1);
+        depositSignatures[0] = _sign(VALIDATOR_KEY, _depositDigest(address(escrow), depositTxid, keccak256("deposit-block"), recipient, expiry));
+        escrow.releaseAgainstNativeDeposit(depositTxid, 0, keccak256("deposit-block"), 10, 40, recipient, expiry, depositSignatures);
+
+        address requester = address(0xCAFE);
+        bytes32 destination = keccak256("bitcoin-output-script-A");
+        token.mint(requester, 20);
+        vm.prank(requester);
+        token.approve(address(escrow), 20);
+        vm.prank(requester);
+        bytes32 requestId = escrow.requestNativeWithdrawal(destination, 20);
+        require(escrow.pendingWithdrawalSats() == 20, "pending");
+        require(token.balanceOf(address(escrow)) == 80, "locked tokens");
+
+        bytes32 payoutTxid = keccak256("settled-bitcoin-payout");
+        bytes[] memory payoutSignatures = new bytes[](1);
+        payoutSignatures[0] = _sign(VALIDATOR_KEY, _payoutDigest(address(escrow), requestId, payoutTxid, destination, 20));
+        escrow.confirmNativePayout(requestId, payoutTxid, 20, payoutSignatures);
+        require(escrow.pendingWithdrawalSats() == 0, "pending not cleared");
+        require(escrow.outstandingSats() == 20, "liability not reduced");
+        require(escrow.withdrawalSatoshis(requestId) == 0, "request not closed");
+        require(escrow.processedPayoutTxids(payoutTxid), "payout not marked");
+    }
+
+    function testNativeWithdrawalRejectsAttestationForDifferentDestination() external {
+        MockBTC token = new MockBTC(8);
+        address validator = vm.addr(VALIDATOR_KEY);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = validator;
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        token.mint(address(escrow), 100);
+        bytes32 reserveHash = keccak256("native-block-10");
+        uint64 observedAt = uint64(block.timestamp);
+        bytes[] memory reserveSignatures = new bytes[](1);
+        reserveSignatures[0] = _sign(VALIDATOR_KEY, _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1));
+        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+
+        address recipient = address(0xBEEF);
+        bytes32 depositTxid = keccak256("native-deposit-for-wrong-destination-test");
+        uint64 expiry = uint64(block.timestamp + 1 hours);
+        bytes[] memory depositSignatures = new bytes[](1);
+        depositSignatures[0] = _sign(VALIDATOR_KEY, _depositDigest(address(escrow), depositTxid, keccak256("deposit-block"), recipient, expiry));
+        escrow.releaseAgainstNativeDeposit(depositTxid, 0, keccak256("deposit-block"), 10, 40, recipient, expiry, depositSignatures);
+
+        address requester = address(0xCAFE);
+        bytes32 destination = keccak256("bitcoin-output-script-A");
+        token.mint(requester, 20);
+        vm.prank(requester);
+        token.approve(address(escrow), 20);
+        vm.prank(requester);
+        bytes32 requestId = escrow.requestNativeWithdrawal(destination, 20);
+
+        bytes32 payoutTxid = keccak256("wrong-destination-payout");
+        bytes[] memory payoutSignatures = new bytes[](1);
+        payoutSignatures[0] = _sign(VALIDATOR_KEY, _payoutDigest(address(escrow), requestId, payoutTxid, keccak256("bitcoin-output-script-B"), 20));
+        vm.expectRevert();
+        escrow.confirmNativePayout(requestId, payoutTxid, 20, payoutSignatures);
+        require(escrow.pendingWithdrawalSats() == 20, "pending changed");
+        require(escrow.withdrawalSatoshis(requestId) == 20, "request changed");
+    }
+
+    function _payoutDigest(address verifyingContract, bytes32 requestId, bytes32 bitcoinTxid, bytes32 recipientScriptHash, uint256 satoshis) internal view returns (bytes32) {
+        bytes32 typehash = keccak256("NativePayout(bytes32 requestId,bytes32 bitcoinTxid,bytes32 recipientScriptHash,uint256 satoshis)");
+        bytes32 structHash = keccak256(abi.encode(typehash, requestId, bitcoinTxid, recipientScriptHash, satoshis));
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(verifyingContract, block.chainid), structHash));
+    }
+
 }
