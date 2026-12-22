@@ -4,6 +4,7 @@ const TOKEN_ADDRESS = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const DISCOVERY_LOOKBACK_BLOCKS = 50000;
 const LOG_CHUNK_BLOCKS = 2000;
 const BIN_SCAN_LIMIT_PER_DIRECTION = 8;
+const BIN_INITIALIZE_TOPIC = "0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9";
 
 export const BNB_INFINITY_CONTRACTS = Object.freeze({
   universalRouter: "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB",
@@ -70,8 +71,10 @@ function isInitializeCandidate(log) {
   // Bin Initialize has three indexed topics and four static ABI data words:
   // hooks, fee, parameters, activeId. The returned PoolKey is verified below.
   return Array.isArray(log?.topics) && log.topics.length === 4 &&
+    String(log.topics[0]).toLowerCase() === BIN_INITIALIZE_TOPIC &&
     /^0x[0-9a-f]{64}$/i.test(log.topics[1] || "") &&
-    typeof log.data === "string" && /^0x[0-9a-f]{256}$/i.test(log.data);
+    typeof log.data === "string" && /^0x[0-9a-f]{256}$/i.test(log.data) &&
+    wordAt(log.data, 3) > 0n && wordAt(log.data, 3) < 0xffffffn;
 }
 
 async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
@@ -82,6 +85,7 @@ async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
       ? BigInt(toBlock) : start + BigInt(LOG_CHUNK_BLOCKS) - 1n;
     const logs = await rpc("eth_getLogs", [{
       address: BNB_INFINITY_CONTRACTS.binPoolManager,
+      topics: [BIN_INITIALIZE_TOPIC],
       fromBlock: hexQuantity(start),
       toBlock: hexQuantity(end)
     }]);
@@ -167,7 +171,8 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
     let cursor = activeId;
     for (let i = 0; i < BIN_SCAN_LIMIT_PER_DIRECTION; i++) {
       const next = await nextNonEmpty(cursor, direction.swapForY);
-      if (!Number.isSafeInteger(next) || next <= 0 || next > 0xffffff || next === cursor || bins.has(next)) break;
+      // PancakeSwap uses 0xffffff as the no-next-bin sentinel.
+      if (!Number.isSafeInteger(next) || next <= 0 || next >= 0xffffff || next === cursor || bins.has(next)) break;
       bins.set(next, await getBin(next));
       cursor = next;
     }
@@ -262,6 +267,7 @@ export async function readBnbInfinityDeploymentStatus({
     contracts: checks,
     allContractsDeployed: missing.length === 0,
     missingContracts: missing,
+    poolDiscoveryStatus: fromBlock === 0n ? "full-history-scanned" : "incomplete-lookback",
     binDiscovery: {
       manager: BNB_INFINITY_CONTRACTS.binPoolManager,
       fromBlock: fromBlock.toString(),
