@@ -5,7 +5,7 @@ function mockRpc(results) {
   return async (_url, init) => {
     const request = JSON.parse(init.body);
     const data = request.params?.[0]?.data || "";
-    const key = request.method + ":" + data;
+    const key = request.method + ":" + (data ? data.slice(0, 10) : "");
     const result = typeof results[key] === "function"
       ? results[key](request)
       : results[key];
