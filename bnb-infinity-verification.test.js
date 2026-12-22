@@ -26,7 +26,10 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, ne
     else if (request.method === "eth_getLogs") result = logs;
     else if (request.method === "eth_call") {
       const data = request.params[0].data.toLowerCase();
-      if (data.startsWith("0x0e2d484a")) result = poolKey || "0x" + "0".repeat(384);
+      if (data === "0xfbfa77cf") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.vault);
+      else if (data === "0x40679361") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.clPoolManager);
+      else if (data === "0x1a6ae425") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.binPoolManager);
+      else if (data.startsWith("0x0e2d484a")) result = poolKey || "0x" + "0".repeat(384);
       else if (data.startsWith("0xc815641c")) result = "0x" + word(8388608) + word(0) + word(2500);
       else if (data.startsWith("0x4580c3c5")) result = "0x" + word(1000000) + word(2000000) + word(3000000) + word(4000000);
       else if (data.startsWith("0xbf7b7286")) result = "0x" + word(nextBin);
@@ -59,6 +62,10 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.pinnedBlock).toBe("4660");
     expect(status.pinnedBlockTag).toBe(PIN);
     expect(status.binPoolCount).toBe(1);
+    expect(status.routerWiringVerified).toBe(true);
+    expect(status.routerWiring.vault.matches).toBe(true);
+    expect(status.routerWiring.clPoolManager.matches).toBe(true);
+    expect(status.routerWiring.binPoolManager.matches).toBe(true);
     expect(status.binPoolsContainingBtcToken[0].poolId).toBe(POOL_ID);
     expect(status.binPoolsContainingBtcToken[0].state.activeId).toBe(8388608);
     expect(status.binPoolsContainingBtcToken[0].state.reserveXSampled).toBe("1000000");
