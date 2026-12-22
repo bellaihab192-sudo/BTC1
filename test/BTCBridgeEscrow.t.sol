@@ -293,6 +293,44 @@ contract BTCBridgeEscrowTest {
         require(escrow.withdrawalSatoshis(requestId) == 20, "request changed");
     }
 
+    function testExpiredWithdrawalCancellationRefundsOnceAndBlocksPayout() external {
+        MockBTC token = new MockBTC(8);
+        address validator = vm.addr(VALIDATOR_KEY);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = validator;
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        token.mint(address(escrow), 100);
+        bytes32 reserveHash = keccak256("native-block-cancel");
+        uint64 observedAt = uint64(block.timestamp);
+        bytes[] memory reserveSignatures = new bytes[](1);
+        reserveSignatures[0] = _sign(VALIDATOR_KEY, _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1));
+        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+
+        address requester = address(0xCAFE);
+        token.mint(requester, 25);
+        vm.prank(requester);
+        token.approve(address(escrow), 25);
+        vm.prank(requester);
+        bytes32 destination = keccak256("bitcoin-output-script-cancel");
+        bytes32 requestId = escrow.requestNativeWithdrawal(destination, 25);
+        uint64 expiry = escrow.withdrawalExpiry(requestId);
+        vm.warp(uint256(expiry) + 1);
+        uint64 cancellationObservedAt = uint64(block.timestamp);
+        bytes32 typehash = keccak256("CancelNativeWithdrawal(bytes32 requestId,address requester,bytes32 recipientScriptHash,uint256 satoshis,uint64 expiresAt,uint64 observedAt)");
+        bytes32 structHash = keccak256(abi.encode(typehash, requestId, requester, destination, uint256(25), expiry, cancellationObservedAt));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", _domainSeparator(address(escrow), block.chainid), structHash));
+        bytes[] memory cancellationSignatures = new bytes[](1);
+        cancellationSignatures[0] = _sign(VALIDATOR_KEY, digest);
+        escrow.cancelExpiredNativeWithdrawal(requestId, cancellationObservedAt, cancellationSignatures);
+        require(escrow.withdrawalStatus(requestId) == BTCBridgeEscrow.WithdrawalStatus.Cancelled, "not cancelled");
+        require(token.balanceOf(requester) == 25, "refund missing");
+        require(escrow.pendingWithdrawalSats() == 0, "pending not cleared");
+        vm.expectRevert();
+        escrow.cancelExpiredNativeWithdrawal(requestId, cancellationObservedAt, cancellationSignatures);
+        vm.expectRevert();
+        escrow.confirmNativePayout(requestId, keccak256("late-payout"), 25, cancellationSignatures);
+    }
+
     function _payoutDigest(address verifyingContract, bytes32 requestId, bytes32 bitcoinTxid, bytes32 recipientScriptHash, uint256 satoshis) internal view returns (bytes32) {
         bytes32 typehash = keccak256("NativePayout(bytes32 requestId,bytes32 bitcoinTxid,bytes32 recipientScriptHash,uint256 satoshis)");
         bytes32 structHash = keccak256(abi.encode(typehash, requestId, bitcoinTxid, recipientScriptHash, satoshis));
