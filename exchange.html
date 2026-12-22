@@ -302,6 +302,19 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
     } finally { button.disabled = false; }
   });
+  if (window.ethereum && typeof window.ethereum.on === "function") {
+    const resetConnection = message => {
+      button.textContent = "ربط محفظة BNB";
+      set(message + " أعد ربط المحفظة للتحقق من الحساب والشبكة مجدداً.");
+    };
+    window.ethereum.on("accountsChanged", accounts => {
+      resetConnection(accounts && accounts[0] ? "تغيّر حساب المحفظة." : "تم فصل حساب المحفظة.");
+    });
+    window.ethereum.on("chainChanged", nextChain => {
+      resetConnection(nextChain === chainId ? "تغيّرت حالة الشبكة." : "غادرت المحفظة BNB Chain Mainnet.");
+    });
+    window.ethereum.on("disconnect", () => resetConnection("انقطع اتصال المحفظة."));
+  }
 })();
 </script>
 </body></html>
