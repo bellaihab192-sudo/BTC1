@@ -14,7 +14,7 @@ function addressWord(value) {
   return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 }
 
-function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager, failedRouterGetter = null } = {}) {
+function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager, failedRouterGetter = null, vaultBalance = 9000000 } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
@@ -27,7 +27,7 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, ne
     else if (request.method === "eth_call") {
       const data = request.params[0].data.toLowerCase();
       if (data === failedRouterGetter) throw new Error("router getter reverted");
-      if (data.startsWith("0x70a08231")) result = "0x" + word(9000000);
+      if (data.startsWith("0x70a08231")) result = "0x" + word(vaultBalance);
       else if (data === "0xfbfa77cf") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.vault);
       else if (data === "0x40679361") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.clPoolManager);
       else if (data === "0x1a6ae425") result = "0x" + addressWord(routerBinPoolManager);
@@ -121,6 +121,16 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.binPoolsContainingBtcToken[0].state.directionStatus.towardX.complete).toBe(true);
     const binReads = calls.filter(item => item.method === "eth_call" && item.params[0].data.startsWith("0x4580c3c5"));
     expect(binReads).toHaveLength(1);
+  });
+
+  test("does not claim Vault custody covers sampled reserves when the global balance is too small", async () => {
+    const { fetchImpl } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey(), vaultBalance: 100000 });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    const custody = status.binPoolsContainingBtcToken[0].state.vaultCustody;
+    expect(custody.currency0CoversSampledBinReserve).toBe(false);
+    expect(custody.currency1CoversSampledBinReserve).toBe(false);
+    expect(status.liquidityVerified).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
   });
 
   test("returns no Bin pools without a matching initialized BTC PoolKey", async () => {
