@@ -1,5 +1,9 @@
 const BNB_CHAIN_ID = "0x38";
 const DEFAULT_RPC = "https://bsc-dataseed.binance.org/";
+const TOKEN_ADDRESS = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const DISCOVERY_LOOKBACK_BLOCKS = 50000;
+const LOG_CHUNK_BLOCKS = 2000;
+const BIN_SCAN_LIMIT_PER_DIRECTION = 8;
 
 export const BNB_INFINITY_CONTRACTS = Object.freeze({
   universalRouter: "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB",
@@ -8,67 +12,186 @@ export const BNB_INFINITY_CONTRACTS = Object.freeze({
   binPoolManager: "0xC697d2898e0D09264376196696c51D7aBbbAA4a9"
 });
 
-const TOKEN_ADDRESS = "0x5542ba9116f2888615be7be1f082d712896ef047";
-
-const CL_INITIALIZE_TOPIC = "0x426cc62fe6a33a40ba2788c2c87a9c34ee4582b95bc9fa5a7bb7ae70b750b99c";
-const DISCOVERY_LOOKBACK_BLOCKS = 50000;
-const LOG_CHUNK_BLOCKS = 2000;
-
-function topicAddress(topic) {
-  if (typeof topic !== "string" || !/^0x[0-9a-f]{64}$/i.test(topic)) return null;
-  return "0x" + topic.slice(-40).toLowerCase();
-}
-
-async function discoverClTokenPools(rpc, tokenAddress, latestBlock) {
-  const to = BigInt(latestBlock);
-  const from = to > BigInt(DISCOVERY_LOOKBACK_BLOCKS)
-    ? to - BigInt(DISCOVERY_LOOKBACK_BLOCKS) + 1n : 0n;
-  const token = tokenAddress.toLowerCase();
-  const pools = new Map();
-  for (let start = from; start <= to; start += BigInt(LOG_CHUNK_BLOCKS)) {
-    const end = start + BigInt(LOG_CHUNK_BLOCKS) - 1n > to
-      ? to : start + BigInt(LOG_CHUNK_BLOCKS) - 1n;
-    const logs = await rpc("eth_getLogs", [{
-      address: BNB_INFINITY_CONTRACTS.clPoolManager,
-      fromBlock: "0x" + start.toString(16),
-      toBlock: "0x" + end.toString(16),
-      topics: [CL_INITIALIZE_TOPIC]
-    }]);
-    if (!Array.isArray(logs)) fail("invalid CL Initialize log response");
-    for (const log of logs) {
-      const topics = log?.topics;
-      if (!Array.isArray(topics) || topics.length !== 4 ||
-          String(topics[0]).toLowerCase() !== CL_INITIALIZE_TOPIC) continue;
-      const currency0 = topicAddress(topics[2]);
-      const currency1 = topicAddress(topics[3]);
-      if (!currency0 || !currency1 || (currency0 !== token && currency1 !== token)) continue;
-      const poolId = String(topics[1]).toLowerCase();
-      if (!/^0x[0-9a-f]{64}$/.test(poolId)) continue;
-      pools.set(poolId, {
-        poolId,
-        currency0,
-        currency1,
-        counterCurrency: currency0 === token ? currency1 : currency0,
-        initializeBlock: log.blockNumber || null,
-        manager: BNB_INFINITY_CONTRACTS.clPoolManager
-      });
-    }
-  }
-  return { pools: [...pools.values()], fromBlock: from.toString(), toBlock: to.toString() };
-}
-
+const BIN_SELECTORS = Object.freeze({
+  poolIdToPoolKey: "0x0e2d484a",
+  getSlot0: "0xc815641c",
+  getBin: "0x4580c3c5",
+  getNextNonEmptyBin: "0xbf7b7286"
+});
 
 function fail(message, status = 503) {
   throw Object.assign(new Error(message), { status });
 }
 
+function hexQuantity(value) {
+  return "0x" + BigInt(value).toString(16);
+}
+
+function wordAt(data, index) {
+  const start = 2 + index * 64;
+  const word = data.slice(start, start + 64);
+  if (word.length !== 64 || !/^[0-9a-f]{64}$/i.test(word)) {
+    fail("invalid ABI word in Bin PoolManager response");
+  }
+  return BigInt("0x" + word);
+}
+
+function addressAt(data, index) {
+  return "0x" + wordAt(data, index).toString(16).padStart(40, "0").slice(-40);
+}
+
+function encodeWord(value) {
+  return BigInt(value).toString(16).padStart(64, "0");
+}
+
+function encodePoolIdCall(selector, poolId) {
+  return selector + poolId.slice(2).toLowerCase();
+}
+
+function decodePoolKey(data, manager) {
+  if (typeof data !== "string" || !/^0x[0-9a-f]{384}$/i.test(data)) return null;
+  return {
+    currency0: addressAt(data, 0),
+    currency1: addressAt(data, 1),
+    hooks: addressAt(data, 2),
+    poolManager: addressAt(data, 3),
+    fee: wordAt(data, 4).toString(),
+    parameters: "0x" + data.slice(2 + 5 * 64, 2 + 6 * 64),
+    manager
+  };
+}
+
+function isInitializeCandidate(log) {
+  // Bin Initialize has three indexed topics and four static ABI data words:
+  // hooks, fee, parameters, activeId. The returned PoolKey is verified below.
+  return Array.isArray(log?.topics) && log.topics.length === 4 &&
+    /^0x[0-9a-f]{64}$/i.test(log.topics[1] || "") &&
+    typeof log.data === "string" && /^0x[0-9a-f]{256}$/i.test(log.data);
+}
+
+async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
+  const token = tokenAddress.toLowerCase();
+  const pools = new Map();
+  for (let start = BigInt(fromBlock); start <= BigInt(toBlock); start += BigInt(LOG_CHUNK_BLOCKS)) {
+    const end = start + BigInt(LOG_CHUNK_BLOCKS) - 1n > BigInt(toBlock)
+      ? BigInt(toBlock) : start + BigInt(LOG_CHUNK_BLOCKS) - 1n;
+    const logs = await rpc("eth_getLogs", [{
+      address: BNB_INFINITY_CONTRACTS.binPoolManager,
+      fromBlock: hexQuantity(start),
+      toBlock: hexQuantity(end)
+    }]);
+    if (!Array.isArray(logs)) fail("invalid Bin Initialize log response");
+    for (const log of logs) {
+      if (!isInitializeCandidate(log)) continue;
+      const poolId = String(log.topics[1]).toLowerCase();
+      const keyData = await rpc("eth_call", [{
+        to: BNB_INFINITY_CONTRACTS.binPoolManager,
+        data: encodePoolIdCall(BIN_SELECTORS.poolIdToPoolKey, poolId)
+      }, hexQuantity(toBlock)]);
+      const key = decodePoolKey(keyData, BNB_INFINITY_CONTRACTS.binPoolManager);
+      if (!key || key.poolManager.toLowerCase() !== BNB_INFINITY_CONTRACTS.binPoolManager.toLowerCase()) continue;
+      if (key.currency0 !== token && key.currency1 !== token) continue;
+      pools.set(poolId, {
+        poolId,
+        currency0: key.currency0,
+        currency1: key.currency1,
+        counterCurrency: key.currency0 === token ? key.currency1 : key.currency0,
+        hooks: key.hooks,
+        fee: key.fee,
+        parameters: key.parameters,
+        initializeBlock: log.blockNumber || null,
+        manager: BNB_INFINITY_CONTRACTS.binPoolManager
+      });
+    }
+  }
+  return [...pools.values()];
+}
+
+async function readBinPoolAtBlock(rpc, pool, blockTag) {
+  const manager = BNB_INFINITY_CONTRACTS.binPoolManager;
+  const slotData = await rpc("eth_call", [{
+    to: manager,
+    data: encodePoolIdCall(BIN_SELECTORS.getSlot0, pool.poolId)
+  }, blockTag]);
+  if (typeof slotData !== "string" || !/^0x[0-9a-f]{192}$/i.test(slotData)) {
+    fail("invalid Bin getSlot0 response for " + pool.poolId);
+  }
+  const activeId = Number(wordAt(slotData, 0));
+  const protocolFee = wordAt(slotData, 1).toString();
+  const lpFee = wordAt(slotData, 2).toString();
+  if (!Number.isSafeInteger(activeId) || activeId <= 0 || activeId > 0xffffff) {
+    fail("Bin pool returned an invalid activeId for " + pool.poolId);
+  }
+
+  async function getBin(binId) {
+    const data = await rpc("eth_call", [{
+      to: manager,
+      data: BIN_SELECTORS.getBin + pool.poolId.slice(2) + encodeWord(binId)
+    }, blockTag]);
+    if (typeof data !== "string" || !/^0x[0-9a-f]{256}$/i.test(data)) {
+      fail("invalid Bin getBin response for " + pool.poolId + " at bin " + binId);
+    }
+    return {
+      binId,
+      reserveX: wordAt(data, 0).toString(),
+      reserveY: wordAt(data, 1).toString(),
+      binLiquidity: wordAt(data, 2).toString(),
+      totalShares: wordAt(data, 3).toString()
+    };
+  }
+
+  async function nextNonEmpty(binId, swapForY) {
+    const data = await rpc("eth_call", [{
+      to: manager,
+      data: BIN_SELECTORS.getNextNonEmptyBin + pool.poolId.slice(2) +
+        encodeWord(swapForY ? 1 : 0) + encodeWord(binId)
+    }, blockTag]);
+    if (typeof data !== "string" || !/^0x[0-9a-f]{64}$/i.test(data)) {
+      fail("invalid Bin getNextNonEmptyBin response for " + pool.poolId);
+    }
+    return Number(BigInt(data));
+  }
+
+  const bins = new Map();
+  bins.set(activeId, await getBin(activeId));
+  const directions = [{ swapForY: true }, { swapForY: false }];
+  for (const direction of directions) {
+    let cursor = activeId;
+    for (let i = 0; i < BIN_SCAN_LIMIT_PER_DIRECTION; i++) {
+      const next = await nextNonEmpty(cursor, direction.swapForY);
+      if (!Number.isSafeInteger(next) || next <= 0 || next > 0xffffff || next === cursor || bins.has(next)) break;
+      bins.set(next, await getBin(next));
+      cursor = next;
+    }
+  }
+
+  const sampled = [...bins.values()];
+  const reserveXSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveX), 0n).toString();
+  const reserveYSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveY), 0n).toString();
+  return {
+    activeId,
+    protocolFee,
+    lpFee,
+    bins: sampled,
+    sampledBinCount: sampled.length,
+    reserveXSampled,
+    reserveYSampled,
+    sampleComplete: false,
+    quoteVerified: false
+  };
+}
+
 export async function readBnbInfinityDeploymentStatus({
   rpcUrl = DEFAULT_RPC,
   fetchImpl = fetch,
-  timeoutMs = 10000
+  timeoutMs = 10000,
+  discoveryLookbackBlocks = DISCOVERY_LOOKBACK_BLOCKS
 } = {}) {
   if (typeof rpcUrl !== "string" || !/^https:\/\//i.test(rpcUrl)) {
     fail("BNB Mainnet RPC URL must use HTTPS");
+  }
+  if (!Number.isSafeInteger(discoveryLookbackBlocks) || discoveryLookbackBlocks < 1) {
+    fail("discoveryLookbackBlocks must be a positive safe integer");
   }
 
   let requestId = 0;
@@ -98,35 +221,54 @@ export async function readBnbInfinityDeploymentStatus({
   if (String(chainId).toLowerCase() !== BNB_CHAIN_ID) {
     fail("RPC endpoint is not BNB Smart Chain Mainnet (chain ID 56)");
   }
-  const blockNumber = await rpc("eth_blockNumber", []);
-  if (typeof blockNumber !== "string" || !/^0x[0-9a-f]+$/i.test(blockNumber)) {
+  const blockNumberHex = await rpc("eth_blockNumber", []);
+  if (typeof blockNumberHex !== "string" || !/^0x[0-9a-f]+$/i.test(blockNumberHex)) {
     fail("invalid BNB block number");
   }
+  const pinnedBlock = BigInt(blockNumberHex);
+  const blockTag = hexQuantity(pinnedBlock);
+  const fromBlock = pinnedBlock > BigInt(discoveryLookbackBlocks)
+    ? pinnedBlock - BigInt(discoveryLookbackBlocks) + 1n : 0n;
 
-  const contracts = {
-    btcToken: TOKEN_ADDRESS,
-    ...BNB_INFINITY_CONTRACTS
-  };
-  const entries = Object.entries(contracts);
-  const codeResults = await Promise.all(entries.map(async ([name, address]) => {
-    const code = await rpc("eth_getCode", [address, "latest"]);
+  const contracts = { btcToken: TOKEN_ADDRESS, ...BNB_INFINITY_CONTRACTS };
+  const codeResults = await Promise.all(Object.entries(contracts).map(async ([name, address]) => {
+    const code = await rpc("eth_getCode", [address, blockTag]);
     const deployed = typeof code === "string" && /^0x(?:[0-9a-f]{2})+$/i.test(code);
     return [name, { address, deployed }];
   }));
   const checks = Object.fromEntries(codeResults);
   const missing = Object.entries(checks).filter(([, value]) => !value.deployed).map(([name]) => name);
 
+  let binPools = [];
+  if (checks.binPoolManager.deployed && checks.btcToken.deployed) {
+    const discovered = await discoverBinTokenPools(rpc, TOKEN_ADDRESS, fromBlock, pinnedBlock);
+    binPools = await Promise.all(discovered.map(pool => readBinPoolAtBlock(rpc, pool, blockTag)
+      .then(state => ({ ...pool, state }))));
+  }
+
   return {
     network: "bnb-smart-chain-mainnet",
     chainId: 56,
-    blockNumber: BigInt(blockNumber).toString(),
+    pinnedBlock: pinnedBlock.toString(),
+    pinnedBlockTag: blockTag,
     contracts: checks,
     allContractsDeployed: missing.length === 0,
     missingContracts: missing,
-    poolDiscovery: "cl-initialize-events-last-50000-blocks",\n    clDiscoveryWindow: { fromBlock: clDiscovery.fromBlock, toBlock: clDiscovery.toBlock, complete: false },\n    clPoolsContainingBtcToken: clDiscovery.pools,\n    clPoolCount: clDiscovery.pools.length,
+    binDiscovery: {
+      manager: BNB_INFINITY_CONTRACTS.binPoolManager,
+      fromBlock: fromBlock.toString(),
+      toBlock: pinnedBlock.toString(),
+      complete: fromBlock === 0n,
+      method: "BinPoolManager Initialize logs with PoolKey validation"
+    },
+    binPoolsContainingBtcToken: binPools,
+    binPoolCount: binPools.length,
+    binLiquidityVerified: binPools.some(pool =>
+      BigInt(pool.state.reserveXSampled) > 0n || BigInt(pool.state.reserveYSampled) > 0n),
+    binQuoteVerified: false,
     liquidityVerified: false,
     quoteVerified: false,
     tradingEnabled: false,
-    verification: "read-only-bytecode-presence"
+    verification: "read-only-pinned-block-bin-state"
   };
 }
