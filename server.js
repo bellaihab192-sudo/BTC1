@@ -6,6 +6,7 @@ import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { readBnbTokenStatus } from "./bnb-token-verification.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -247,6 +248,9 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
+          return Response.json(await readBnbTokenStatus(),{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/native-reserve-status" && req.method === "GET") {
           return Response.json(await getNativeNetworkReserveStatus(),{headers:noStore});
         }
