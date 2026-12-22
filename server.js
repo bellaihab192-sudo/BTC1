@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
-import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus } from "./bnb-bin-pool-indexer.js";
@@ -437,6 +437,14 @@ Bun.serve({
             if (error?.code === "23505") return fail("this Bitcoin address is already assigned to another account",409);
             throw error;
           }
+        }
+        if (url.pathname === "/api/v1/exchange/amm/apr" && req.method === "GET") {
+          return Response.json({
+            quoteAsset: "BTC",
+            quoteAssetId: "btc-native",
+            methodology: "trailing-24h-fees-annualized",
+            pools: await listAmmAprAnalytics({poolId:url.searchParams.get("poolId") || null})
+          },{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/amm/pools" && req.method === "GET") {
           return Response.json({pools:await listAmmPools()},{headers:noStore});
