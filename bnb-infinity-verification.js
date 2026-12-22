@@ -279,16 +279,28 @@ export async function readBnbInfinityDeploymentStatus({
       ["clPoolManager", BIN_SELECTORS.routerClPoolManager, BNB_INFINITY_CONTRACTS.clPoolManager],
       ["binPoolManager", BIN_SELECTORS.routerBinPoolManager, BNB_INFINITY_CONTRACTS.binPoolManager]
     ]) {
-      const value = await rpc("eth_call", [{
-        to: BNB_INFINITY_CONTRACTS.universalRouter,
-        data: selector
-      }, blockTag]);
-      const actual = typeof value === "string" && /^0x[0-9a-f]{64}$/i.test(value)
-        ? addressAt(value, 0) : null;
+      let actual = null;
+      let readError = null;
+      try {
+        const value = await rpc("eth_call", [{
+          to: BNB_INFINITY_CONTRACTS.universalRouter,
+          data: selector
+        }, blockTag]);
+        if (typeof value === "string" && /^0x[0-9a-f]{64}$/i.test(value)) {
+          actual = addressAt(value, 0);
+        } else {
+          readError = "malformed-getter-response";
+        }
+      } catch {
+        // A missing/reverting getter must fail closed without hiding the other
+        // independent wiring results or turning a read-only status page into a 500.
+        readError = "getter-call-failed";
+      }
       routerWiring[name] = {
         expected,
         actual,
-        matches: actual !== null && actual.toLowerCase() === expected.toLowerCase()
+        matches: actual !== null && actual.toLowerCase() === expected.toLowerCase(),
+        ...(readError ? { readError } : {})
       };
     }
   }
