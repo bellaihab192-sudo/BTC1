@@ -7,7 +7,7 @@ function rpcFetch({ chainId = "0x38", block = "0x1234", missing = [] } = {}) {
     let result;
     if (request.method === "eth_chainId") result = chainId;
     else if (request.method === "eth_blockNumber") result = block;
-    else if (request.method === "eth_getCode") {
+    else if (request.method === "eth_getLogs") result = [];\n    else if (request.method === "eth_getCode") {
       const address = request.params[0].toLowerCase();
       const absent = missing.some(item => item.toLowerCase() === address);
       result = absent ? "0x" : "0x60016000";
@@ -25,7 +25,7 @@ describe("BNB Mainnet PancakeSwap Infinity deployment verifier", () => {
       "btcToken", "universalRouter", "vault", "clPoolManager", "binPoolManager"
     ]);
     expect(status.contracts.clPoolManager.address).toBe(BNB_INFINITY_CONTRACTS.clPoolManager);
-    expect(status.tradingEnabled).toBe(false);
+    expect(status.clPoolCount).toBe(0);\n    expect(status.clDiscoveryWindow.complete).toBe(false);\n    expect(status.tradingEnabled).toBe(false);
     expect(status.liquidityVerified).toBe(false);
   });
 
