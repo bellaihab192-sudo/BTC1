@@ -101,6 +101,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div class="notice" style="margin:10px 0">PancakeSwap Infinity Universal Router: <code>0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB</code> · Chain ID: 56</div>
   <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
   <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
+  <div id="bnbTokenServerStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px">جارٍ التحقق المستقل من عقد العملة عبر BNB Mainnet…</div>
   <div class="muted" style="margin-top:8px;font-size:12px">حالة الربط لا تعني تفعيل تداول BTC الخاص بشبكتنا. يلزم عنوان عقد BTC على BNB Chain قبل إظهار زوج تداول أو السماح بالمبادلة.</div>
 </section>
 </main>
@@ -304,6 +305,25 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     return {name,symbol,decimals,totalSupply,walletBalance};
   }
   const set = value => { status.textContent = value; };
+  async function loadIndependentTokenStatus() {
+    const target = document.getElementById("bnbTokenServerStatus");
+    try {
+      const response = await fetch("/api/v1/exchange/bnb/token-status", {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر التحقق من العقد");
+      const base = 10n ** BigInt(data.decimals);
+      const supply = BigInt(data.totalSupplyBaseUnits);
+      const whole = supply / base;
+      const fraction = (supply % base).toString().padStart(data.decimals,"0").replace(/0+$/,"");
+      const formatted = whole.toString() + (fraction ? "." + fraction : "");
+      target.textContent = "تحقق RPC مستقل: " + data.name + " (" + data.symbol + ") · decimals " + data.decimals +
+        " · totalSupply " + formatted + " · block " + data.blockNumber +
+        " · قراءة on-chain فقط؛ توثيق المصدر والسيولة والتداول لم تثبت بعد.";
+    } catch (error) {
+      target.textContent = "التحقق المستقل غير متاح حالياً: " + error.message +
+        " · لم نعتمد العقد أو السيولة، والتداول ما زال متوقفاً.";
+    }
+  }
   button.addEventListener("click", async () => {
     if (!window.ethereum) { set("لم يتم العثور على محفظة متوافقة مثل MetaMask."); return; }
     button.disabled = true;
@@ -341,6 +361,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
     } finally { button.disabled = false; }
   });
+  loadIndependentTokenStatus();
   if (window.ethereum && typeof window.ethereum.on === "function") {
     const resetConnection = message => {
       button.textContent = "ربط محفظة BNB";
