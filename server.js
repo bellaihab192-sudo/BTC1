@@ -279,6 +279,44 @@ Bun.serve({
         if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
           return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
         }
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-link-status" && req.method === "GET") {
+          const [external, internalPools] = await Promise.all([
+            readPancakeV2LiquidityStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),
+            listAmmPools()
+          ]);
+          const pairs = external.pairs.map(pair => {
+            const candidates = internalPools.filter(pool =>
+              pool.asset1Id === "btc-native" &&
+              String(pool.asset0Symbol).toUpperCase() === String(pair.quoteAsset).toUpperCase()
+            );
+            return {
+              externalPair: pair,
+              internalPoolCandidates: candidates.map(pool => ({
+                poolId: pool.id, pair: pool.asset0Symbol + "/BTC",
+                status: pool.status, reserve0BaseUnits: pool.reserve0BaseUnits,
+                reserveNativeBtcBaseUnits: pool.reserve1BaseUnits
+              })),
+              mappingVerified: false,
+              settlementVerified: false,
+              crossVenueLiquidityLinked: false,
+              reason: candidates.length
+                ? "symbol-match-only; canonical asset contract mapping and funded bridge settlement are not verified"
+                : "no internal pool candidate found for this external quote asset"
+            };
+          });
+          return Response.json({
+            network: "bnb-smart-chain-mainnet",
+            chainId: 56,
+            blockNumber: external.blockNumber,
+            officialBtcToken: external.token,
+            internalAmmPools: internalPools.filter(pool => pool.asset0Id === "btc-native" || pool.asset1Id === "btc-native"),
+            pairs,
+            crossVenueLiquidityLinked: false,
+            externalTradingEnabled: false,
+            mode: "read-only-cross-venue-reconciliation",
+            note: "A matching ticker is not proof of the same asset. Internal ledger reserves are not BNB-chain token balances. Cross-venue liquidity remains disabled until canonical asset mapping, independently funded bridge settlement, and on-chain pool custody are verified."
+          },{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-liquidity" && req.method === "GET") {
           return Response.json(await readPancakeV2LiquidityStatus(),{headers:noStore});
         }
