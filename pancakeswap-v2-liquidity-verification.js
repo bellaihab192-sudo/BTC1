@@ -28,11 +28,11 @@ function addressArg(address) {
 }
 function rpcQuantity(value) { return "0x" + BigInt(value).toString(16); }
 
-async function makeRpc(url) {
+async function makeRpc(url, fetchImpl = fetch) {
   if (!url) throw new Error("BNB_MAINNET_RPC_URL is not configured");
   let id = 0;
   return async (method, params = []) => {
-    const response = await fetch(url, {
+    const response = await fetchImpl(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
@@ -45,8 +45,8 @@ async function makeRpc(url) {
   };
 }
 
-export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL } = {}) {
-  const rpc = await makeRpc(rpcUrl);
+export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, fetchImpl = fetch } = {}) {
+  const rpc = await makeRpc(rpcUrl, fetchImpl);
   const [chainId, blockHex, tokenCode] = await Promise.all([
     rpc("eth_chainId"), rpc("eth_blockNumber"), rpc("eth_getCode", [TOKEN, "latest"])
   ]);
