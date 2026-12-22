@@ -278,7 +278,7 @@ Bun.serve({
           return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
-          return Response.json(await readBnbTokenStatus(),{headers:noStore});
+          return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/native-reserve-status" && req.method === "GET") {
           return Response.json(await getNativeNetworkReserveStatus(),{headers:noStore});
