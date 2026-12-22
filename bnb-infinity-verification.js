@@ -21,7 +21,8 @@ const BIN_SELECTORS = Object.freeze({
   getNextNonEmptyBin: "0xbf7b7286",
   routerVault: "0xfbfa77cf",
   routerClPoolManager: "0x40679361",
-  routerBinPoolManager: "0x1a6ae425"
+  routerBinPoolManager: "0x1a6ae425",
+  vaultAppReserve: "0x322c3620"
 });
 
 function fail(message, status = 503) {
@@ -142,6 +143,29 @@ async function readVaultTokenBalanceAtBlock(rpc, tokenAddress, blockTag) {
   };
 }
 
+async function readVaultAppReserveAtBlock(rpc, currencyAddress, blockTag) {
+  const currency = String(currencyAddress || "").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(currency)) {
+    return { currency: currency || null, readable: false, reason: "invalid-currency-address" };
+  }
+  const data = await rpc("eth_call", [{
+    to: BNB_INFINITY_CONTRACTS.vault,
+    data: BIN_SELECTORS.vaultAppReserve +
+      BNB_INFINITY_CONTRACTS.binPoolManager.slice(2).toLowerCase().padStart(64, "0") +
+      currency.slice(2).padStart(64, "0")
+  }, blockTag]);
+  if (typeof data !== "string" || !/^0x[0-9a-f]{64}$/i.test(data)) {
+    fail("invalid Vault reservesOfApp response for " + currency);
+  }
+  return {
+    currency,
+    app: BNB_INFINITY_CONTRACTS.binPoolManager,
+    reserveRaw: BigInt(data).toString(),
+    readable: true,
+    scope: "aggregate-bin-pool-manager-across-all-pools"
+  };
+}
+
 async function readBinPoolAtBlock(rpc, pool, blockTag) {
   const manager = BNB_INFINITY_CONTRACTS.binPoolManager;
   const slotData = await rpc("eth_call", [{
@@ -218,9 +242,11 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
   const sampled = [...bins.values()];
   const reserveXSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveX), 0n).toString();
   const reserveYSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveY), 0n).toString();
-  const [vaultCurrency0, vaultCurrency1] = await Promise.all([
+  const [vaultCurrency0, vaultCurrency1, appReserve0, appReserve1] = await Promise.all([
     readVaultTokenBalanceAtBlock(rpc, pool.currency0, blockTag),
-    readVaultTokenBalanceAtBlock(rpc, pool.currency1, blockTag)
+    readVaultTokenBalanceAtBlock(rpc, pool.currency1, blockTag),
+    readVaultAppReserveAtBlock(rpc, pool.currency0, blockTag),
+    readVaultAppReserveAtBlock(rpc, pool.currency1, blockTag)
   ]);
   const sampledReserveX = BigInt(reserveXSampled);
   const sampledReserveY = BigInt(reserveYSampled);
@@ -240,7 +266,11 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
       currency1: vaultCurrency1,
       currency0CoversSampledBinReserve: vaultCurrency0.readable && BigInt(vaultCurrency0.balanceRaw) >= sampledReserveX,
       currency1CoversSampledBinReserve: vaultCurrency1.readable && BigInt(vaultCurrency1.balanceRaw) >= sampledReserveY,
-      note: "Vault balances are global per token and cannot be attributed to this pool; a sufficient global balance is not proof of pool-specific backing."
+      binPoolManagerCurrency0: appReserve0,
+      binPoolManagerCurrency1: appReserve1,
+      managerCurrency0CoversSampledBinReserve: appReserve0.readable && BigInt(appReserve0.reserveRaw) >= sampledReserveX,
+      managerCurrency1CoversSampledBinReserve: appReserve1.readable && BigInt(appReserve1.reserveRaw) >= sampledReserveY,
+      note: "reservesOfApp is the BinPoolManager aggregate across all its pools, not this individual pool; sampled-bin coverage is only a lower-bound consistency check. ERC20 balanceOf(Vault) is global custody, not app accounting."
     },
     quoteVerified: false
   };
