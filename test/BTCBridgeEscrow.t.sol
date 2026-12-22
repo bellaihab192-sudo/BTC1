@@ -300,25 +300,32 @@ contract BTCBridgeEscrowTest {
         validators_[0] = validator;
         BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
         token.mint(address(escrow), 100);
-        bytes32 reserveHash = keccak256("native-block-cancel");
-        uint64 observedAt = uint64(block.timestamp);
-        bytes[] memory reserveSignatures = new bytes[](1);
-        reserveSignatures[0] = _sign(VALIDATOR_KEY, _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1));
-        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+        {
+            bytes32 reserveHash = keccak256("native-block-cancel");
+            uint64 observedAt = uint64(block.timestamp);
+            bytes[] memory reserveSignatures = new bytes[](1);
+            reserveSignatures[0] = _sign(
+                VALIDATOR_KEY,
+                _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1)
+            );
+            escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+        }
 
         // Establish an outstanding bridge liability before testing withdrawal cancellation.
-        address depositRecipient = address(0xBEEF);
-        bytes32 depositTxid = keccak256("native-deposit-for-cancel-test");
-        uint64 depositExpiry = uint64(block.timestamp + 1 hours);
-        bytes[] memory depositSignatures = new bytes[](1);
-        depositSignatures[0] = _sign(
-            VALIDATOR_KEY,
-            _depositDigest(address(escrow), depositTxid, keccak256("deposit-block"), depositRecipient, depositExpiry)
-        );
-        escrow.releaseAgainstNativeDeposit(
-            depositTxid, 0, keccak256("deposit-block"), 10, 40,
-            depositRecipient, depositExpiry, depositSignatures
-        );
+        {
+            address depositRecipient = address(0xBEEF);
+            bytes32 depositTxid = keccak256("native-deposit-for-cancel-test");
+            uint64 depositExpiry = uint64(block.timestamp + 1 hours);
+            bytes[] memory depositSignatures = new bytes[](1);
+            depositSignatures[0] = _sign(
+                VALIDATOR_KEY,
+                _depositDigest(address(escrow), depositTxid, keccak256("deposit-block"), depositRecipient, depositExpiry)
+            );
+            escrow.releaseAgainstNativeDeposit(
+                depositTxid, 0, keccak256("deposit-block"), 10, 40,
+                depositRecipient, depositExpiry, depositSignatures
+            );
+        }
 
         address requester = address(0xCAFE);
         token.mint(requester, 25);
