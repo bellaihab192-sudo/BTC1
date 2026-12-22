@@ -222,10 +222,56 @@ export async function executeAmmSwap({ userId, poolId, assetInId, amountIn, minA
 export async function listAmmAprAnalytics({ poolId = null } = {}) {
   const rows = await db()`
     SELECT p.id, p.asset0_id AS "asset0Id", a0.symbol AS "asset0Symbol",
-      a0.decimals AS "asset0Decimals", p.asset1_id AS "asset1Id",
-      a1.symbol AS "asset1Symbol", a1.decimals AS "asset1Decimals",
+      p.asset1_id AS "asset1Id", a1.symbol AS "asset1Symbol",
       p.reserve0_base_units::text AS "reserve0BaseUnits",
       p.reserve1_base_units::text AS "reserve1BaseUnits", p.status,
+      (
+        COALESCE((
+          SELECT b.status FROM dex_reserve_backings b
+          WHERE b.dex_id='bitcoin-mainnet-dex' AND b.network_id='btc-native'
+          ORDER BY b.updated_at DESC LIMIT 1
+        ), 'missing')='verified'
+        AND COALESCE((
+          SELECT s.status FROM native_network_reserve_sync_runs s
+          WHERE s.network_id='btc-native' ORDER BY s.started_at DESC LIMIT 1
+        ), '')='succeeded'
+        AND COALESCE((
+          SELECT s.node_network_status FROM native_network_reserve_sync_runs s
+          WHERE s.network_id='btc-native' ORDER BY s.started_at DESC LIMIT 1
+        ), '')='mainnet_active'
+        AND COALESCE((
+          SELECT b.last_verified_at > now()-interval '2 minutes'
+          FROM dex_reserve_backings b
+          WHERE b.dex_id='bitcoin-mainnet-dex' AND b.network_id='btc-native'
+          ORDER BY b.updated_at DESC LIMIT 1
+        ), false)
+        AND COALESCE((
+          SELECT s.finished_at > now()-interval '2 minutes'
+          FROM native_network_reserve_sync_runs s
+          WHERE s.network_id='btc-native' ORDER BY s.started_at DESC LIMIT 1
+        ), false)
+      ) AS "nativeReserveBackingVerified",
+      (
+        COALESCE((
+          SELECT SUM(lp.amount_base_units)::numeric
+          FROM ledger_accounts la JOIN ledger_postings lp ON lp.account_id=la.id AND lp.asset_key=la.asset_id
+          WHERE la.owner_user_id IS NULL AND la.account_type='custody' AND la.asset_id=p.asset0_id
+        ),0) >= COALESCE((
+          SELECT SUM(CASE WHEN ap.asset0_id=p.asset0_id THEN ap.reserve0_base_units
+            WHEN ap.asset1_id=p.asset0_id THEN ap.reserve1_base_units ELSE 0 END)
+          FROM amm_pools ap WHERE ap.status IN ('active','halted')
+        ),0)
+        AND
+        COALESCE((
+          SELECT SUM(lp.amount_base_units)::numeric
+          FROM ledger_accounts la JOIN ledger_postings lp ON lp.account_id=la.id AND lp.asset_key=la.asset_id
+          WHERE la.owner_user_id IS NULL AND la.account_type='custody' AND la.asset_id=p.asset1_id
+        ),0) >= COALESCE((
+          SELECT SUM(CASE WHEN ap.asset0_id=p.asset1_id THEN ap.reserve0_base_units
+            WHEN ap.asset1_id=p.asset1_id THEN ap.reserve1_base_units ELSE 0 END)
+          FROM amm_pools ap WHERE ap.status IN ('active','halted')
+        ),0)
+      ) AS "custodyReconciled",
       COALESCE((
         SELECT json_agg(json_build_object(
           'assetInId', s.asset_in_id,
@@ -242,13 +288,16 @@ export async function listAmmAprAnalytics({ poolId = null } = {}) {
   `;
   return rows.map(pool => {
     const swaps = Array.isArray(pool.swaps24h) ? pool.swaps24h : [];
+    const nativeReserveBackingVerified = pool.nativeReserveBackingVerified === true;
+    const custodyReconciled = pool.custodyReconciled === true;
+    const eligible = pool.status === "active" && nativeReserveBackingVerified && custodyReconciled;
     const apr = calculateNativeBtcFeeApr({
       reserve0: pool.reserve0BaseUnits,
       reserve1: pool.reserve1BaseUnits,
       asset0Id: pool.asset0Id,
       asset1Id: pool.asset1Id,
       swaps,
-      poolStatus: pool.status
+      poolStatus: eligible ? "active" : "disabled"
     });
     return {
       poolId: pool.id,
@@ -256,12 +305,14 @@ export async function listAmmAprAnalytics({ poolId = null } = {}) {
       asset0Id: pool.asset0Id,
       nativeQuoteAssetId: pool.asset1Id,
       status: pool.status,
+      nativeReserveBackingVerified,
+      custodyReconciled,
       reserve0BaseUnits: pool.reserve0BaseUnits,
       reserveNativeBtcBaseUnits: pool.reserve1BaseUnits,
       swaps24h: swaps.length,
       ...apr,
       aprSource: "internal-amm-recorded-fees",
-      note: "Estimated fee APR from the preceding 24 hours, annualized. Not a guaranteed yield and not PancakeSwap APR."
+      note: "Estimated fee APR from the preceding 24 hours, annualized. Hidden when the native reserve backing is stale or pool custody does not reconcile. Not a guaranteed yield and not PancakeSwap APR."
     };
   });
 }
