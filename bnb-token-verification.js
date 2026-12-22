@@ -61,7 +61,7 @@ export async function readBnbTokenStatus({
   const blockNumber = await rpc("eth_blockNumber", []);
   if (typeof blockNumber !== "string" || !/^0x[0-9a-f]+$/i.test(blockNumber)) fail("invalid BNB block number", 503);
   const code = await rpc("eth_getCode", [TOKEN_ADDRESS, "latest"]);
-  if (typeof code !== "string" || !/^0x[0-9a-f]*$/i.test(code) || code === "0x") {
+  if (typeof code !== "string" || !/^0x(?:[0-9a-f]{2})+$/i.test(code)) {
     fail("the owner-designated BTC token address has no deployed contract code on BNB Mainnet", 404);
   }
 
