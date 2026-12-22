@@ -24,7 +24,7 @@ contract BTCBridgeEscrow {
 
     event ReserveAttested(bytes32 indexed blockHash, uint64 height, uint256 totalSats, uint64 observedAt, uint64 nonce);
     event BTCDepositReleased(bytes32 indexed outpoint, address indexed recipient, uint256 satoshis, uint64 sourceHeight);
-    event NativeWithdrawalRequested(bytes32 indexed requestId, address indexed requester, address indexed btcRecipient, uint256 satoshis);
+    event NativeWithdrawalRequested(bytes32 indexed requestId, address indexed requester, bytes32 indexed recipientScriptHash, uint256 satoshis);
     event NativeWithdrawalConfirmed(bytes32 indexed requestId, bytes32 indexed bitcoinTxid, uint256 satoshis);
     event ValidatorSetUpdated(uint8 threshold, uint256 validatorCount);
     event PausedStateChanged(bool paused);
@@ -62,7 +62,7 @@ contract BTCBridgeEscrow {
 
     mapping(bytes32 => bool) public processedOutpoints;
     mapping(bytes32 => bool) public processedWithdrawalRequests;
-    mapping(bytes32 => uint256) public withdrawalSatoshis;
+    mapping(bytes32 => uint256) public withdrawalSatoshis;\n    mapping(bytes32 => bytes32) public withdrawalRecipientScriptHash;
     mapping(bytes32 => bool) public processedPayoutTxids;
 
     modifier onlyOwner() {
@@ -165,7 +165,7 @@ contract BTCBridgeEscrow {
         processedWithdrawalRequests[requestId] = true;
         withdrawalSatoshis[requestId] = satoshis;
         _safeTransferFrom(msg.sender, address(this), satoshis);
-        emit NativeWithdrawalRequested(requestId, msg.sender, btcRecipient, satoshis);
+        emit NativeWithdrawalRequested(requestId, msg.sender, recipientScriptHash, satoshis);
     }
 
     /// @notice Called only after native BTC payout is finalized and verified
@@ -178,7 +178,7 @@ contract BTCBridgeEscrow {
     ) external whenNotPaused {
         if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) || satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
         if (processedPayoutTxids[bitcoinTxid]) revert AlreadyProcessed();
-        bytes32 structHash = keccak256(abi.encode(PAYOUT_TYPEHASH, requestId, bitcoinTxid, satoshis));
+        bytes32 structHash = keccak256(abi.encode(PAYOUT_TYPEHASH, requestId, bitcoinTxid, recipientScriptHash, satoshis));
         _verifyQuorum(_digest(structHash), signatures);
         if (satoshis > outstandingSats) revert ReserveLimitExceeded();
         processedPayoutTxids[bitcoinTxid] = true;
