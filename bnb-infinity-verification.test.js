@@ -14,7 +14,7 @@ function addressWord(value) {
   return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 }
 
-function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager } = {}) {
+function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager, failedRouterGetter = null } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
@@ -26,6 +26,7 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, ne
     else if (request.method === "eth_getLogs") result = logs;
     else if (request.method === "eth_call") {
       const data = request.params[0].data.toLowerCase();
+      if (data === failedRouterGetter) throw new Error("router getter reverted");
       if (data === "0xfbfa77cf") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.vault);
       else if (data === "0x40679361") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.clPoolManager);
       else if (data === "0x1a6ae425") result = "0x" + addressWord(routerBinPoolManager);
@@ -90,6 +91,18 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
     expect(status.routerWiringVerified).toBe(false);
     expect(status.routerWiring.binPoolManager.matches).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
+  });
+
+  test("fails closed but reports the remaining Router getters when one getter reverts", async () => {
+    const { fetchImpl } = rpcFetch({ failedRouterGetter: "0xfbfa77cf" });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    expect(status.routerWiringVerified).toBe(false);
+    expect(status.routerWiring.vault.actual).toBe(null);
+    expect(status.routerWiring.vault.matches).toBe(false);
+    expect(status.routerWiring.vault.readError).toBe("getter-call-failed");
+    expect(status.routerWiring.clPoolManager.matches).toBe(true);
+    expect(status.routerWiring.binPoolManager.matches).toBe(true);
     expect(status.tradingEnabled).toBe(false);
   });
 
