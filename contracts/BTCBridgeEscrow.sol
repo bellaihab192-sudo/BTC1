@@ -62,6 +62,7 @@ contract BTCBridgeEscrow {
 
     mapping(bytes32 => bool) public processedOutpoints;
     mapping(bytes32 => bool) public processedWithdrawalRequests;
+    mapping(bytes32 => uint256) public withdrawalSatoshis;
     mapping(bytes32 => bool) public processedPayoutTxids;
 
     modifier onlyOwner() {
@@ -109,7 +110,7 @@ contract BTCBridgeEscrow {
     ) external whenNotPaused {
         if (blockHash == bytes32(0) || height == 0 || spendableSats > totalSats ||
             observedAt > block.timestamp || block.timestamp - observedAt > MAX_RESERVE_AGE ||
-            nonce <= reserveNonce) revert InvalidInput();
+            nonce <= reserveNonce || height < reserveHeight || spendableSats < outstandingSats) revert InvalidInput();
         bytes32 structHash = keccak256(abi.encode(
             RESERVE_TYPEHASH, sourceChainId, blockHash, height, totalSats, spendableSats, observedAt, nonce
         ));
@@ -140,7 +141,7 @@ contract BTCBridgeEscrow {
         _requireFreshReserve();
         bytes32 outpoint = keccak256(abi.encodePacked(txid, vout));
         if (processedOutpoints[outpoint]) revert AlreadyProcessed();
-        if (outstandingSats + satoshis > verifiedReserveSats) revert ReserveLimitExceeded();
+        if (height > reserveHeight || outstandingSats + satoshis > verifiedSpendableSats) revert ReserveLimitExceeded();
 
         bytes32 structHash = keccak256(abi.encode(
             DEPOSIT_TYPEHASH, sourceChainId, txid, vout, blockHash, height, satoshis, recipient, expiry
@@ -162,6 +163,7 @@ contract BTCBridgeEscrow {
         requestId = keccak256(abi.encodePacked(address(this), block.chainid, msg.sender, btcRecipient, satoshis, nextWithdrawalNonce++));
         if (processedWithdrawalRequests[requestId]) revert AlreadyProcessed();
         processedWithdrawalRequests[requestId] = true;
+        withdrawalSatoshis[requestId] = satoshis;
         _safeTransferFrom(msg.sender, address(this), satoshis);
         emit NativeWithdrawalRequested(requestId, msg.sender, btcRecipient, satoshis);
     }
@@ -174,7 +176,7 @@ contract BTCBridgeEscrow {
         uint256 satoshis,
         bytes[] calldata signatures
     ) external whenNotPaused {
-        if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) || satoshis == 0) revert InvalidInput();
+        if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) || satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
         if (processedPayoutTxids[bitcoinTxid]) revert AlreadyProcessed();
         bytes32 structHash = keccak256(abi.encode(PAYOUT_TYPEHASH, requestId, bitcoinTxid, satoshis));
         _verifyQuorum(_digest(structHash), signatures);
