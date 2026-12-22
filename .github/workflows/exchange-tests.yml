@@ -12,6 +12,9 @@ on:
       - "migrations/016_dex_native_reserve_backing.sql"
       - "migrations/017_amm_pools_and_swaps.sql"
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
+      - "migrations/019_bnb_bin_pool_historical_index.sql"
+      - "bnb-bin-pool-indexer.js"
+      - "bnb-bin-pool-indexer.test.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
@@ -128,6 +131,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/018_require_launched_mainnet_for_reserve.sql
+      - name: Apply BNB Bin historical index schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_bnb_bin_pool_historical_index.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
