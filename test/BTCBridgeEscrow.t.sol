@@ -330,9 +330,9 @@ contract BTCBridgeEscrowTest {
         uint64 expiry = escrow.withdrawalExpiry(requestId);
         vm.warp(uint256(expiry) + 1);
         uint64 cancellationObservedAt = uint64(block.timestamp);
-        bytes32 typehash = keccak256("CancelNativeWithdrawal(bytes32 requestId,address requester,bytes32 recipientScriptHash,uint256 satoshis,uint64 expiresAt,uint64 observedAt)");
-        bytes32 structHash = keccak256(abi.encode(typehash, requestId, requester, destination, uint256(25), expiry, cancellationObservedAt));
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", _domainSeparator(address(escrow), block.chainid), structHash));
+        bytes32 digest = _cancelDigest(
+            address(escrow), requestId, requester, destination, 25, expiry, cancellationObservedAt
+        );
         bytes[] memory cancellationSignatures = new bytes[](1);
         cancellationSignatures[0] = _sign(VALIDATOR_KEY, digest);
         escrow.cancelExpiredNativeWithdrawal(requestId, cancellationObservedAt, cancellationSignatures);
@@ -343,6 +343,24 @@ contract BTCBridgeEscrowTest {
         escrow.cancelExpiredNativeWithdrawal(requestId, cancellationObservedAt, cancellationSignatures);
         vm.expectRevert();
         escrow.confirmNativePayout(requestId, keccak256("late-payout"), 25, cancellationSignatures);
+    }
+
+    function _cancelDigest(
+        address verifyingContract,
+        bytes32 requestId,
+        address requester,
+        bytes32 recipientScriptHash,
+        uint256 satoshis,
+        uint64 expiresAt,
+        uint64 observedAt
+    ) internal view returns (bytes32) {
+        bytes32 typehash = keccak256("CancelNativeWithdrawal(bytes32 requestId,address requester,bytes32 recipientScriptHash,uint256 satoshis,uint64 expiresAt,uint64 observedAt)");
+        bytes32 structHash = keccak256(abi.encode(
+            typehash, requestId, requester, recipientScriptHash, satoshis, expiresAt, observedAt
+        ));
+        return keccak256(abi.encodePacked(
+            "\x19\x01", _domainSeparator(verifyingContract, block.chainid), structHash
+        ));
     }
 
     function _payoutDigest(address verifyingContract, bytes32 requestId, bytes32 bitcoinTxid, bytes32 recipientScriptHash, uint256 satoshis) internal view returns (bytes32) {
