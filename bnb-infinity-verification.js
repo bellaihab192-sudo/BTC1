@@ -44,6 +44,11 @@ function encodeWord(value) {
   return BigInt(value).toString(16).padStart(64, "0");
 }
 
+function topicAddress(topic) {
+  if (typeof topic !== "string" || !/^0x[0-9a-f]{64}$/i.test(topic)) return null;
+  return "0x" + topic.slice(-40).toLowerCase();
+}
+
 function encodePoolIdCall(selector, poolId) {
   return selector + poolId.slice(2).toLowerCase();
 }
@@ -90,6 +95,9 @@ async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
       }, hexQuantity(toBlock)]);
       const key = decodePoolKey(keyData, BNB_INFINITY_CONTRACTS.binPoolManager);
       if (!key || key.poolManager.toLowerCase() !== BNB_INFINITY_CONTRACTS.binPoolManager.toLowerCase()) continue;
+      const eventCurrency0 = topicAddress(log.topics[2]);
+      const eventCurrency1 = topicAddress(log.topics[3]);
+      if (eventCurrency0 !== key.currency0 || eventCurrency1 !== key.currency1) continue;
       if (key.currency0 !== token && key.currency1 !== token) continue;
       pools.set(poolId, {
         poolId,
