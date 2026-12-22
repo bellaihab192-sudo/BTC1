@@ -24,6 +24,31 @@ const MAX_TX_BYTES = 1 << 20;
 let miningInProgress = false;
 let lastMiningStartedAt = 0;
 
+// BNB Infinity discovery is read-only and expensive (historical log scan).
+// Share one in-flight scan and reuse successful snapshots briefly to protect public RPC quotas.
+const BNB_INFINITY_CACHE_TTL_MS = 60_000;
+let bnbInfinityCache = null;
+let bnbInfinityCacheAt = 0;
+let bnbInfinityInFlight = null;
+async function getCachedBnbInfinityStatus() {
+  const now = Date.now();
+  if (bnbInfinityCache && now - bnbInfinityCacheAt < BNB_INFINITY_CACHE_TTL_MS) {
+    return { ...bnbInfinityCache, cache: { hit: true, ageMs: now - bnbInfinityCacheAt, ttlMs: BNB_INFINITY_CACHE_TTL_MS } };
+  }
+  if (!bnbInfinityInFlight) {
+    const rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || undefined;
+    bnbInfinityInFlight = readBnbInfinityDeploymentStatus({ rpcUrl })
+      .then(result => {
+        bnbInfinityCache = result;
+        bnbInfinityCacheAt = Date.now();
+        return result;
+      })
+      .finally(() => { bnbInfinityInFlight = null; });
+  }
+  const result = await bnbInfinityInFlight;
+  return { ...result, cache: { hit: false, ageMs: 0, ttlMs: BNB_INFINITY_CACHE_TTL_MS } };
+}
+
 // Only explicitly reviewed read-only RPC paths are exposed through the public website.
 // Mining, peer control, and all unknown/mutation API routes remain unreachable.
 const READ_ONLY_PATHS = new Set([
@@ -250,7 +275,7 @@ Bun.serve({
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
         if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
-          return Response.json(await readBnbInfinityDeploymentStatus(),{headers:noStore});
+          return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus(),{headers:noStore});
