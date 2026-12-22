@@ -14,7 +14,7 @@ function addressWord(value) {
   return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 }
 
-function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null } = {}) {
+function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0 } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
@@ -29,7 +29,7 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null } =
       if (data.startsWith("0x0e2d484a")) result = poolKey || "0x" + "0".repeat(384);
       else if (data.startsWith("0xc815641c")) result = "0x" + word(8388608) + word(0) + word(2500);
       else if (data.startsWith("0x4580c3c5")) result = "0x" + word(1000000) + word(2000000) + word(3000000) + word(4000000);
-      else if (data.startsWith("0xbf7b7286")) result = "0x" + word(0);
+      else if (data.startsWith("0xbf7b7286")) result = "0x" + word(nextBin);
       else throw new Error("unexpected eth_call selector " + data.slice(0, 10));
     } else throw new Error("unexpected method " + request.method);
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
@@ -41,7 +41,7 @@ function initializeLog() {
   return {
     address: BNB_INFINITY_CONTRACTS.binPoolManager,
     blockNumber: PIN,
-    topics: ["0x" + "11".repeat(32), POOL_ID, "0x" + addressWord(BTC), "0x" + addressWord(WBNB)],
+    topics: ["0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9", POOL_ID, "0x" + addressWord(BTC), "0x" + addressWord(WBNB)],
     data: "0x" + word(0) + word(2500) + word(1) + word(8388608)
   };
 }
@@ -74,6 +74,15 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     }
     const logCall = calls.find(item => item.method === "eth_getLogs");
     expect(logCall.params[0].toBlock).toBe(PIN);
+    expect(logCall.params[0].topics[0]).toBe("0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9");
+  });
+
+  test("stops at PancakeSwap's 0xffffff no-next-bin sentinel", async () => {
+    const { fetchImpl, calls } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey(), nextBin: 0xffffff });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    expect(status.binPoolsContainingBtcToken[0].state.sampledBinCount).toBe(1);
+    const binReads = calls.filter(item => item.method === "eth_call" && item.params[0].data.startsWith("0x4580c3c5"));
+    expect(binReads).toHaveLength(1);
   });
 
   test("returns no Bin pools without a matching initialized BTC PoolKey", async () => {
