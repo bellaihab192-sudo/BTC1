@@ -65,6 +65,7 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.binPoolsContainingBtcToken[0].state.reserveYSampled).toBe("2000000");
     expect(status.binPoolsContainingBtcToken[0].state.sampleComplete).toBe(false);
     expect(status.binQuoteVerified).toBe(false);
+    expect(status.poolDiscoveryStatus).toBe("incomplete-lookback");
     expect(status.tradingEnabled).toBe(false);
     for (const call of calls.filter(item => item.method === "eth_call")) {
       expect(call.params[1]).toBe(PIN);
@@ -91,6 +92,14 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.binPoolCount).toBe(0);
     expect(status.binLiquidityVerified).toBe(false);
     expect(status.quoteVerified).toBe(false);
+  });
+
+  test("ignores logs that are not the Bin Initialize event", async () => {
+    const badLog = { ...initializeLog(), topics: ["0x" + "00".repeat(32), ...initializeLog().topics.slice(1)] };
+    const { fetchImpl } = rpcFetch({ logs: [badLog], poolKey: encodedPoolKey() });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    expect(status.binPoolCount).toBe(0);
+    expect(status.binLiquidityVerified).toBe(false);
   });
 
   test("rejects a non-BNB chain", async () => {
