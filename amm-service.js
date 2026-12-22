@@ -247,8 +247,6 @@ export async function listAmmAprAnalytics({ poolId = null } = {}) {
       reserve1: pool.reserve1BaseUnits,
       asset0Id: pool.asset0Id,
       asset1Id: pool.asset1Id,
-      decimals0: Number(pool.asset0Decimals),
-      decimals1: Number(pool.asset1Decimals),
       swaps,
       poolStatus: pool.status
     });
