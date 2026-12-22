@@ -9,7 +9,7 @@ function decimalPercent(value) {
 // Annualized trailing-24h fee APR, denominated in the official native BTC asset.
 // Pool ordering is counter-asset (asset0) / btc-native (asset1).
 export function calculateNativeBtcFeeApr({ reserve0, reserve1, asset0Id, asset1Id,
-  swaps = [], quoteAssetId = "btc-native", poolStatus = "disabled" }) {
+  swaps = [], quoteAssetId = "btc-native", poolStatus = "disabled", decimals0 = 18, decimals1 = 8 }) {
   const r0 = BigInt(reserve0);
   const r1 = BigInt(reserve1);
   if (asset1Id !== quoteAssetId) {
@@ -24,7 +24,11 @@ export function calculateNativeBtcFeeApr({ reserve0, reserve1, asset0Id, asset1I
     const fee = BigInt(swap.feeBaseUnits || "0");
     if (fee < 0n) throw new TypeError("fee amount cannot be negative");
     if (swap.assetInId === asset1Id) feesQuote += fee;
-    else if (swap.assetInId === asset0Id) feesQuote += (fee * r1) / r0;
+    else if (swap.assetInId === asset0Id) {
+      const numerator = fee * r1 * (10n ** BigInt(decimals0));
+      const denominator = r0 * (10n ** BigInt(decimals1));
+      feesQuote += numerator / denominator;
+    }
   }
   const tvlQuote = 2n * r1;
   if (feesQuote <= 0n || tvlQuote <= 0n) {
