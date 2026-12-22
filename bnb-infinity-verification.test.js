@@ -14,7 +14,7 @@ function addressWord(value) {
   return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 }
 
-function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0 } = {}) {
+function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
@@ -28,7 +28,7 @@ function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, ne
       const data = request.params[0].data.toLowerCase();
       if (data === "0xfbfa77cf") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.vault);
       else if (data === "0x40679361") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.clPoolManager);
-      else if (data === "0x1a6ae425") result = "0x" + addressWord(BNB_INFINITY_CONTRACTS.binPoolManager);
+      else if (data === "0x1a6ae425") result = "0x" + addressWord(routerBinPoolManager);
       else if (data.startsWith("0x0e2d484a")) result = poolKey || "0x" + "0".repeat(384);
       else if (data.startsWith("0xc815641c")) result = "0x" + word(8388608) + word(0) + word(2500);
       else if (data.startsWith("0x4580c3c5")) result = "0x" + word(1000000) + word(2000000) + word(3000000) + word(4000000);
@@ -83,6 +83,14 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     const logCall = calls.find(item => item.method === "eth_getLogs");
     expect(logCall.params[0].toBlock).toBe(PIN);
     expect(logCall.params[0].topics[0]).toBe("0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9");
+  });
+
+  test("fails router wiring verification when a manager getter points elsewhere", async () => {
+    const { fetchImpl } = rpcFetch({ routerBinPoolManager: WBNB });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    expect(status.routerWiringVerified).toBe(false);
+    expect(status.routerWiring.binPoolManager.matches).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
   });
 
   test("stops at PancakeSwap's 0xffffff no-next-bin sentinel", async () => {
