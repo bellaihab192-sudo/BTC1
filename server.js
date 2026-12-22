@@ -8,6 +8,7 @@ import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, p
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
+import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus } from "./bnb-bin-pool-indexer.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -276,6 +277,15 @@ Bun.serve({
       try {
         if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
           return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/bin-index/status" && req.method === "GET") {
+          return Response.json(await getBnbBinPoolIndexStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/bin-index/advance") {
+          if (req.method !== "POST") return fail("POST required",405);
+          const supplied = req.headers.get("x-mining-admin-token") || "";
+          if (!MINING_ADMIN_TOKEN || supplied !== MINING_ADMIN_TOKEN) return fail("operator authorization required",401);
+          return Response.json(await advanceBnbBinPoolIndex(),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
