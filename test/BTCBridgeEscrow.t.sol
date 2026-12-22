@@ -7,6 +7,7 @@ interface Vm {
     function addr(uint256 privateKey) external returns (address);
     function expectRevert() external;
     function warp(uint256 timestamp) external;
+    function prank(address sender) external;
 }
 
 contract MockBTC is IERC20BTC {
