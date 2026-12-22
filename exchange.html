@@ -339,7 +339,13 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         : "مسح جزئي فقط؛ لم يُفحص السجل كاملاً";
       const poolSummary = (data.binPoolsContainingBtcToken || []).map(pool => {
         const state = pool.state || {};
+        const scan = state.directionStatus || {};
+        const binScan = state.sampleComplete ? "اكتمل الوصول إلى sentinel في الاتجاهين" :
+          "فحص bins جزئي؛ Y=" + (scan.towardY?.complete ? "مكتمل" : "غير مكتمل") +
+          " / X=" + (scan.towardX?.complete ? "مكتمل" : "غير مكتمل") +
+          "، الحد " + (state.scanLimitPerDirection ?? "—");
         return "Pool " + pool.poolId + " · active bin " + (state.activeId ?? "—") +
+          " · bins مقروءة " + (state.sampledBinCount ?? 0) + " · " + binScan +
           " · احتياطي X sampled " + (state.reserveXSampled ?? "0") +
           " · احتياطي Y sampled " + (state.reserveYSampled ?? "0");
       }).join(" | ");
@@ -350,6 +356,8 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         (poolSummary ? " · " + poolSummary : "") +
         " · إثبات السيولة الكامل: " + (data.liquidityVerified ? "نعم" : "لا") +
         " · الاقتباس: " + (data.quoteVerified ? "متحقق" : "غير متحقق") +
+        " · cache: " + (data.cache?.hit ? "نتيجة مخزنة" : "فحص جديد") +
+        (Number.isFinite(data.cache?.ageMs) ? " (" + data.cache.ageMs + "ms)" : "") +
         " · التداول: متوقف.";
     } catch (error) {
       target.textContent = "تعذر فحص PancakeSwap Infinity حالياً: " + error.message +
