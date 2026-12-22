@@ -117,6 +117,16 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(status.tradingEnabled).toBe(false);
   });
 
+  test("stops at PancakeSwap's zero no-next-bin sentinel", async () => {
+    const { fetchImpl } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey(), nextBin: 0 });
+    const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
+    const state = status.binPoolsContainingBtcToken[0].state;
+    expect(state.sampledBinCount).toBe(1);
+    expect(state.sampleComplete).toBe(true);
+    expect(state.directionStatus.towardY.complete).toBe(true);
+    expect(state.directionStatus.towardX.complete).toBe(true);
+  });
+
   test("stops at PancakeSwap's 0xffffff no-next-bin sentinel", async () => {
     const { fetchImpl, calls } = rpcFetch({ logs: [initializeLog()], poolKey: encodedPoolKey(), nextBin: 0xffffff });
     const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
