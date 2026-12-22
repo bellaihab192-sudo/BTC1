@@ -2,8 +2,9 @@
 pragma solidity ^0.8.24;
 
 /// @notice BNB-side escrow for a BEP-20 BTC representation backed by BTC-native
-/// reserve attestations. This contract relies on a threshold validator quorum;
-/// it does NOT verify Bitcoin headers/SPV proofs on-chain.
+/// reserve attestations. Validators must independently verify Bitcoin finality,
+/// UTXO inclusion/unspent status and payout settlement; this contract does not
+/// verify Bitcoin headers or SPV proofs on-chain.
 interface IERC20BTC {
     function decimals() external view returns (uint8);
     function balanceOf(address account) external view returns (uint256);
@@ -29,7 +30,6 @@ contract BTCBridgeEscrow {
     event ValidatorSetUpdated(uint8 threshold, uint256 validatorCount);
     event PausedStateChanged(bool paused);
 
-    uint256 private constant SATS_PER_BTC = 1e8;
     uint256 private constant MAX_RESERVE_AGE = 1 hours;
     bytes32 private constant RESERVE_TYPEHASH = keccak256(
         "Reserve(bytes32 sourceChainId,bytes32 blockHash,uint64 height,uint256 totalSats,uint256 spendableSats,uint64 observedAt,uint64 nonce)"
@@ -38,7 +38,7 @@ contract BTCBridgeEscrow {
         "BTCDeposit(bytes32 sourceChainId,bytes32 txid,uint32 vout,bytes32 blockHash,uint64 height,uint256 satoshis,address recipient,uint64 expiry)"
     );
     bytes32 private constant PAYOUT_TYPEHASH = keccak256(
-        "NativePayout(bytes32 requestId,bytes32 bitcoinTxid,uint256 satoshis)"
+        "NativePayout(bytes32 requestId,bytes32 bitcoinTxid,bytes32 recipientScriptHash,uint256 satoshis)"
     );
     bytes32 private constant DOMAIN_TYPEHASH = keccak256(
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
@@ -58,12 +58,15 @@ contract BTCBridgeEscrow {
     uint64 public reserveObservedAt;
     uint64 public reserveNonce;
     uint256 public outstandingSats;
+    uint256 public pendingWithdrawalSats;
     uint256 public nextWithdrawalNonce;
 
     mapping(bytes32 => bool) public processedOutpoints;
     mapping(bytes32 => bool) public processedWithdrawalRequests;
-    mapping(bytes32 => uint256) public withdrawalSatoshis;\n    mapping(bytes32 => bytes32) public withdrawalRecipientScriptHash;
+    mapping(bytes32 => uint256) public withdrawalSatoshis;
+    mapping(bytes32 => bytes32) public withdrawalRecipientScriptHash;
     mapping(bytes32 => bool) public processedPayoutTxids;
+    address[] private validatorList;
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert Unauthorized();
@@ -124,8 +127,8 @@ contract BTCBridgeEscrow {
         emit ReserveAttested(blockHash, height, totalSats, observedAt, nonce);
     }
 
-    /// @notice Releases pre-funded BEP-20 BTC only after a validator quorum
-    /// attests a finalized BTC-native deposit and a fresh reserve snapshot.
+    /// @notice Releases pre-funded BEP-20 BTC after a quorum attests a finalized
+    /// native-chain deposit and a fresh reserve snapshot.
     function releaseAgainstNativeDeposit(
         bytes32 txid,
         uint32 vout,
@@ -155,33 +158,51 @@ contract BTCBridgeEscrow {
         emit BTCDepositReleased(outpoint, recipient, satoshis, height);
     }
 
-    /// @notice Locks BNB-side BTC tokens while the native chain pays BTC to
-    /// btcRecipient. Outstanding backing is reduced only after quorum proof
-    /// of the actual Bitcoin payout is submitted in confirmNativePayout().
-    function requestNativeWithdrawal(address btcRecipient, uint256 satoshis) external whenNotPaused returns (bytes32 requestId) {
-        if (btcRecipient == address(0) || satoshis == 0 || satoshis > outstandingSats) revert InvalidInput();
-        requestId = keccak256(abi.encodePacked(address(this), block.chainid, msg.sender, btcRecipient, satoshis, nextWithdrawalNonce++));
+    /// @notice Locks BEP-20 BTC while the native chain pays BTC to the exact
+    /// Bitcoin output script committed by recipientScriptHash.
+    function requestNativeWithdrawal(bytes32 recipientScriptHash, uint256 satoshis)
+        external whenNotPaused returns (bytes32 requestId)
+    {
+        if (recipientScriptHash == bytes32(0) || satoshis == 0 ||
+            satoshis > outstandingSats - pendingWithdrawalSats) revert InvalidInput();
+
+        uint256 nonce = nextWithdrawalNonce++;
+        requestId = keccak256(abi.encode(
+            address(this), block.chainid, msg.sender, recipientScriptHash, satoshis, nonce
+        ));
         if (processedWithdrawalRequests[requestId]) revert AlreadyProcessed();
+
         processedWithdrawalRequests[requestId] = true;
         withdrawalSatoshis[requestId] = satoshis;
+        withdrawalRecipientScriptHash[requestId] = recipientScriptHash;
+        pendingWithdrawalSats += satoshis;
         _safeTransferFrom(msg.sender, address(this), satoshis);
         emit NativeWithdrawalRequested(requestId, msg.sender, recipientScriptHash, satoshis);
     }
 
-    /// @notice Called only after native BTC payout is finalized and verified
-    /// by the validator quorum. This closes the corresponding BTC liability.
+    /// @notice Closes the liability only after validators attest a finalized
+    /// native Bitcoin payout to the exact script committed in the request.
     function confirmNativePayout(
         bytes32 requestId,
         bytes32 bitcoinTxid,
         uint256 satoshis,
         bytes[] calldata signatures
     ) external whenNotPaused {
-        if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) || satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
+        if (!processedWithdrawalRequests[requestId] || bitcoinTxid == bytes32(0) ||
+            satoshis == 0 || withdrawalSatoshis[requestId] != satoshis) revert InvalidInput();
         if (processedPayoutTxids[bitcoinTxid]) revert AlreadyProcessed();
-        bytes32 structHash = keccak256(abi.encode(PAYOUT_TYPEHASH, requestId, bitcoinTxid, recipientScriptHash, satoshis));
+
+        bytes32 recipientScriptHash = withdrawalRecipientScriptHash[requestId];
+        if (recipientScriptHash == bytes32(0)) revert InvalidInput();
+        bytes32 structHash = keccak256(abi.encode(
+            PAYOUT_TYPEHASH, requestId, bitcoinTxid, recipientScriptHash, satoshis
+        ));
         _verifyQuorum(_digest(structHash), signatures);
-        if (satoshis > outstandingSats) revert ReserveLimitExceeded();
+
+        if (satoshis > outstandingSats || satoshis > pendingWithdrawalSats) revert ReserveLimitExceeded();
         processedPayoutTxids[bitcoinTxid] = true;
+        withdrawalSatoshis[requestId] = 0;
+        pendingWithdrawalSats -= satoshis;
         outstandingSats -= satoshis;
         emit NativeWithdrawalConfirmed(requestId, bitcoinTxid, satoshis);
     }
@@ -194,7 +215,6 @@ contract BTCBridgeEscrow {
     function _setValidators(address[] memory nextValidators, uint8 requiredSignatures) internal {
         if (nextValidators.length == 0 || requiredSignatures == 0 ||
             requiredSignatures > nextValidators.length || nextValidators.length > 32) revert InvalidInput();
-        // Clear the old set by scanning the supplied list is unsafe; keep a bounded list.
         for (uint256 i = 0; i < validatorList.length; i++) validators[validatorList[i]] = false;
         delete validatorList;
         for (uint256 i = 0; i < nextValidators.length; i++) {
@@ -206,8 +226,6 @@ contract BTCBridgeEscrow {
         threshold = requiredSignatures;
         emit ValidatorSetUpdated(requiredSignatures, nextValidators.length);
     }
-
-    address[] private validatorList;
 
     function _verifyQuorum(bytes32 digest, bytes[] calldata signatures) internal view {
         if (signatures.length < threshold || signatures.length > validatorList.length) revert InvalidSignatures();
