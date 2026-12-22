@@ -123,6 +123,25 @@ async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
   return [...pools.values()];
 }
 
+async function readVaultTokenBalanceAtBlock(rpc, tokenAddress, blockTag) {
+  const token = String(tokenAddress || "").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(token) || token === "0x0000000000000000000000000000000000000000") {
+    return { token: token || null, readable: false, reason: "not-an-erc20-address" };
+  }
+  const callData = "0x70a08231" + BNB_INFINITY_CONTRACTS.vault.slice(2).toLowerCase().padStart(64, "0");
+  const data = await rpc("eth_call", [{ to: token, data: callData }, blockTag]);
+  if (typeof data !== "string" || !/^0x[0-9a-f]{64}$/i.test(data)) {
+    fail("invalid ERC20 balanceOf(Vault) response for " + token);
+  }
+  return {
+    token,
+    vault: BNB_INFINITY_CONTRACTS.vault,
+    balanceRaw: BigInt(data).toString(),
+    readable: true,
+    scope: "entire-vault-not-pool-specific"
+  };
+}
+
 async function readBinPoolAtBlock(rpc, pool, blockTag) {
   const manager = BNB_INFINITY_CONTRACTS.binPoolManager;
   const slotData = await rpc("eth_call", [{
@@ -199,6 +218,12 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
   const sampled = [...bins.values()];
   const reserveXSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveX), 0n).toString();
   const reserveYSampled = sampled.reduce((sum, bin) => sum + BigInt(bin.reserveY), 0n).toString();
+  const [vaultCurrency0, vaultCurrency1] = await Promise.all([
+    readVaultTokenBalanceAtBlock(rpc, pool.currency0, blockTag),
+    readVaultTokenBalanceAtBlock(rpc, pool.currency1, blockTag)
+  ]);
+  const sampledReserveX = BigInt(reserveXSampled);
+  const sampledReserveY = BigInt(reserveYSampled);
   return {
     activeId,
     protocolFee,
@@ -210,6 +235,13 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
     sampleComplete: directionStatus.towardY.complete && directionStatus.towardX.complete,
     reserveXSampled,
     reserveYSampled,
+    vaultCustody: {
+      currency0: vaultCurrency0,
+      currency1: vaultCurrency1,
+      currency0CoversSampledBinReserve: vaultCurrency0.readable && BigInt(vaultCurrency0.balanceRaw) >= sampledReserveX,
+      currency1CoversSampledBinReserve: vaultCurrency1.readable && BigInt(vaultCurrency1.balanceRaw) >= sampledReserveY,
+      note: "Vault balances are global per token and cannot be attributed to this pool; a sufficient global balance is not proof of pool-specific backing."
+    },
     quoteVerified: false
   };
 }
