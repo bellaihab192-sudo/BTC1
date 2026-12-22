@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { quotePoolSwap } from "./amm-engine.js";
+import { calculateNativeBtcFeeApr } from "./amm-apr.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SCALE = 10n ** 18n;
@@ -214,5 +215,53 @@ export async function executeAmmSwap({ userId, poolId, assetInId, amountIn, minA
       amountIn: baseUnitsToDecimal(amount, decimalsIn),
       amountOut: baseUnitsToDecimal(output, decimalsOut),
       feeBaseUnits: quote.feeAmount, feeBps: quote.feeBps, ledgerJournalId: journalId, status: "settled" };
+  });
+}
+
+
+export async function listAmmAprAnalytics({ poolId = null } = {}) {
+  const rows = await db()`
+    SELECT p.id, p.asset0_id AS "asset0Id", a0.symbol AS "asset0Symbol",
+      a0.decimals AS "asset0Decimals", p.asset1_id AS "asset1Id",
+      a1.symbol AS "asset1Symbol", a1.decimals AS "asset1Decimals",
+      p.reserve0_base_units::text AS "reserve0BaseUnits",
+      p.reserve1_base_units::text AS "reserve1BaseUnits", p.status,
+      COALESCE((
+        SELECT json_agg(json_build_object(
+          'assetInId', s.asset_in_id,
+          'feeBaseUnits', s.fee_base_units::text
+        ) ORDER BY s.created_at)
+        FROM amm_swaps s
+        WHERE s.pool_id=p.id AND s.created_at >= now()-interval '24 hours'
+      ), '[]'::json) AS "swaps24h"
+    FROM amm_pools p
+    JOIN exchange_assets a0 ON a0.id=p.asset0_id
+    JOIN exchange_assets a1 ON a1.id=p.asset1_id
+    WHERE p.asset1_id='btc-native' AND (${poolId}::text IS NULL OR p.id=${poolId})
+    ORDER BY p.id
+  `;
+  return rows.map(pool => {
+    const swaps = Array.isArray(pool.swaps24h) ? pool.swaps24h : [];
+    const apr = calculateNativeBtcFeeApr({
+      reserve0: pool.reserve0BaseUnits,
+      reserve1: pool.reserve1BaseUnits,
+      asset0Id: pool.asset0Id,
+      asset1Id: pool.asset1Id,
+      swaps,
+      poolStatus: pool.status
+    });
+    return {
+      poolId: pool.id,
+      pair: pool.asset0Symbol + "/BTC",
+      asset0Id: pool.asset0Id,
+      nativeQuoteAssetId: pool.asset1Id,
+      status: pool.status,
+      reserve0BaseUnits: pool.reserve0BaseUnits,
+      reserveNativeBtcBaseUnits: pool.reserve1BaseUnits,
+      swaps24h: swaps.length,
+      ...apr,
+      aprSource: "internal-amm-recorded-fees",
+      note: "Estimated fee APR from the preceding 24 hours, annualized. Not a guaranteed yield and not PancakeSwap APR."
+    };
   });
 }
