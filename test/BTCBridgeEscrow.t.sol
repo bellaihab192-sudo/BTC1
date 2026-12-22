@@ -91,4 +91,35 @@ contract BTCBridgeEscrowTest {
         vm.expectRevert();
         escrow.requestNativeWithdrawal(bytes32(0), 1);
     }
+
+    function testConstructorRejectsDuplicateValidators() external {
+        MockBTC token = new MockBTC(8);
+        address validator = vm.addr(VALIDATOR_KEY);
+        address[] memory validators_ = new address[](2);
+        validators_[0] = validator;
+        validators_[1] = validator;
+        vm.expectRevert();
+        new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+    }
+
+    function testNonOwnerCannotPause() external {
+        MockBTC token = new MockBTC(8);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        vm.expectRevert();
+        vm.prank(address(0xBEEF));
+        escrow.setPaused(true);
+    }
+
+    function testPausedContractRejectsWithdrawalRequest() external {
+        MockBTC token = new MockBTC(8);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        escrow.setPaused(true);
+        vm.expectRevert();
+        escrow.requestNativeWithdrawal(keccak256("bitcoin-output-script"), 1);
+    }
+
 }
