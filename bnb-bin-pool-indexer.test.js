@@ -1,0 +1,55 @@
+import { describe, expect, test } from "bun:test";
+import { decodeBinInitializeLog } from "./bnb-bin-pool-indexer.js";
+
+const MANAGER = "0xc697d2898e0d09264376196696c51d7abbbaa4a9";
+const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
+const TOPIC = "0xddfde5903015c0eb1671976c6c8f760f1328bec57f15286b6bdab2f955cab9c9";
+
+function word(value) {
+  return BigInt(value).toString(16).padStart(64, "0");
+}
+function addressTopic(value) {
+  return "0x" + value.slice(2).toLowerCase().padStart(64, "0");
+}
+function sampleLog(overrides = {}) {
+  return {
+    address: MANAGER,
+    topics: [TOPIC, "0x" + "ab".repeat(32), addressTopic(BTC), addressTopic(WBNB)],
+    data: "0x" + word(0) + word(2500) + word(1) + word(8388608),
+    blockNumber: "0x2d00000",
+    blockHash: "0x" + "11".repeat(32),
+    transactionHash: "0x" + "22".repeat(32),
+    logIndex: "0x0",
+    ...overrides
+  };
+}
+
+describe("resumable BNB Bin Initialize event decoding", () => {
+  test("decodes and retains only the designated BTC token pools", () => {
+    const decoded = decodeBinInitializeLog(sampleLog());
+    expect(decoded).toMatchObject({
+      poolId: "0x" + "ab".repeat(32),
+      currency0: BTC,
+      currency1: WBNB,
+      hooks: "0x" + "00".repeat(20),
+      fee: "2500",
+      activeId: 8388608,
+      blockNumber: String(0x2d00000),
+      logIndex: 0
+    });
+    expect(decoded.parameters).toBe("0x" + word(1));
+  });
+
+  test("ignores other contracts, topics, and pools without the BTC token", () => {
+    expect(decodeBinInitializeLog(sampleLog({ address: WBNB }))).toBeNull();
+    expect(decodeBinInitializeLog(sampleLog({ topics: ["0x" + "00".repeat(32), ...sampleLog().topics.slice(1)] }))).toBeNull();
+    expect(decodeBinInitializeLog(sampleLog({
+      topics: [TOPIC, sampleLog().topics[1], addressTopic(WBNB), addressTopic("0x0000000000000000000000000000000000000001")]
+    }))).toBeNull();
+  });
+
+  test("rejects malformed block identity instead of persisting an unverifiable log", () => {
+    expect(() => decodeBinInitializeLog(sampleLog({ blockHash: "0x1234" }))).toThrow("identity or fields are invalid");
+  });
+});
