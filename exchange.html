@@ -272,6 +272,29 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const chainId = "0x38";
   const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
   const rpc = "https://bsc-dataseed.binance.org/";
+  const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
+  const decodeText = hex => {
+    if (!hex || hex === "0x") return "";
+    const data = hex.slice(2);
+    if (data.length === 64) return data.replace(/00+$/, "").match(/.{2}/g)?.map(x=>String.fromCharCode(parseInt(x,16))).join("") || "";
+    if (data.length < 128) return "";
+    const offset = Number(BigInt("0x" + data.slice(0,64))) * 2;
+    const length = Number(BigInt("0x" + data.slice(offset,offset+64)));
+    if (!Number.isSafeInteger(length) || length < 0 || length > 256) return "";
+    const bytes = data.slice(offset+64,offset+64+length*2).match(/.{2}/g) || [];
+    return new TextDecoder().decode(new Uint8Array(bytes.map(x=>parseInt(x,16))));
+  };
+  async function verifyBtcToken(provider) {
+    const code = await provider.request({method:"eth_getCode",params:[btcToken,"latest"]});
+    if (!code || code === "0x") throw new Error("عنوان BTC المحدد لا يحتوي عقداً منشوراً على BNB Mainnet.");
+    const call = async selector => provider.request({method:"eth_call",params:[{to:btcToken,data:"0x"+selector},"latest"]});
+    const [nameRaw,symbolRaw,decimalsRaw] = await Promise.all([call("06fdde03"),call("95d89b41"),call("313ce567")]);
+    const name=decodeText(nameRaw), symbol=decodeText(symbolRaw);
+    if (!name || !symbol || !decimalsRaw || decimalsRaw === "0x") throw new Error("العقد موجود، لكن تعذر قراءة بيانات ERC-20 القياسية؛ لم نعتمده كرمز BTC.");
+    const decimals=Number(BigInt(decimalsRaw));
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("دقة الرمز غير مدعومة؛ أوقفنا اعتماده.");
+    return {name,symbol,decimals};
+  }
   const set = value => { status.textContent = value; };
   button.addEventListener("click", async () => {
     if (!window.ethereum) { set("لم يتم العثور على محفظة متوافقة مثل MetaMask."); return; }
@@ -296,7 +319,8 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if (activeChain !== chainId) throw new Error("المحفظة ليست على BNB Smart Chain Mainnet (56).");
       const code = await window.ethereum.request({method:"eth_getCode",params:[router,"latest"]});
       if (!code || code === "0x") throw new Error("لم يتم العثور على bytecode للموجّه الرسمي على هذه الشبكة؛ أوقفنا الربط.");
-      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. تم التحقق من وجود عقد Router. لم يتم توقيع أو إرسال أي معاملة.");
+      const token = await verifyBtcToken(window.ethereum);
+      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. عقد BTC يحتوي bytecode وبيانات ERC-20: " + token.name + " (" + token.symbol + ") · decimals " + token.decimals + " · " + btcToken + ". تحقق قراءة فقط؛ لم يتم اعتماد السيولة أو توقيع أو إرسال أي معاملة.");
       button.textContent = "تم ربط المحفظة";
     } catch (error) {
       set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
