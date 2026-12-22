@@ -185,7 +185,7 @@ contract BTCBridgeEscrowTest {
         bytes32 depositBlock = keccak256("native-deposit-block");
         uint64 expiry = uint64(block.timestamp + 1 hours);
         bytes[] memory depositSignatures = new bytes[](1);
-        depositSignatures[0] = _sign(VALIDATOR_KEY, _depositDigest(address(escrow), block.chainid, NATIVE_CHAIN, txid, 0, depositBlock, 10, 40, recipient, expiry));
+        depositSignatures[0] = _sign(VALIDATOR_KEY, _depositDigest(address(escrow), txid, depositBlock, recipient, expiry));
         escrow.releaseAgainstNativeDeposit(txid, 0, depositBlock, 10, 40, recipient, expiry, depositSignatures);
         require(token.balanceOf(recipient) == 40, "released amount");
         require(escrow.outstandingSats() == 40, "outstanding");
@@ -209,10 +209,10 @@ contract BTCBridgeEscrowTest {
         return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(verifyingContract, chainId), structHash));
     }
 
-    function _depositDigest(address verifyingContract, uint256 chainId, bytes32 sourceChain, bytes32 txid, uint32 vout, bytes32 blockHash, uint64 height, uint256 satoshis, address recipient, uint64 expiry) internal pure returns (bytes32) {
+    function _depositDigest(address verifyingContract, bytes32 txid, bytes32 blockHash, address recipient, uint64 expiry) internal view returns (bytes32) {
         bytes32 typehash = keccak256("BTCDeposit(bytes32 sourceChainId,bytes32 txid,uint32 vout,bytes32 blockHash,uint64 height,uint256 satoshis,address recipient,uint64 expiry)");
-        bytes32 structHash = keccak256(abi.encode(typehash, sourceChain, txid, vout, blockHash, height, satoshis, recipient, expiry));
-        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(verifyingContract, chainId), structHash));
+        bytes32 structHash = keccak256(abi.encode(typehash, NATIVE_CHAIN, txid, uint32(0), blockHash, uint64(10), uint256(40), recipient, expiry));
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparator(verifyingContract, block.chainid), structHash));
     }
 
 }
