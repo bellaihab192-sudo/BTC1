@@ -10,10 +10,10 @@ describe("native BTC AMM fee APR", () => {
   });
 
   test("annualizes actual trailing-24h fees in native BTC quote units", () => {
-    const result = calculateNativeBtcFeeApr({ reserve0:"100000", reserve1:"200000",
-      asset0Id:"ethereum", asset1Id:"btc-native", poolStatus:"active",
+    const result = calculateNativeBtcFeeApr({ reserve0:"100000", reserve1:"200000", decimals0:0, decimals1:0,
+      asset0Id:"ethereum", asset1Id:"btc-native", decimals0:18, decimals1:8, poolStatus:"active",
       swaps:[{assetInId:"btc-native",feeBaseUnits:"100"},{assetInId:"ethereum",feeBaseUnits:"100"}] });
-    // BTC-input fee 100 + counter-asset fee converted at reserve ratio 2:1 = 200.
+    // With equal decimal scales in this fixture, counter-asset fee converts at the 2:1 reserve ratio.
     expect(result.fee24hQuoteBaseUnits).toBe("300");
     expect(result.tvlQuoteBaseUnits).toBe("400000");
     expect(result.aprPercent).toBe("27.375");
