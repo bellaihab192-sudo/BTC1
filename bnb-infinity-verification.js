@@ -221,8 +221,8 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
     let reachedSentinel = false;
     for (let i = 0; i < BIN_SCAN_LIMIT_PER_DIRECTION; i++) {
       const next = await nextNonEmpty(cursor, direction.swapForY);
-      // PancakeSwap uses 0xffffff as the no-next-bin sentinel.
-      if (next === 0xffffff) {
+      // PancakeSwap treats both zero and uint24 max as no-next-bin sentinels.
+      if (next === 0 || next === 0xffffff) {
         reachedSentinel = true;
         break;
       }
