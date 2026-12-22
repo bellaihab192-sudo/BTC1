@@ -306,6 +306,20 @@ contract BTCBridgeEscrowTest {
         reserveSignatures[0] = _sign(VALIDATOR_KEY, _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1));
         escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
 
+        // Establish an outstanding bridge liability before testing withdrawal cancellation.
+        address depositRecipient = address(0xBEEF);
+        bytes32 depositTxid = keccak256("native-deposit-for-cancel-test");
+        uint64 depositExpiry = uint64(block.timestamp + 1 hours);
+        bytes[] memory depositSignatures = new bytes[](1);
+        depositSignatures[0] = _sign(
+            VALIDATOR_KEY,
+            _depositDigest(address(escrow), depositTxid, keccak256("deposit-block"), depositRecipient, depositExpiry)
+        );
+        escrow.releaseAgainstNativeDeposit(
+            depositTxid, 0, keccak256("deposit-block"), 10, 40,
+            depositRecipient, depositExpiry, depositSignatures
+        );
+
         address requester = address(0xCAFE);
         token.mint(requester, 25);
         vm.prank(requester);
