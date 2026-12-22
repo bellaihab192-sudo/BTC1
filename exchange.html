@@ -293,7 +293,15 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     if (!name || !symbol || !decimalsRaw || decimalsRaw === "0x") throw new Error("العقد موجود، لكن تعذر قراءة بيانات ERC-20 القياسية؛ لم نعتمده كرمز BTC.");
     const decimals=Number(BigInt(decimalsRaw));
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("دقة الرمز غير مدعومة؛ أوقفنا اعتماده.");
-    return {name,symbol,decimals};
+    const addressWord = accountsAddress => accountsAddress.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+    const uintCall = async data => {
+      const raw = await provider.request({method:"eth_call",params:[{to:btcToken,data},"latest"]});
+      if (!raw || raw === "0x") throw new Error("تعذرت قراءة بيانات الرمز من الشبكة.");
+      return BigInt(raw);
+    };
+    const totalSupply = await uintCall("18160ddd");
+    const walletBalance = await uintCall("70a08231" + addressWord(window.__bnbConnectedAccount || ""));
+    return {name,symbol,decimals,totalSupply,walletBalance};
   }
   const set = value => { status.textContent = value; };
   button.addEventListener("click", async () => {
@@ -319,8 +327,15 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if (activeChain !== chainId) throw new Error("المحفظة ليست على BNB Smart Chain Mainnet (56).");
       const code = await window.ethereum.request({method:"eth_getCode",params:[router,"latest"]});
       if (!code || code === "0x") throw new Error("لم يتم العثور على bytecode للموجّه الرسمي على هذه الشبكة؛ أوقفنا الربط.");
+      window.__bnbConnectedAccount = accounts[0];
       const token = await verifyBtcToken(window.ethereum);
-      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. عقد BTC يحتوي bytecode وبيانات ERC-20: " + token.name + " (" + token.symbol + ") · decimals " + token.decimals + " · " + btcToken + ". تحقق قراءة فقط؛ لم يتم اعتماد السيولة أو توقيع أو إرسال أي معاملة.");
+      const fmtUnits = value => {
+        const base = 10n ** BigInt(token.decimals);
+        const whole = value / base;
+        const fraction = (value % base).toString().padStart(token.decimals,"0").replace(/0+$/,"");
+        return whole.toString() + (fraction ? "." + fraction : "");
+      };
+      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. الرمز: " + token.name + " (" + token.symbol + ") · decimals " + token.decimals + " · إجمالي المعروض on-chain: " + fmtUnits(token.totalSupply) + " · رصيد المحفظة: " + fmtUnits(token.walletBalance) + " · العقد: " + btcToken + ". قراءة مباشرة فقط؛ لم يتم اعتماد السيولة أو توقيع أو إرسال أي معاملة.");
       button.textContent = "تم ربط المحفظة";
     } catch (error) {
       set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
@@ -329,6 +344,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   if (window.ethereum && typeof window.ethereum.on === "function") {
     const resetConnection = message => {
       button.textContent = "ربط محفظة BNB";
+      window.__bnbConnectedAccount = "";
       set(message + " أعد ربط المحفظة للتحقق من الحساب والشبكة مجدداً.");
     };
     window.ethereum.on("accountsChanged", accounts => {
