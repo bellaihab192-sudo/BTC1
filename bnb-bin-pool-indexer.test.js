@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decodeBinInitializeLog } from "./bnb-bin-pool-indexer.js";
+import { buildBtcBinInitializeFilters, decodeBinInitializeLog } from "./bnb-bin-pool-indexer.js";
 
 const MANAGER = "0xc697d2898e0d09264376196696c51d7abbbaa4a9";
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
@@ -24,6 +24,24 @@ function sampleLog(overrides = {}) {
     ...overrides
   };
 }
+
+describe("BTC-filtered BNB Bin history scans", () => {
+  test("queries both indexed currency positions for only the official BTC token", () => {
+    const [currency0, currency1] = buildBtcBinInitializeFilters(47214308n, 47216307n);
+    expect(currency0).toMatchObject({
+      address: MANAGER,
+      topics: [TOPIC, null, addressTopic(BTC)],
+      fromBlock: "0x2d00000",
+      toBlock: "0x2d007cf"
+    });
+    expect(currency1).toMatchObject({
+      address: MANAGER,
+      topics: [TOPIC, null, null, addressTopic(BTC)],
+      fromBlock: "0x2d00000",
+      toBlock: "0x2d007cf"
+    });
+  });
+});
 
 describe("resumable BNB Bin Initialize event decoding", () => {
   test("decodes and retains only the designated BTC token pools", () => {
