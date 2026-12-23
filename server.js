@@ -5,7 +5,12 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
-import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
+import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
+import { readBnbTokenStatus } from "./bnb-token-verification.js";
+import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
+import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus } from "./bnb-bin-pool-indexer.js";
+import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
+import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -21,6 +26,31 @@ function observerRegistryDb() {
 const MAX_TX_BYTES = 1 << 20;
 let miningInProgress = false;
 let lastMiningStartedAt = 0;
+
+// BNB Infinity discovery is read-only and expensive (historical log scan).
+// Share one in-flight scan and reuse successful snapshots briefly to protect public RPC quotas.
+const BNB_INFINITY_CACHE_TTL_MS = 60_000;
+let bnbInfinityCache = null;
+let bnbInfinityCacheAt = 0;
+let bnbInfinityInFlight = null;
+async function getCachedBnbInfinityStatus() {
+  const now = Date.now();
+  if (bnbInfinityCache && now - bnbInfinityCacheAt < BNB_INFINITY_CACHE_TTL_MS) {
+    return { ...bnbInfinityCache, cache: { hit: true, ageMs: now - bnbInfinityCacheAt, ttlMs: BNB_INFINITY_CACHE_TTL_MS } };
+  }
+  if (!bnbInfinityInFlight) {
+    const rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || undefined;
+    bnbInfinityInFlight = readBnbInfinityDeploymentStatus({ rpcUrl })
+      .then(result => {
+        bnbInfinityCache = result;
+        bnbInfinityCacheAt = Date.now();
+        return result;
+      })
+      .finally(() => { bnbInfinityInFlight = null; });
+  }
+  const result = await bnbInfinityInFlight;
+  return { ...result, cache: { hit: false, ageMs: 0, ttlMs: BNB_INFINITY_CACHE_TTL_MS } };
+}
 
 // Only explicitly reviewed read-only RPC paths are exposed through the public website.
 // Mining, peer control, and all unknown/mutation API routes remain unreachable.
@@ -247,6 +277,69 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {
+          const amountInBaseUnits = url.searchParams.get("amountInBaseUnits") || "";
+          return Response.json(await getGrossChainPancakeQuotes({
+            amountInBaseUnits,
+            rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined
+          }),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
+          return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-link-status" && req.method === "GET") {
+          const [external, internalPools] = await Promise.all([
+            readPancakeV2LiquidityStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),
+            listAmmPools()
+          ]);
+          const pairs = external.pairs.map(pair => {
+            const candidates = internalPools.filter(pool =>
+              pool.asset1Id === "btc-native" &&
+              String(pool.asset0Symbol).toUpperCase() === String(pair.quoteAsset).toUpperCase()
+            );
+            return {
+              externalPair: pair,
+              internalPoolCandidates: candidates.map(pool => ({
+                poolId: pool.id, pair: pool.asset0Symbol + "/BTC",
+                status: pool.status, reserve0BaseUnits: pool.reserve0BaseUnits,
+                reserveNativeBtcBaseUnits: pool.reserve1BaseUnits
+              })),
+              mappingVerified: false,
+              settlementVerified: false,
+              crossVenueLiquidityLinked: false,
+              reason: candidates.length
+                ? "symbol-match-only; canonical asset contract mapping and funded bridge settlement are not verified"
+                : "no internal pool candidate found for this external quote asset"
+            };
+          });
+          return Response.json({
+            network: "bnb-smart-chain-mainnet",
+            chainId: 56,
+            blockNumber: external.blockNumber,
+            officialBtcToken: external.token,
+            internalAmmPools: internalPools.filter(pool => pool.asset0Id === "btc-native" || pool.asset1Id === "btc-native"),
+            pairs,
+            crossVenueLiquidityLinked: false,
+            externalTradingEnabled: false,
+            mode: "read-only-cross-venue-reconciliation",
+            note: "A matching ticker is not proof of the same asset. Internal ledger reserves are not BNB-chain token balances. Cross-venue liquidity remains disabled until canonical asset mapping, independently funded bridge settlement, and on-chain pool custody are verified."
+          },{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-liquidity" && req.method === "GET") {
+          return Response.json(await readPancakeV2LiquidityStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/bin-index/status" && req.method === "GET") {
+          return Response.json(await getBnbBinPoolIndexStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/bin-index/advance") {
+          if (req.method !== "POST") return fail("POST required",405);
+          const supplied = req.headers.get("x-mining-admin-token") || "";
+          if (!MINING_ADMIN_TOKEN || supplied !== MINING_ADMIN_TOKEN) return fail("operator authorization required",401);
+          return Response.json(await advanceBnbBinPoolIndex(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
+          return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/native-reserve-status" && req.method === "GET") {
           return Response.json(await getNativeNetworkReserveStatus(),{headers:noStore});
         }
@@ -390,6 +483,14 @@ Bun.serve({
             if (error?.code === "23505") return fail("this Bitcoin address is already assigned to another account",409);
             throw error;
           }
+        }
+        if (url.pathname === "/api/v1/exchange/amm/apr" && req.method === "GET") {
+          return Response.json({
+            quoteAsset: "BTC",
+            quoteAssetId: "btc-native",
+            methodology: "trailing-24h-fees-annualized",
+            pools: await listAmmAprAnalytics({poolId:url.searchParams.get("poolId") || null})
+          },{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/amm/pools" && req.method === "GET") {
           return Response.json({pools:await listAmmPools()},{headers:noStore});
@@ -551,6 +652,9 @@ Bun.serve({
   }
 });
 
-// Bitcoin Mainnet customer receive-address allocation is authenticated and xpub-only.
-startBitcoinMainnetObservationSync();
-startNativeNetworkReserveSync();
+// Bitcoin Mainnet observation and reserve sync are owned by the BTC service.
+// The isolated Exchange service consumes their APIs/DB state and must not start duplicate workers.
+if (Bun.env.EXCHANGE_SERVICE_MODE !== "1") {
+  startBitcoinMainnetObservationSync();
+  startNativeNetworkReserveSync();
+}
