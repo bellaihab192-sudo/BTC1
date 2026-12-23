@@ -60,7 +60,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   ]);
   if (!tokenCode || tokenCode === "0x") {
     return { network: "bnb-mainnet", chainId: 56, blockNumber: Number(BigInt(blockHex)), token: TOKEN,
-      tokenContractVerified: false, pancakeSwap: "v2", pairs: [],
+      tokenContractCodePresent: false, pancakeSwap: "v2", pairs: [],
       externalPoolLiquidityVerified: false, tradingEnabled: false };
   }
   if (!factoryCode || factoryCode === "0x") {
@@ -124,7 +124,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   const externalPoolLiquidityVerified = pairs.some(pair => pair.liquidityVerified === true);
   return {
     network: "bnb-mainnet", chainId: 56, blockNumber, token: TOKEN,
-    tokenContractVerified: true, dex: "PancakeSwap V2", factory: FACTORY,
+    tokenContractCodePresent: true, dex: "PancakeSwap V2", factory: FACTORY,
     pairs, externalPoolLiquidityVerified,
     tradingEnabled: false,
     note: "Read-only on-chain verification. This does not prove backing by the native-chain reserve, authorize deposits, or enable trading."
