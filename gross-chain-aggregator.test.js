@@ -15,7 +15,11 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
-    else if (req.method === "eth_call") { const routeIndex = calls.filter(call => call.method === "eth_call").length; result = routeIndex === failRouteIndex ? "0x" : quoteResult(routeIndex === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]); }
+    else if (req.method === "eth_call") {
+      const routeIndex = calls.filter(call => call.method === "eth_call").length;
+      const pathLength = Number(BigInt("0x" + req.params[0].data.slice(10 + 128, 10 + 192)));
+      result = routeIndex === failRouteIndex ? "0x" : quoteResult(pathLength === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]);
+    }
     else throw new Error("unexpected RPC method");
     return Response.json({ jsonrpc: "2.0", id: req.id, result });
   };
