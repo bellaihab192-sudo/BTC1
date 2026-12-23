@@ -42,6 +42,8 @@ function quantity(value) {
 
 export async function getGrossChainPancakeQuotes({
   amountInBaseUnits,
+  tokenInSymbol,
+  tokenOutSymbol,
   rpcUrl = Bun.env.BNB_MAINNET_RPC_URL,
   fetchImpl = fetch
 } = {}) {
@@ -73,13 +75,36 @@ export async function getGrossChainPancakeQuotes({
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   const blockNumber = quantity(blockHex).toString();
-  const paths = QUOTE_TOKENS.map(token => ({
-    symbols: ["BTC", token.symbol],
-    addresses: [BTC_TOKEN, token.address]
-  }));
   const wbnb = QUOTE_TOKENS[0];
   const usdt = QUOTE_TOKENS[1];
-  paths.push({ symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] });
+  const assets = {
+    BTC: { symbol: "BTC", address: BTC_TOKEN },
+    WBNB: wbnb,
+    USDT: usdt
+  };
+  let paths;
+  if (tokenInSymbol === undefined && tokenOutSymbol === undefined) {
+    paths = [
+      { symbols: ["BTC", "WBNB"], addresses: [BTC_TOKEN, wbnb.address] },
+      { symbols: ["BTC", "USDT"], addresses: [BTC_TOKEN, usdt.address] },
+      { symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] }
+    ];
+  } else {
+    const input = assets[tokenInSymbol];
+    const output = assets[tokenOutSymbol];
+    if (!input || !output || tokenInSymbol === tokenOutSymbol ||
+        !((tokenInSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenOutSymbol)) ||
+          (tokenOutSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenInSymbol)))) {
+      fail("only BTC/WBNB and BTC/USDT spot routes are supported", 400);
+    }
+    paths = [{ symbols: [tokenInSymbol, tokenOutSymbol], addresses: [input.address, output.address] }];
+    if (tokenInSymbol === "BTC" && tokenOutSymbol === "USDT") {
+      paths.push({ symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] });
+    }
+    if (tokenInSymbol === "USDT" && tokenOutSymbol === "BTC") {
+      paths.push({ symbols: ["USDT", "WBNB", "BTC"], addresses: [usdt.address, wbnb.address, BTC_TOKEN] });
+    }
+  }
   const quotes = [];
   const failedRoutes = [];
   for (const route of paths) {
