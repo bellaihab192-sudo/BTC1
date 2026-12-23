@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { createWithdrawalRequest, releaseWithdrawalReservation } from "./withdrawal-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -441,6 +442,165 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({withdrawals:await listUserWithdrawals(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          if (Bun.env.EXCHANGE_WITHDRAWAL_REQUESTS_ENABLED !== "true")
+            return fail("withdrawal requests are disabled pending custody and signing release checks",503);
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (!raw || raw.length > 2048) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (Object.hasOwn(body || {}, "feeBaseUnits"))
+            return fail("withdrawal fee is calculated by the server and cannot be supplied by the client",400);
+          const serverFee = Bun.env.BTC_NATIVE_WITHDRAWAL_FEE_BASE_UNITS;
+          if (typeof serverFee !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(serverFee))
+            return fail("server withdrawal fee policy is not configured",503);
+          try {
+            const result = await createWithdrawalRequest({
+              userId:auth.user.id,
+              assetId:body?.assetId,
+              networkId:body?.networkId,
+              destinationAddress:body?.destinationAddress,
+              destinationTag:body?.destinationTag,
+              amountBaseUnits:body?.amountBaseUnits,
+              feeBaseUnits:serverFee,
+              idempotencyKey:req.headers.get("idempotency-key")
+            });
+            return Response.json(result,{status:result.replayed?200:201,headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "withdrawal request failed",error?.status || 503);
+          }
+        }
+        const submitSignedWithdrawal = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/submit$/i);
+        if (submitSignedWithdrawal && req.method === "POST") {
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (!raw || raw.length > MAX_TX_BYTES) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (!body?.transaction || typeof body.transaction !== "object" || Array.isArray(body.transaction))
+            return fail("signed transaction object required",400);
+          if (!Bun.env.BTC_NODE_TOKEN)
+            return fail("BTC node authentication is not configured; withdrawal was not claimed",503);
+          const db = observerRegistryDb();
+          let handoff;
+          try {
+            handoff = await db.begin(async tx => {
+              const rows = await tx`
+                SELECT id::text,user_id::text,asset_id,network_id,destination_address,
+                  amount_base_units::text,fee_base_units::text,idempotency_key,status,txid,
+                  ledger_journal_id::text
+                FROM multichain_withdrawal_requests
+                WHERE id=${submitSignedWithdrawal[1]} AND user_id=${auth.user.id}
+                FOR UPDATE
+              `;
+              const w = rows[0];
+              if (!w) throw Object.assign(new Error("withdrawal not found"),{status:404});
+              if (w.asset_id !== "btc-native" || w.network_id !== "btc-native")
+                throw Object.assign(new Error("only BTC Native V31 signed withdrawals are supported here"),{status:409});
+              if (w.status !== "approved" || w.txid)
+                throw Object.assign(new Error("withdrawal must be approved and not previously submitted"),{status:409});
+              if (!w.ledger_journal_id)
+                throw Object.assign(new Error("withdrawal reservation journal is missing"),{status:409});
+              const reservation = await tx`
+                SELECT j.status,count(p.id)::int AS posting_count,
+                  coalesce(sum(p.amount_base_units) FILTER (
+                    WHERE a.owner_user_id=${w.user_id} AND a.account_type='user_locked'
+                      AND p.asset_key=${w.asset_id}),0)::text AS locked_delta,
+                  coalesce(sum(p.amount_base_units) FILTER (
+                    WHERE a.owner_user_id=${w.user_id} AND a.account_type='user_available'
+                      AND p.asset_key=${w.asset_id}),0)::text AS available_delta,
+                  count(*) FILTER (WHERE p.asset_key<>${w.asset_id})::int AS other_asset_postings
+                FROM ledger_journals j
+                LEFT JOIN ledger_postings p ON p.journal_id=j.id
+                LEFT JOIN ledger_accounts a ON a.id=p.account_id
+                WHERE j.id=${w.ledger_journal_id}
+                GROUP BY j.id
+              `;
+              const expected = (BigInt(w.amount_base_units) + BigInt(w.fee_base_units)).toString();
+              if (!reservation[0] || reservation[0].status !== "posted" ||
+                  reservation[0].posting_count !== 2 ||
+                  reservation[0].locked_delta !== expected ||
+                  reservation[0].available_delta !== "-" + expected ||
+                  reservation[0].other_asset_postings !== 0)
+                throw Object.assign(new Error("withdrawal reservation journal failed integrity verification"),{status:409});
+              await tx`UPDATE multichain_withdrawal_requests SET status='broadcasting',updated_at=now()
+                WHERE id=${w.id} AND status='approved' AND txid IS NULL`;
+              return {
+                withdrawalId:w.id, destinationAddress:w.destination_address,
+                amountBaseUnits:w.amount_base_units, feeBaseUnits:w.fee_base_units,
+                idempotencyKey:w.idempotency_key
+              };
+            });
+          } catch(error) {
+            return fail(error?.message || "withdrawal claim failed",error?.status || 503);
+          }
+          try {
+            const upstream = await fetch(NODE + "/api/v1/withdrawal/submit",{
+              method:"POST",
+              headers:{"content-type":"application/json","x-token":Bun.env.BTC_NODE_TOKEN,accept:"application/json"},
+              body:JSON.stringify({
+                request:{
+                  exchange:"btc-exchange",network_id:"btc-native-v31",asset:"BTC",
+                  address:handoff.destinationAddress,amount_base_units:handoff.amountBaseUnits,
+                  idempotency_key:handoff.idempotencyKey
+                },
+                max_fee_base_units:handoff.feeBaseUnits,
+                transaction:body.transaction
+              }),
+              signal:AbortSignal.timeout(20000)
+            });
+            const responseText = await upstream.text();
+            let result;
+            try { result=JSON.parse(responseText); } catch { result={error:"invalid node response"}; }
+            if (!upstream.ok) {
+              if (upstream.status >= 400 && upstream.status < 500) {
+                await db`UPDATE multichain_withdrawal_requests SET status='approved',updated_at=now()
+                  WHERE id=${handoff.withdrawalId} AND status='broadcasting' AND txid IS NULL`;
+              }
+              return fail(result.error || "node rejected signed withdrawal",upstream.status);
+            }
+            if (upstream.status !== 202 || result.network_id !== "btc-native-v31" ||
+                result.withdrawal_idempotency_key !== handoff.idempotencyKey ||
+                typeof result.txid !== "string" || !/^[0-9a-f]{64}$/.test(result.txid)) {
+              return fail("node response did not prove accepted BTC Native V31 transaction; manual reconciliation required",502);
+            }
+            const saved = await db`
+              UPDATE multichain_withdrawal_requests SET status='broadcast',txid=${result.txid},
+                broadcast_at=now(),updated_at=now()
+              WHERE id=${handoff.withdrawalId} AND status='broadcasting' AND txid IS NULL
+              RETURNING id::text,status,txid,broadcast_at
+            `;
+            if (!saved[0]) return fail("broadcast accepted but database state needs manual reconciliation",503);
+            return Response.json({withdrawal:saved[0],nodeStatus:result.status,
+              peersAttempted:result.peers_attempted,peersAccepted:result.peers_accepted},
+              {status:202,headers:noStore});
+          } catch(error) {
+            console.error("signed withdrawal handoff requires reconciliation:",error?.message || String(error));
+            return fail("withdrawal submission outcome is unknown; reservation retained for chain reconciliation",503);
+          }
+        }
+        const cancelWithdrawal = url.pathname.match(/^\/api\/v1\/exchange\/withdrawals\/([0-9a-f-]{36})\/cancel$/i);
+        if (cancelWithdrawal && req.method === "POST") {
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          try {
+            return Response.json(await releaseWithdrawalReservation({
+              userId:auth.user.id,withdrawalId:cancelWithdrawal[1],reason:"cancelled"
+            }),{headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "withdrawal cancellation failed",error?.status || 503);
+          }
         }
         if (url.pathname === "/api/v1/exchange/staking/programs" && req.method === "GET") {
           return Response.json({programs:await listStakingPrograms()},{headers:noStore});
