@@ -8,7 +8,7 @@ import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, p
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
-import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus } from "./bnb-bin-pool-indexer.js";
+import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 const PORT = Number(Bun.env.PORT || 3000);
@@ -664,4 +664,5 @@ Bun.serve({
 if (Bun.env.EXCHANGE_SERVICE_MODE !== "1") {
   startBitcoinMainnetObservationSync();
   startNativeNetworkReserveSync();
+  startBnbBinPoolIndexer();
 }
