@@ -271,7 +271,7 @@ export async function getBnbBinPoolIndexStatus() {
     checkpoint,
     scanBatchLimit: Number(MAX_BLOCKS_PER_BATCH),
     safeConfirmations: Number(SAFE_CONFIRMATIONS),
-    status: workerPaused ? "waiting-for-logs-rpc" : checkpoint ? "indexing" : "not-initialized",
+    status: Bun.env.BNB_BIN_INDEXER_ENABLED !== "1" ? "disabled" : workerPaused ? "waiting-for-logs-rpc" : checkpoint ? "indexing" : "not-initialized",
     worker: {
       enabled: Bun.env.BNB_BIN_INDEXER_ENABLED === "1",
       started: workerStarted,
