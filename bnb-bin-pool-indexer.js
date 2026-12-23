@@ -1,7 +1,7 @@
 import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
-const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
+const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "https://bsc-dataseed.bnbchain.org";
 const CHAIN_ID = "0x38";
 const CHAIN_ID_DECIMAL = 56;
 const START_BLOCK = 47214308n;
@@ -39,6 +39,16 @@ function word(data, index) {
 function topicAddress(topic) {
   if (typeof topic !== "string" || !/^0x[0-9a-f]{64}$/i.test(topic)) return null;
   return "0x" + topic.slice(-40).toLowerCase();
+}
+
+export function buildBtcBinInitializeFilters(fromBlock, toBlock) {
+  const tokenTopic = "0x" + TOKEN.slice(2).toLowerCase().padStart(64, "0");
+  const from = "0x" + BigInt(fromBlock).toString(16);
+  const to = "0x" + BigInt(toBlock).toString(16);
+  return [
+    { address: MANAGER, topics: [INITIALIZE_TOPIC, null, tokenTopic], fromBlock: from, toBlock: to },
+    { address: MANAGER, topics: [INITIALIZE_TOPIC, null, null, tokenTopic], fromBlock: from, toBlock: to }
+  ];
 }
 
 export function decodeBinInitializeLog(log) {
@@ -175,13 +185,19 @@ async function scanOnce() {
 
     const end = cursor + MAX_BLOCKS_PER_BATCH - 1n < safeHead
       ? cursor + MAX_BLOCKS_PER_BATCH - 1n : safeHead;
-    const logs = await rpc("eth_getLogs", [{
-      address: MANAGER,
-      topics: [INITIALIZE_TOPIC],
-      fromBlock: "0x" + cursor.toString(16),
-      toBlock: "0x" + end.toString(16)
-    }]);
-    if (!Array.isArray(logs) || logs.length > 10000) throw new Error("BNB RPC returned an invalid or oversized log batch");
+    const filters = buildBtcBinInitializeFilters(cursor, end);
+    const [currency0Logs, currency1Logs] = await Promise.all(filters.map(filter => rpc("eth_getLogs", [filter])));
+    if (!Array.isArray(currency0Logs) || !Array.isArray(currency1Logs) ||
+        currency0Logs.length + currency1Logs.length > 10000) {
+      throw new Error("BNB RPC returned an invalid or oversized BTC Bin log batch");
+    }
+    const logs = [...currency0Logs, ...currency1Logs].sort((a, b) => {
+      const blockOrder = quantity(a.blockNumber, "log block number") - quantity(b.blockNumber, "log block number");
+      if (blockOrder !== 0n) return blockOrder < 0n ? -1 : 1;
+      const left = quantity(a.logIndex, "log index");
+      const right = quantity(b.logIndex, "log index");
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
 
     let indexed = 0;
     for (const log of logs) {
@@ -218,7 +234,7 @@ async function scanOnce() {
       startBlock: START_BLOCK.toString(),
       safeHead: safeHead.toString(),
       nextBlock: (end + 1n).toString(),
-      batch: { fromBlock: cursor.toString(), toBlock: end.toString(), blocks: Number(end - cursor + 1n), initializeLogs: logs.length, btcPoolsIndexed: indexed },
+      batch: { fromBlock: cursor.toString(), toBlock: end.toString(), blocks: Number(end - cursor + 1n), btcInitializeLogs: logs.length, btcPoolsIndexed: indexed },
       indexedBtcPools: Number(count.indexed_pools),
       caughtUp: end >= safeHead,
       reorgRewindFrom: rewoundFrom,
@@ -258,4 +274,32 @@ export async function getBnbBinPoolIndexStatus() {
     quoteVerified: false,
     tradingEnabled: false
   };
+}
+
+let workerStarted = false;
+let workerRunning = false;
+
+export function startBnbBinPoolIndexer() {
+  if (workerStarted || Bun.env.BNB_BIN_INDEXER_ENABLED !== "1") return;
+  workerStarted = true;
+  const tick = async () => {
+    if (workerRunning) return;
+    workerRunning = true;
+    try {
+      const result = await advanceBnbBinPoolIndex();
+      console.log("BNB Mainnet BTC Bin history indexer batch:", {
+        nextBlock: result.nextBlock,
+        safeHead: result.safeHead,
+        indexedBtcPools: result.indexedBtcPools,
+        caughtUp: result.caughtUp,
+        batch: result.batch
+      });
+    } catch (error) {
+      console.error("BNB Mainnet BTC Bin history indexer failed:", error?.message || String(error));
+    } finally {
+      workerRunning = false;
+    }
+  };
+  void tick();
+  setInterval(tick, 5000);
 }
