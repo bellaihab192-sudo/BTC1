@@ -15,7 +15,11 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
-    else if (req.method === "eth_call") { const routeIndex = calls.filter(call => call.method === "eth_call").length; result = routeIndex === failRouteIndex ? "0x" : quoteResult(routeIndex === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]); }
+    else if (req.method === "eth_call") {
+      const routeIndex = calls.filter(call => call.method === "eth_call").length;
+      const pathLength = Number(BigInt("0x" + req.params[0].data.slice(10 + 128, 10 + 192)));
+      result = routeIndex === failRouteIndex ? "0x" : quoteResult(pathLength === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]);
+    }
     else throw new Error("unexpected RPC method");
     return Response.json({ jsonrpc: "2.0", id: req.id, result });
   };
@@ -53,6 +57,40 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.failedRoutes).toHaveLength(1);
     expect(result.bestRoute).not.toBeNull();
     expect(result.tradingEnabled).toBe(false);
+  });
+  test("quotes the reverse WBNB-to-BTC direction on BNB Mainnet", async () => {
+    const { fetchImpl, calls } = mockRpc();
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "WBNB", tokenOutSymbol: "BTC",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(1);
+    expect(result.routes[0].path).toEqual(["WBNB", "BTC"]);
+    expect(result.routes[0].tokenPath[0].toLowerCase()).toBe("0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c");
+    expect(result.routes[0].tokenPath[1]).toBe(TOKEN);
+    expect(result.tradingEnabled).toBe(false);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(1);
+  });
+  test("quotes the reverse USDT-to-BTC route through WBNB", async () => {
+    const { fetchImpl } = mockRpc();
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "USDT", tokenOutSymbol: "BTC",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(2);
+    expect(result.routes.every(route => route.path[0] === "USDT" && route.path.at(-1) === "BTC")).toBe(true);
+    expect(result.routes.some(route => route.path.join("/") === "USDT/WBNB/BTC")).toBe(true);
+  });
+  test("rejects unsupported or identical spot assets", async () => {
+    const { fetchImpl } = mockRpc();
+    await expect(getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "USDT", tokenOutSymbol: "WBNB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    })).rejects.toThrow("only BTC/WBNB and BTC/USDT");
+    await expect(getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTC", tokenOutSymbol: "BTC",
+      rpcUrl: "https://rpc.example", fetchImpl
+    })).rejects.toThrow("only BTC/WBNB and BTC/USDT");
   });
   test("fails closed when the configured BTC token has no Mainnet contract code", async () => {
     const { fetchImpl } = mockRpc({ tokenCode: "0x" });

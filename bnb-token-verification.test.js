@@ -29,6 +29,7 @@ describe("BNB Mainnet BTC token read-only verification", () => {
     const status = await readBnbTokenStatus({ fetchImpl });
     expect(status.chainId).toBe(56);
     expect(status.contractAddress).toBe("0x5542ba9116f2888615be7be1f082d712896ef047");
+    expect(status.tokenIdentityMatches).toBe(true);
     expect(status.name).toBe("Bitcoin");
     expect(status.symbol).toBe("BTC");
     expect(status.decimals).toBe(8);
@@ -41,6 +42,19 @@ describe("BNB Mainnet BTC token read-only verification", () => {
   test("rejects RPC endpoints on any chain other than BNB Mainnet", async () => {
     const fetchImpl = rpcFetch({ "eth_chainId:": "0x61" });
     await expect(readBnbTokenStatus({ fetchImpl })).rejects.toThrow("chain ID 56");
+  });
+
+  test("rejects a contract whose metadata does not match the official BTC identity", async () => {
+    const fetchImpl = rpcFetch({
+      "eth_chainId:": "0x38",
+      "eth_blockNumber:": "0x1234",
+      "eth_getCode:": "0x60016000",
+      "eth_call:0x06fdde03": abiString("Impostor"),
+      "eth_call:0x95d89b41": abiString("BTC"),
+      "eth_call:0x313ce567": "0x" + word(8),
+      "eth_call:0x18160ddd": "0x" + word(1000)
+    });
+    await expect(readBnbTokenStatus({ fetchImpl })).rejects.toThrow("does not match the approved");
   });
 
   test("rejects a missing contract", async () => {

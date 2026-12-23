@@ -114,6 +114,23 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم طلب عرض سعر بعد.</div>
   <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
 </section>
+<section class="panel" id="pancakeSwapExecutionPanel" style="margin-top:14px">
+  <h2>تبديل BTC الرسمي على PancakeSwap V2 — BNB Mainnet</h2>
+  <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC والسيولة وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
+  <div class="notice">عملة BTC الرسمية على BNB: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
+  <label for="pancakeSwapInput">الدفع بواسطة</label>
+  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <label for="pancakeSwapAmount">كمية الإدخال</label>
+  <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
+  <label for="pancakeSwapOutput">الحصول على</label>
+  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option></select>
+  <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
+  <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
+  <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
+  <button type="button" class="tradebtn" id="pancakeSwapExecuteButton" disabled>تنفيذ التبديل من المحفظة</button>
+  <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
+  <div class="muted" style="font-size:11px;margin-top:8px">هذه الصفقة تبدّل رمز BTC الموجود على BNB فقط. ربط احتياطي BTC الأصلي على سلسلتنا يتطلب جسر Mainnet منشوراً ومدققاً وإثبات حيازة وتسوية؛ لا يتم احتساب الاحتياطي الداخلي تلقائياً كسيولة BNB.</div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -282,6 +299,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const status = document.getElementById("bnbWalletStatus");
   const chainId = "0x38";
   const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
+  const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
   const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
   const decodeText = hex => {
@@ -303,7 +321,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const name=decodeText(nameRaw), symbol=decodeText(symbolRaw);
     if (!name || !symbol || !decimalsRaw || decimalsRaw === "0x") throw new Error("العقد موجود، لكن تعذر قراءة بيانات ERC-20 القياسية؛ لم نعتمده كرمز BTC.");
     const decimals=Number(BigInt(decimalsRaw));
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("دقة الرمز غير مدعومة؛ أوقفنا اعتماده.");
+    if (name !== "Bitcoin" || symbol !== "BTC" || decimals !== 8) throw new Error("بيانات العقد لا تطابق هوية BTC الرسمية المعتمدة (Bitcoin/BTC/8)؛ أوقفنا التبديل.");
     const addressWord = accountsAddress => accountsAddress.toLowerCase().replace(/^0x/,"").padStart(64,"0");
     const uintCall = async data => {
       const raw = await provider.request({method:"eth_call",params:[{to:btcToken,data},"latest"]});
@@ -395,10 +413,15 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         activeChain = await window.ethereum.request({method:"eth_chainId"});
       }
       if (activeChain !== chainId) throw new Error("المحفظة ليست على BNB Smart Chain Mainnet (56).");
-      const code = await window.ethereum.request({method:"eth_getCode",params:[router,"latest"]});
-      if (!code || code === "0x") throw new Error("لم يتم العثور على bytecode للموجّه الرسمي على هذه الشبكة؛ أوقفنا الربط.");
+      const [code, v2Code] = await Promise.all([
+        window.ethereum.request({method:"eth_getCode",params:[router,"latest"]}),
+        window.ethereum.request({method:"eth_getCode",params:[v2Router,"latest"]})
+      ]);
+      if (!code || code === "0x" || !v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقود PancakeSwap المعتمدة على BNB Mainnet؛ أوقفنا الربط.");
+      window.__pancakeV2RouterVerified = true;
       window.__bnbConnectedAccount = accounts[0];
       const token = await verifyBtcToken(window.ethereum);
+      window.__btcTokenDecimals = token.decimals;
       const fmtUnits = value => {
         const base = 10n ** BigInt(token.decimals);
         const whole = value / base;
@@ -449,6 +472,192 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     }catch(error){status.textContent="فشل الاستعلام: "+error.message+" · التداول لا يزال متوقفاً.";}
     finally{button.disabled=false;}
   });
+})();
+</script>
+
+<script type="module">
+import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+(() => {
+  const $ = id => document.getElementById(id);
+  const quoteButton = $("pancakeSwapQuoteButton");
+  const executeButton = $("pancakeSwapExecuteButton");
+  const amountInput = $("pancakeSwapAmount");
+  const inputSelect = $("pancakeSwapInput");
+  const outputSelect = $("pancakeSwapOutput");
+  const slippageSelect = $("pancakeSwapSlippage");
+  const status = $("pancakeSwapStatus");
+  if (!quoteButton || !executeButton || !amountInput || !inputSelect || !outputSelect || !slippageSelect || !status) return;
+  const chainId = "0x38";
+  const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
+  const router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+  const tokens = {
+    BTC: { address: btcToken, decimals: 8 },
+    WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
+    USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
+  };
+  let prepared = null;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const setStatus = message => { status.textContent = message; };
+  async function walletRpc(method, params) {
+    if (!window.ethereum) throw new Error("اربط محفظة متوافقة أولاً.");
+    return window.ethereum.request({ method, params });
+  }
+  async function waitReceipt(hash, label) {
+    for (let i = 0; i < 60; i++) {
+      const receipt = await walletRpc("eth_getTransactionReceipt", [hash]);
+      if (receipt) {
+        if (receipt.status !== "0x1") throw new Error(label + " فشلت على BNB Mainnet: " + hash);
+        return receipt;
+      }
+      await pause(2000);
+    }
+    throw new Error("لم يصل تأكيد المعاملة خلال المهلة؛ تحقق من BscScan: " + hash);
+  }
+  async function fetchQuote(amountBase, inputSymbol, outputSymbol) {
+    if (!tokens[inputSymbol] || !tokens[outputSymbol] || inputSymbol === outputSymbol) throw new Error("اختر أصلين مختلفين.");
+    const query = new URLSearchParams({
+      amountInBaseUnits: amountBase.toString(),
+      tokenIn: inputSymbol,
+      tokenOut: outputSymbol
+    });
+    const response = await fetch("/api/v1/exchange/aggregator/quote?" + query.toString(), { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر جلب عرض PancakeSwap");
+    if (data.chainId !== 56 || data.network !== "bnb-smart-chain-mainnet" || data.source !== "PancakeSwap V2 Router getAmountsOut") {
+      throw new Error("مصدر العرض أو الشبكة غير مطابق لـ BNB Mainnet.");
+    }
+    const inputAddress = tokens[inputSymbol].address.toLowerCase();
+    const outputAddress = tokens[outputSymbol].address.toLowerCase();
+    const route = (data.routes || []).find(item =>
+      item.provider === "PancakeSwap V2" &&
+      Array.isArray(item.tokenPath) &&
+      item.tokenPath.length >= 2 &&
+      item.tokenPath.length <= 3 &&
+      item.tokenPath[0].toLowerCase() === inputAddress &&
+      item.tokenPath[item.tokenPath.length - 1].toLowerCase() === outputAddress
+    );
+    if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
+    const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
+    const liquidity = await liquidityResponse.json();
+    if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
+      throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
+    }
+    const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
+    const linkStatus = await linkResponse.json();
+    if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
+    assertCrossVenueLiquidityLinked(linkStatus);
+    if (inputSymbol === "BTC" || outputSymbol === "BTC") {
+      const btcIndex = route.path.indexOf("BTC");
+      const adjacentQuote = route.path[btcIndex === 0 ? 1 : btcIndex - 1];
+      const pair = (liquidity.pairs || []).find(item => item.quoteAsset === adjacentQuote);
+      if (pair?.liquidityVerified !== true) {
+        throw new Error("احتياطي زوج BTC/" + adjacentQuote + " غير مثبت على BNB Mainnet؛ أوقفنا التداول.");
+      }
+    }
+    return { data, route, liquidity };
+  }
+  async function prepareQuote() {
+    prepared = null;
+    executeButton.disabled = true;
+    quoteButton.disabled = true;
+    try {
+      const inputSymbol = inputSelect.value;
+      const outputSymbol = outputSelect.value;
+      if ((inputSymbol === "BTC" || outputSymbol === "BTC") &&
+          (window.__btcTokenDecimals !== 8 || window.__pancakeV2RouterVerified !== true)) {
+        throw new Error("اربط محفظة BNB وتحقق من عقد BTC الرسمي وRouter V2 أولاً.");
+      }
+      if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56).");
+      const amountBase = parseTokenAmount(amountInput.value.trim(), tokens[inputSymbol].decimals);
+      setStatus("جارٍ التحقق من زوج التداول والسيولة الفعلية وطلب عرض سعر من PancakeSwap…");
+      const { data, route } = await fetchQuote(amountBase, inputSymbol, outputSymbol);
+      const slippageBps = Number(slippageSelect.value);
+      const minOut = minAmountOut(route.amountOutBaseUnits, slippageBps);
+      prepared = { amountBase, input: inputSymbol, output: outputSymbol, route, minOut, slippageBps, at: Date.now(), blockNumber: data.blockNumber };
+      setStatus("تم التحقق من السيولة وربط الاحتياطي الأصلي لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
+        " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokens[outputSymbol].decimals) + " " + outputSymbol +
+        " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokens[outputSymbol].decimals) + " " + outputSymbol +
+        " · العرض صالح 30 ثانية. التنفيذ يتطلب موافقتك في المحفظة.");
+      executeButton.disabled = false;
+    } catch (error) {
+      setStatus("لم يتم تجهيز الصفقة: " + error.message + " · لم يتم إرسال معاملة.");
+    } finally {
+      quoteButton.disabled = false;
+    }
+  }
+  async function executeSwap() {
+    executeButton.disabled = true;
+    quoteButton.disabled = true;
+    try {
+      if (!prepared || Date.now() - prepared.at > 30000) throw new Error("انتهت صلاحية عرض السعر؛ اطلب عرضاً جديداً.");
+      const accounts = await walletRpc("eth_requestAccounts", []);
+      const account = accounts?.[0];
+      if (!account) throw new Error("لم يتم اختيار حساب في المحفظة.");
+      if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("المحفظة ليست على BNB Mainnet.");
+      const inputToken = tokens[prepared.input];
+      const [tokenCode, routerCode] = await Promise.all([
+        walletRpc("eth_getCode", [inputToken.address, "latest"]),
+        walletRpc("eth_getCode", [router, "latest"])
+      ]);
+      if (!tokenCode || tokenCode === "0x" || !routerCode || routerCode === "0x") throw new Error("عقد الإدخال أو PancakeSwap V2 Router غير منشور على BNB Mainnet.");
+      if (prepared.input === "BTC" || prepared.output === "BTC") {
+        const [symbolRaw, decimalsRaw] = await Promise.all([
+          walletRpc("eth_call", [{ to: btcToken, data: "0x95d89b41" }, "latest"]),
+          walletRpc("eth_call", [{ to: btcToken, data: "0x313ce567" }, "latest"])
+        ]);
+        const symbolHex = symbolRaw.slice(-64).match(/.{2}/g) || [];
+        const symbol = symbolHex.map(byte => String.fromCharCode(parseInt(byte, 16))).join("").replace(/\0+$/, "");
+        if (symbol !== "BTC" || BigInt(decimalsRaw) !== 8n) throw new Error("رمز العقد لم يعد يطابق BTC الرسمي.");
+      }
+      const accountWord = account.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+      const routerWord = router.toLowerCase().slice(2).padStart(64, "0");
+      const [balanceRaw, allowanceRaw] = await Promise.all([
+        walletRpc("eth_call", [{ to: inputToken.address, data: "0x70a08231" + accountWord }, "latest"]),
+        walletRpc("eth_call", [{ to: inputToken.address, data: "0xdd62ed3e" + accountWord + routerWord }, "latest"])
+      ]);
+      if (BigInt(balanceRaw) < prepared.amountBase) throw new Error("رصيد " + prepared.input + " في المحفظة أقل من كمية التبديل.");
+      const allowance = BigInt(allowanceRaw);
+      if (allowance < prepared.amountBase) {
+        setStatus("تحتاج المحفظة إلى موافقة منفصلة على كمية " + prepared.input + " المحددة فقط. راجع نافذة المحفظة قبل الموافقة.");
+        const approveHash = await walletRpc("eth_sendTransaction", [{ from: account, to: inputToken.address, data: encodeApprove(router, prepared.amountBase), value: "0x0" }]);
+        setStatus("تم إرسال طلب الموافقة: " + approveHash + " · ننتظر تأكيد BNB Mainnet…");
+        await waitReceipt(approveHash, "موافقة الرمز");
+      }
+      setStatus("تم التحقق من الموافقة. نعيد تسعير المسار ونحاكي التبديل قبل طلب توقيع الصفقة…");
+      const refreshed = await fetchQuote(prepared.amountBase, prepared.input, prepared.output);
+      if (refreshed.route.tokenPath.join(":").toLowerCase() !== prepared.route.tokenPath.join(":").toLowerCase()) {
+        throw new Error("تغير مسار PancakeSwap؛ اطلب عرض سعر جديداً قبل التنفيذ.");
+      }
+      const minOut = minAmountOut(refreshed.route.amountOutBaseUnits, prepared.slippageBps);
+      const deadline = Math.floor(Date.now() / 1000) + 300;
+      const calldata = encodeExactInputSwap({
+        amountIn: prepared.amountBase,
+        amountOutMin: minOut,
+        path: refreshed.route.tokenPath,
+        recipient: account,
+        deadline
+      });
+      await walletRpc("eth_call", [{ from: account, to: router, data: calldata, value: "0x0" }, "latest"]);
+      await walletRpc("eth_estimateGas", [{ from: account, to: router, data: calldata, value: "0x0" }]);
+      setStatus("المحاكاة نجحت. راجع كمية الإدخال والمخرجات ورسوم الغاز في محفظتك ثم وافق لإرسال التبديل إلى PancakeSwap V2.");
+      const swapHash = await walletRpc("eth_sendTransaction", [{ from: account, to: router, data: calldata, value: "0x0" }]);
+      setStatus("أُرسلت معاملة التبديل: " + swapHash + " · ننتظر تأكيدها على BNB Mainnet…");
+      const receipt = await waitReceipt(swapHash, "تبديل PancakeSwap");
+      setStatus("تم تأكيد التبديل على PancakeSwap V2. TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
+      prepared = null;
+    } catch (error) {
+      setStatus("لم يكتمل التبديل: " + error.message + " · لم نرسل صفقة عند فشل التحقق أو المحاكاة.");
+    } finally {
+      quoteButton.disabled = false;
+      executeButton.disabled = !prepared;
+    }
+  }
+  quoteButton.addEventListener("click", prepareQuote);
+  executeButton.addEventListener("click", executeSwap);
+  for (const control of [inputSelect, outputSelect, amountInput, slippageSelect]) {
+    control.addEventListener("change", () => { prepared = null; executeButton.disabled = true; });
+    control.addEventListener("input", () => { prepared = null; executeButton.disabled = true; });
+  }
 })();
 </script>
 
