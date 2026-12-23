@@ -105,6 +105,15 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="bnbInfinityServerStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ فحص عقود ومجمعات PancakeSwap Infinity للقراءة فقط…</div>
   <div class="muted" style="margin-top:8px;font-size:12px">نتائج Bin الحالية فحص محدود لنطاق كتل وليست دليلاً على اكتمال اكتشاف المجمعات أو صحة السعر. لا تُفعّل المبادلات أو الإيداع قبل التحقق الكامل من السيولة والاقتباس والمحاكاة.</div>
 </section>
+<section class="panel" id="grossChainQuotePanel" style="margin-top:14px">
+  <h2>Gross Chain — أسعار PancakeSwap V2</h2>
+  <p class="muted">استعلام قراءة فقط من BNB Smart Chain Mainnet. أدخل كمية BTC المغلف بوحدات العقد الأساسية (base units)؛ لا تفترض هذه الشاشة أن الرمز مدعوم باحتياطي BTC الأصلي.</p>
+  <label for="grossChainAmount">كمية الإدخال (base units)</label>
+  <input id="grossChainAmount" inputmode="numeric" pattern="[0-9]*" value="100000000" placeholder="عدد صحيح موجب">
+  <button type="button" class="tab active" id="grossChainQuoteButton">جلب أفضل مسار</button>
+  <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم طلب عرض سعر بعد.</div>
+  <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -420,4 +429,27 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   }
 })();
 </script>
+
+<script>
+(() => {
+  const button=document.getElementById("grossChainQuoteButton");
+  const input=document.getElementById("grossChainAmount");
+  const status=document.getElementById("grossChainQuoteStatus");
+  if(!button||!input||!status)return;
+  button.addEventListener("click",async()=>{
+    const amount=input.value.trim();
+    if(!/^[1-9][0-9]*$/.test(amount)){status.textContent="أدخل عدداً صحيحاً موجباً بوحدات العقد الأساسية.";return;}
+    button.disabled=true;status.textContent="جارٍ طلب عرض قراءة فقط من PancakeSwap V2…";
+    try{
+      const response=await fetch("/api/v1/exchange/aggregator/quote?amountInBaseUnits="+encodeURIComponent(amount),{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"تعذر الحصول على عرض السعر");
+      const routes=(data.routes||[]).map(route=>route.path.join(" → ")+" : "+route.amountOutBaseUnits+" base units").join(" | ");
+      status.textContent="الكتلة "+data.blockNumber+" · أفضل مسار: "+(data.bestRoute?.path?.join(" → ")||"غير متاح")+" · الناتج "+(data.bestRoute?.amountOutBaseUnits||"—")+" base units. المسارات: "+(routes||"لا توجد مسارات قابلة للتسعير")+" · التنفيذ: متوقف.";
+    }catch(error){status.textContent="فشل الاستعلام: "+error.message+" · التداول لا يزال متوقفاً.";}
+    finally{button.disabled=false;}
+  });
+})();
+</script>
+
 </body></html>
