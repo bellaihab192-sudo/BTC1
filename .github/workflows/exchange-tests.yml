@@ -48,6 +48,7 @@ on:
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
       - "feature/bitcoin-mainnet-deposit-settlement"
+      - "feature/bnb-bin-btc-history-indexer"
 
 jobs:
   exchange-engine:
