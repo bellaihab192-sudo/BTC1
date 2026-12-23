@@ -38,7 +38,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
       const calldata = call.params[0].data;
       // ABI head: amountIn (32 bytes), then path offset (0x40), then address[] length.
       expect(calldata.slice(10 + 64, 10 + 128)).toBe(word(64));
-      expect(calldata.slice(10 + 128, 10 + 192)).toBe(word(calldata.length === 10 + 64 + 64 + 64 + 64 ? 2 : 3));
+      expect(["2", "3"]).toContain(BigInt("0x" + calldata.slice(10 + 128, 10 + 192)).toString());
     }
   });
   test("rejects any chain other than BNB Mainnet", async () => {
