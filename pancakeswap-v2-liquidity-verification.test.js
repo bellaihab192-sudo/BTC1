@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 
 function mockRpc(results) {
-  return async (_url, init) => {
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
+    calls.push(request);
     const data = request.params?.[0]?.data || "";
     const key = request.method + ":" + (data ? data.slice(0, 10) : "");
     const result = typeof results[key] === "function"
@@ -11,6 +13,8 @@ function mockRpc(results) {
       : results[key];
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
   };
+  fetchImpl.calls = calls;
+  return fetchImpl;
 }
 
 describe("PancakeSwap V2 read-only liquidity verification", () => {
@@ -37,7 +41,7 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
-    const codeChecks = calls.filter(call => call.method === "eth_getCode");
+    const codeChecks = fetchImpl.calls.filter(call => call.method === "eth_getCode");
     expect(codeChecks).toHaveLength(2);
     expect(codeChecks.every(call => call.params[1] === "0x123456")).toBe(true);
   });
