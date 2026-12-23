@@ -66,8 +66,12 @@ export async function getGrossChainPancakeQuotes({
     rpc("eth_chainId", []), rpc("eth_blockNumber", [])
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
-  const routerCode = await rpc("eth_getCode", [V2_ROUTER, blockHex]);
+  const [routerCode, tokenCode] = await Promise.all([
+    rpc("eth_getCode", [V2_ROUTER, blockHex]),
+    rpc("eth_getCode", [BTC_TOKEN, blockHex])
+  ]);
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
+  if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   const blockNumber = quantity(blockHex).toString();
   const paths = QUOTE_TOKENS.map(token => ({
     symbols: ["BTC", token.symbol],
@@ -77,21 +81,26 @@ export async function getGrossChainPancakeQuotes({
   const usdt = QUOTE_TOKENS[1];
   paths.push({ symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] });
   const quotes = [];
+  const failedRoutes = [];
   for (const route of paths) {
-    const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
-    const result = await rpc("eth_call", [{ to: V2_ROUTER, data: calldata }, blockHex]);
-    const amounts = decodeAmounts(result, route.addresses.length);
-    quotes.push({
-      provider: "PancakeSwap V2",
-      network: "bnb-smart-chain-mainnet",
-      chainId: 56,
-      path: route.symbols,
-      tokenPath: route.addresses,
-      amountInBaseUnits: amounts[0],
-      amountOutBaseUnits: amounts.at(-1),
-      amountsBaseUnits: amounts,
-      blockNumber
-    });
+    try {
+      const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
+      const result = await rpc("eth_call", [{ to: V2_ROUTER, data: calldata }, blockHex]);
+      const amounts = decodeAmounts(result, route.addresses.length);
+      quotes.push({
+        provider: "PancakeSwap V2",
+        network: "bnb-smart-chain-mainnet",
+        chainId: 56,
+        path: route.symbols,
+        tokenPath: route.addresses,
+        amountInBaseUnits: amounts[0],
+        amountOutBaseUnits: amounts.at(-1),
+        amountsBaseUnits: amounts,
+        blockNumber
+      });
+    } catch (error) {
+      failedRoutes.push({ path: route.symbols, reason: error?.message || "Route quote failed" });
+    }
   }
   quotes.sort((a, b) => {
     const x = BigInt(a.amountOutBaseUnits), y = BigInt(b.amountOutBaseUnits);
@@ -105,6 +114,7 @@ export async function getGrossChainPancakeQuotes({
     blockNumber,
     bestRoute: quotes[0] || null,
     routes: quotes,
+    failedRoutes,
     crossChainRoutesEnabled: false,
     executionEnabled: false,
     tradingEnabled: false,
