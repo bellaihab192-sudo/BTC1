@@ -4,7 +4,7 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
-import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createBitcoinWithdrawalRequest, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap } from "./amm-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -436,6 +436,23 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (raw.length > 4096) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (body?.network && body.network !== "bitcoin-mainnet") return fail("only Bitcoin Mainnet withdrawal requests are supported",400);
+          let destination;
+          try { destination = inspectBitcoinMainnetAddress(body?.destinationAddress); }
+          catch (error) { return fail(error?.message || "invalid Bitcoin Mainnet destination",400); }
+          const result = await createBitcoinWithdrawalRequest({
+            userId:auth.user.id, destinationAddress:destination.address,
+            amount:body?.amount, idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json(result,{status:result.created?202:200,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);

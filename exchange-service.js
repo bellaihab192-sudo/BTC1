@@ -382,6 +382,58 @@ export async function listUserDeposits(userId, limit = 50) {
   `;
 }
 
+// Create a durable withdrawal intent only. This does not reserve/debit funds,
+// sign a transaction, or broadcast. A separate audited custody worker is required.
+export async function createBitcoinWithdrawalRequest({ userId, destinationAddress, amount, idempotencyKey }) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  if (typeof idempotencyKey !== "string" || idempotencyKey.length < 8 || idempotencyKey.length > 128)
+    throw Object.assign(new Error("Idempotency-Key header required"), { status: 400 });
+  if (typeof destinationAddress !== "string" || destinationAddress.length > 128)
+    throw Object.assign(new Error("invalid Bitcoin Mainnet destination"), { status: 400 });
+  const amount18 = units(amount, "amount");
+  const client = db();
+  return client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${userId + ":withdrawal:" + idempotencyKey}))`;
+    const config = await tx`
+      SELECT a.id AS asset_id, a.decimals, n.id AS network_id,
+        n.family, n.chain_id, n.withdrawal_enabled
+      FROM exchange_assets a JOIN exchange_networks n ON n.native_asset_id=a.id
+      WHERE a.id='bitcoin-mainnet' AND n.id='bitcoin-mainnet'
+      LIMIT 1
+    `;
+    if (!config[0] || config[0].family !== "bitcoin" || config[0].chain_id !== "mainnet" || Number(config[0].decimals) !== 8)
+      throw Object.assign(new Error("Bitcoin Mainnet withdrawal asset configuration is unavailable"), { status: 503 });
+    const amountBaseUnits = toBaseUnits(amount18, 8, "amount");
+    if (amountBaseUnits <= 0n) throw Object.assign(new Error("amount is below one satoshi"), { status: 400 });
+    const prior = await tx`
+      SELECT id::text, destination_address, amount_base_units::text, fee_base_units::text, status
+      FROM multichain_withdrawal_requests
+      WHERE user_id=${userId} AND idempotency_key=${idempotencyKey}
+      LIMIT 1 FOR UPDATE
+    `;
+    if (prior[0]) {
+      if (prior[0].destination_address !== destinationAddress || prior[0].amount_base_units !== amountBaseUnits.toString())
+        throw Object.assign(new Error("Idempotency-Key was already used for a different withdrawal"), { status: 409 });
+      return { ...prior[0], created: false, executionEnabled: false };
+    }
+    const inserted = await tx`
+      INSERT INTO multichain_withdrawal_requests
+        (user_id, asset_id, network_id, destination_address, amount_base_units,
+         fee_base_units, status, idempotency_key)
+      VALUES (${userId}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${destinationAddress},
+        ${amountBaseUnits.toString()}, 0, 'requested', ${idempotencyKey})
+      RETURNING id::text, destination_address, amount_base_units::text,
+        fee_base_units::text, status, created_at
+    `;
+    await tx`INSERT INTO custody_audit_events
+      (actor_user_id, subject_type, subject_id, action, outcome, details)
+      VALUES (${userId}, 'withdrawal', ${inserted[0].id}, 'withdrawal_intent_created', 'deferred',
+        ${JSON.stringify({ network: "bitcoin-mainnet", execution_enabled: false, balance_debited: false, fee_quoted: false })}::jsonb)`;
+    return { ...inserted[0], created: true, executionEnabled: false,
+      message: "Request recorded for review only. No balance was debited; signing and broadcast are disabled." };
+  });
+}
+
 export async function listUserWithdrawals(userId, limit = 50) {
   const client = db();
   return client`
