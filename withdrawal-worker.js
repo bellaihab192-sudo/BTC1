@@ -37,6 +37,13 @@ async function inspectQueue() {
       WHERE id = ${WITHDRAWAL_NETWORK}
       LIMIT 1
     `;
+    const [countResult] = await client`
+      SELECT COUNT(*)::text AS approved_queue_count
+      FROM multichain_withdrawal_requests
+      WHERE network_id = ${WITHDRAWAL_NETWORK}
+        AND asset_id = ${WITHDRAWAL_ASSET}
+        AND status = 'approved'
+    `;
     const rows = await client`
       SELECT id::text, asset_id, network_id, status,
         amount_base_units::text AS amount_base_units,
@@ -54,7 +61,7 @@ async function inspectQueue() {
       asset: WITHDRAWAL_ASSET,
       networkConfigured: Boolean(network),
       withdrawalsEnabledInDatabase: network?.withdrawal_enabled === true,
-      approvedQueueCount: rows.length,
+      approvedQueueCount: Number(countResult?.approved_queue_count || 0),\n      returnedQueueRows: rows.length,
       queue: rows.map(row => ({
         id: row.id,
         status: row.status,
