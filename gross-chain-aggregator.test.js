@@ -31,6 +31,8 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.crossChainRoutesEnabled).toBe(false);
     expect(result.executionEnabled).toBe(false);
     expect(result.tradingEnabled).toBe(false);
+    const codeCheck = calls.find(call => call.method === "eth_getCode");
+    expect(codeCheck.params).toEqual([ROUTER, "0x123"]);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(3);
     const ethCalls = calls.filter(call => call.method === "eth_call");
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
