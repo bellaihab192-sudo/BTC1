@@ -17,7 +17,7 @@ function sampleLog(overrides = {}) {
     address: MANAGER,
     topics: [TOPIC, "0x" + "ab".repeat(32), addressTopic(BTC), addressTopic(WBNB)],
     data: "0x" + word(0) + word(2500) + word(1) + word(8388608),
-    blockNumber: "0x2d00000",
+    blockNumber: "0x2d06ee4",
     blockHash: "0x" + "11".repeat(32),
     transactionHash: "0x" + "22".repeat(32),
     logIndex: "0x0",
@@ -31,14 +31,14 @@ describe("BTC-filtered BNB Bin history scans", () => {
     expect(currency0).toMatchObject({
       address: MANAGER,
       topics: [TOPIC, null, addressTopic(BTC)],
-      fromBlock: "0x2d00000",
-      toBlock: "0x2d007cf"
+      fromBlock: "0x2d06ee4",
+      toBlock: "0x2d076b3"
     });
     expect(currency1).toMatchObject({
       address: MANAGER,
       topics: [TOPIC, null, null, addressTopic(BTC)],
-      fromBlock: "0x2d00000",
-      toBlock: "0x2d007cf"
+      fromBlock: "0x2d06ee4",
+      toBlock: "0x2d076b3"
     });
   });
 });
