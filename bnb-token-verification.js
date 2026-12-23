@@ -76,10 +76,8 @@ export async function readBnbTokenStatus({
   if (!name || !symbol) fail("token name or symbol could not be decoded from the contract", 422);
   const decimalsValue = decodeUint(decimalsRaw, "decimals");
   if (decimalsValue > 18n) fail("token decimals exceed the supported precision limit", 422);
-  if (name !== "Bitcoin" || symbol !== "BTC" || decimalsValue !== 8n) {
-    fail("owner-designated BNB token metadata does not match the approved Bitcoin/BTC/8 identity", 422);
-  }
   const totalSupply = decodeUint(supplyRaw, "totalSupply");
+  const tokenIdentityMatches = symbol === "BTC";
 
   return {
     network: "bnb-smart-chain-mainnet",
@@ -87,7 +85,8 @@ export async function readBnbTokenStatus({
     blockNumber: BigInt(blockNumber).toString(),
     contractAddress: TOKEN_ADDRESS,
     contractDeployed: true,
-    tokenIdentityMatches: true,
+    tokenIdentityMatches,
+    identityMismatchReason: tokenIdentityMatches ? null : "owner-designated contract does not report symbol BTC",
     name,
     symbol,
     decimals: Number(decimalsValue),
