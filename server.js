@@ -1,5 +1,5 @@
 import { handleAccountRequest, authenticateAccountRequest } from "./account-api.js";
-import { isSameOriginBroadcastRequest } from "./bitcoin-mainnet-broadcast-auth.js";
+import { isSameOriginBroadcastRequest, isBitcoinMainnetBroadcastEnabled } from "./bitcoin-mainnet-broadcast-auth.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
@@ -68,6 +68,10 @@ async function proxy(req, path) {
     return Response.json({error:"RPC route or method is not publicly available"}, {status:405, headers:noStore});
   }
   if (isBitcoinMainnetBroadcast) {
+    // Hard default-off switch: a configured observer token alone must never enable broadcasting.
+    if (!isBitcoinMainnetBroadcastEnabled(Bun.env)) {
+      return Response.json({error:"Bitcoin Mainnet broadcasting is disabled by operator policy"}, {status:503, headers:noStore});
+    }
     // Browser-origin check prevents cross-site form/fetch abuse of the authenticated session.
     if (!isSameOriginBroadcastRequest(req, url)) {
       return Response.json({error:"same-origin request required"}, {status:403, headers:noStore});
