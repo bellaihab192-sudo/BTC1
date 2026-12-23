@@ -12,9 +12,28 @@ on:
       - "migrations/016_dex_native_reserve_backing.sql"
       - "migrations/017_amm_pools_and_swaps.sql"
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
+      - "migrations/019_withdrawal_execution_state_guard.sql"
+      - "migrations/020_withdrawal_broadcast_ambiguity_guard.sql"
+      - "migrations/021_unified_bitcoin_mainnet_withdrawal_worker.sql"
+      - "migrations/022_unified_bitcoin_mainnet_withdrawal_worker_state.sql"
+      - "migrations/023_unified_bitcoin_mainnet_exact_utxo_reservation.sql"
+      - "migrations/024_unified_bitcoin_mainnet_utxo_maturity_guard.sql"
+      - "migrations/025_withdrawal_reorg_manual_review.sql"
+      - "tests/sql/021_unified_bitcoin_mainnet_withdrawal_handoff.test.sql"
+      - "bitcoin-mainnet-wallet-rpc.js"
+      - "bitcoin-mainnet-wallet-rpc.test.js"
+      - "bitcoin-mainnet-withdrawal-worker-entry.js"
+      - "bitcoin-mainnet-withdrawal-worker.js"
+      - "bitcoin-mainnet-withdrawal-worker.test.js"
+      - "bitcoin-mainnet-withdrawal-worker.integration.test.js"
+      - "withdrawal-service.js"
+      - "withdrawal-service.integration.test.js"
       - "native-network-reserve-sync.js"
       - "exchange-engine.test.js"
       - "server.js"
+      - "withdrawal-service.js"
+      - "withdrawal-service.test.js"
+      - "withdrawal-service.integration.test.js"
       - "exchange.html"
       - "account-api.js"
       - "exchange-service.test.js"
@@ -39,6 +58,7 @@ on:
       - "feature/centralized-exchange-ui"
       - "feature/bitcoin-mainnet-deposit-addresses"
       - "feature/bitcoin-mainnet-deposit-settlement"
+      - "feature/withdrawal-request-reserve"
 
 jobs:
   exchange-engine:
@@ -128,6 +148,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/018_require_launched_mainnet_for_reserve.sql
+      - name: Apply withdrawal execution state guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_withdrawal_execution_state_guard.sql
+      - name: Apply ambiguous broadcast outcome guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_withdrawal_broadcast_ambiguity_guard.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
@@ -136,6 +164,7 @@ jobs:
       - name: Run PostgreSQL-backed account and exchange tests
         env:
           DATABASE_URL: postgres://btc:btc-ci-password@127.0.0.1:5432/btc_ci
+          BTC_WITHDRAWAL_INTEGRATION_TESTS: "1"
         run: |
           set +e
           bun test 2>&1 | tee /tmp/postgres-bun-test.log
