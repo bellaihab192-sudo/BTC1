@@ -33,8 +33,8 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
     expect(data.slice(202, 266)).toBe(ACCOUNT.slice(2).padStart(64, "0"));
     expect(BigInt("0x" + data.slice(266, 330))).toBe(BigInt(deadline));
     expect(BigInt("0x" + data.slice(330, 394))).toBe(2n);
-    expect(data.slice(394, 458)).toBe(BTC.slice(2));
-    expect(data.slice(458, 522)).toBe(WBNB.slice(2).toLowerCase());
+    expect(data.slice(394, 458)).toBe(BTC.slice(2).padStart(64, "0"));
+    expect(data.slice(458, 522)).toBe(WBNB.slice(2).toLowerCase().padStart(64, "0"));
   });
   test("rejects unsupported/cyclic paths and expired deadlines", () => {
     const deadline = Math.floor(Date.now() / 1000) + 300;
