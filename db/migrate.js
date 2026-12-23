@@ -38,6 +38,8 @@ try {
     new URL("../migrations/016_dex_native_reserve_backing.sql", import.meta.url),
     new URL("../migrations/017_amm_pools_and_swaps.sql", import.meta.url),
     new URL("../migrations/018_require_launched_mainnet_for_reserve.sql", import.meta.url),
+    new URL("../migrations/019_bnb_bin_pool_historical_index.sql", import.meta.url),
+    new URL("../migrations/020_native_btc_amm_pair_catalog.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {

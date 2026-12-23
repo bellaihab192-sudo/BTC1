@@ -1,0 +1,123 @@
+const CHAIN_ID = "0x38";
+const TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const FACTORY = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
+const QUOTE_ASSETS = Object.freeze([
+  { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
+  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }
+]);
+const SELECTOR = Object.freeze({
+  getPair: "0xe6a43905",
+  token0: "0x0dfe1681",
+  token1: "0xd21220a7",
+  getReserves: "0x0902f1ac",
+  balanceOf: "0x70a08231",
+  decimals: "0x313ce567"
+});
+
+function word(value, index = 0) {
+  const part = value.slice(2 + index * 64, 2 + (index + 1) * 64);
+  if (!/^[0-9a-f]{64}$/i.test(part)) throw new Error("Invalid ABI response");
+  return BigInt("0x" + part);
+}
+function addressWord(value) {
+  return "0x" + word(value).toString(16).padStart(40, "0").slice(-40);
+}
+function addressArg(address) {
+  if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("Invalid address");
+  return address.slice(2).toLowerCase().padStart(64, "0");
+}
+function rpcQuantity(value) { return "0x" + BigInt(value).toString(16); }
+
+async function makeRpc(url, fetchImpl = fetch) {
+  if (!url) throw new Error("BNB_MAINNET_RPC_URL is not configured");
+  let id = 0;
+  return async (method, params = []) => {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("BNB RPC HTTP " + response.status);
+    const body = await response.json();
+    if (body.error) throw new Error(body.error.message || "BNB RPC error");
+    return body.result;
+  };
+}
+
+export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, fetchImpl = fetch } = {}) {
+  const rpc = await makeRpc(rpcUrl, fetchImpl);
+  const [chainId, blockHex, tokenCode] = await Promise.all([
+    rpc("eth_chainId"), rpc("eth_blockNumber"), rpc("eth_getCode", [TOKEN, "latest"])
+  ]);
+  if (String(chainId).toLowerCase() !== CHAIN_ID) {
+    throw Object.assign(new Error("RPC is not connected to BNB Mainnet (chainId 56)"), { status: 503 });
+  }
+  if (!tokenCode || tokenCode === "0x") {
+    return { network: "bnb-mainnet", chainId: 56, token: TOKEN, tokenContractVerified: false,
+      pancakeSwap: "v2", pairs: [], externalPoolLiquidityVerified: false, tradingEnabled: false };
+  }
+
+  const blockNumber = Number(BigInt(blockHex));
+  const pairs = [];
+  for (const quote of QUOTE_ASSETS) {
+    const pairData = await rpc("eth_call", [{
+      to: FACTORY, data: SELECTOR.getPair + addressArg(TOKEN) + addressArg(quote.address)
+    }, blockHex]);
+    const pair = addressWord(pairData);
+    if (pair.toLowerCase() === "0x0000000000000000000000000000000000000000") {
+      pairs.push({ quoteAsset: quote.symbol, quoteToken: quote.address, pair: null,
+        pairExists: false, reserves: null, liquidityVerified: false });
+      continue;
+    }
+    const [pairCode, token0Data, token1Data, reservesData, tokenDecimalsData, quoteDecimalsData] = await Promise.all([
+      rpc("eth_getCode", [pair, blockHex]),
+      rpc("eth_call", [{ to: pair, data: SELECTOR.token0 }, blockHex]),
+      rpc("eth_call", [{ to: pair, data: SELECTOR.token1 }, blockHex]),
+      rpc("eth_call", [{ to: pair, data: SELECTOR.getReserves }, blockHex]),
+      rpc("eth_call", [{ to: TOKEN, data: SELECTOR.decimals }, blockHex]),
+      rpc("eth_call", [{ to: quote.address, data: SELECTOR.decimals }, blockHex])
+    ]);
+    const token0 = addressWord(token0Data).toLowerCase();
+    const token1 = addressWord(token1Data).toLowerCase();
+    const tokenIs0 = token0 === TOKEN.toLowerCase();
+    const tokenIs1 = token1 === TOKEN.toLowerCase();
+    const quoteMatches = tokenIs0 ? token1 === quote.address.toLowerCase() : token0 === quote.address.toLowerCase();
+    if (!pairCode || pairCode === "0x" || (!tokenIs0 && !tokenIs1) || !quoteMatches) {
+      pairs.push({ quoteAsset: quote.symbol, quoteToken: quote.address, pair, pairExists: true,
+        pairContractVerified: false, liquidityVerified: false });
+      continue;
+    }
+    const reserveToken = word(reservesData, tokenIs0 ? 0 : 1);
+    const reserveQuote = word(reservesData, tokenIs0 ? 1 : 0);
+    const [balanceTokenData, balanceQuoteData] = await Promise.all([
+      rpc("eth_call", [{ to: TOKEN, data: SELECTOR.balanceOf + addressArg(pair) }, blockHex]),
+      rpc("eth_call", [{ to: quote.address, data: SELECTOR.balanceOf + addressArg(pair) }, blockHex])
+    ]);
+    const balanceToken = word(balanceTokenData);
+    const balanceQuote = word(balanceQuoteData);
+    const tokenDecimals = Number(word(tokenDecimalsData));
+    const quoteDecimals = Number(word(quoteDecimalsData));
+    const reservesPositive = reserveToken > 0n && reserveQuote > 0n;
+    const balancesCoverReserves = balanceToken >= reserveToken && balanceQuote >= reserveQuote;
+    pairs.push({
+      quoteAsset: quote.symbol, quoteToken: quote.address, pair, pairExists: true,
+      pairContractVerified: true, token0, token1,
+      reserveTokenRaw: reserveToken.toString(), reserveQuoteRaw: reserveQuote.toString(),
+      tokenDecimals, quoteDecimals,
+      pairTokenBalanceRaw: balanceToken.toString(), pairQuoteBalanceRaw: balanceQuote.toString(),
+      reservesPositive, balancesCoverReserves,
+      liquidityVerified: reservesPositive && balancesCoverReserves,
+      blockNumber
+    });
+  }
+
+  const externalPoolLiquidityVerified = pairs.some(pair => pair.liquidityVerified === true);
+  return {
+    network: "bnb-mainnet", chainId: 56, blockNumber, token: TOKEN,
+    tokenContractVerified: true, dex: "PancakeSwap V2", factory: FACTORY,
+    pairs, externalPoolLiquidityVerified,
+    tradingEnabled: false,
+    note: "Read-only on-chain verification. This does not prove backing by the native-chain reserve, authorize deposits, or enable trading."
+  };
+}
