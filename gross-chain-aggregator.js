@@ -16,7 +16,7 @@ function word(hex, index = 0) {
   return BigInt("0x" + value);
 }
 function encodePath(path) {
-  const offset = (32n).toString(16).padStart(64, "0");
+  const offset = (64n).toString(16).padStart(64, "0");
   const length = BigInt(path.length).toString(16).padStart(64, "0");
   return offset + length + path.map(address => {
     if (!/^0x[0-9a-f]{40}$/i.test(address)) fail("Invalid route token address", 400);
