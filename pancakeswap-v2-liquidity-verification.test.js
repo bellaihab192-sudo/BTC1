@@ -36,7 +36,7 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
       rpcUrl: "https://rpc.example", fetchImpl
     });
     expect(status.chainId).toBe(56);
-    expect(status.tokenContractVerified).toBe(true);
+    expect(status.tokenContractCodePresent).toBe(true);
     expect(status.pairs).toHaveLength(2);
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
@@ -55,7 +55,7 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     const status = await readPancakeV2LiquidityStatus({
       rpcUrl: "https://rpc.example", fetchImpl
     });
-    expect(status.tokenContractVerified).toBe(false);
+    expect(status.tokenContractCodePresent).toBe(false);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
