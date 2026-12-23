@@ -476,7 +476,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 </script>
 
 <script type="module">
-import { encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
   const quoteButton = $("pancakeSwapQuoteButton");
@@ -542,6 +542,10 @@ import { encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, p
     if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
       throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
     }
+    const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
+    const linkStatus = await linkResponse.json();
+    if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
+    assertCrossVenueLiquidityLinked(linkStatus);
     if (inputSymbol === "BTC" || outputSymbol === "BTC") {
       const btcIndex = route.path.indexOf("BTC");
       const adjacentQuote = route.path[btcIndex === 0 ? 1 : btcIndex - 1];
@@ -570,7 +574,7 @@ import { encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, p
       const slippageBps = Number(slippageSelect.value);
       const minOut = minAmountOut(route.amountOutBaseUnits, slippageBps);
       prepared = { amountBase, input: inputSymbol, output: outputSymbol, route, minOut, slippageBps, at: Date.now(), blockNumber: data.blockNumber };
-      setStatus("السيولة مثبتة لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
+      setStatus("تم التحقق من السيولة وربط الاحتياطي الأصلي لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
         " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokens[outputSymbol].decimals) + " " + outputSymbol +
         " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokens[outputSymbol].decimals) + " " + outputSymbol +
         " · العرض صالح 30 ثانية. التنفيذ يتطلب موافقتك في المحفظة.");
