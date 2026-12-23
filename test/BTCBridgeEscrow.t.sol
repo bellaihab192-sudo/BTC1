@@ -202,47 +202,26 @@ contract BTCBridgeEscrowTest {
         escrow.releaseAgainstNativeDeposit(txid, 0, depositBlock, 10, 40, recipient, expiry, depositSignatures);
     }
 
-    function testEighteenDecimalTokenScalesNativeDepositAndWithdrawal() external {
-        MockBTC token = new MockBTC(18);
-        address validator = vm.addr(VALIDATOR_KEY);
-        address[] memory validators_ = new address[](1);
-        validators_[0] = validator;
-        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
-        uint256 scale = 1e10;
-        token.mint(address(escrow), 100 * scale);
-
-        bytes32 reserveHash = keccak256("native-block-18-decimals");
-        uint64 observedAt = uint64(block.timestamp);
-        bytes[] memory reserveSignatures = new bytes[](1);
-        reserveSignatures[0] = _sign(
-            VALIDATOR_KEY,
-            _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1)
-        );
-        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
-
+    function testEighteenDecimalTokenScalesNativeDeposit() external {
+        (MockBTC token, BTCBridgeEscrow escrow) = _newEighteenDecimalEscrow();
         address recipient = address(0xBEEF);
-        bytes32 depositTxid = keccak256("native-deposit-18-decimals");
-        bytes32 depositBlock = keccak256("native-deposit-block-18-decimals");
-        uint64 expiry = uint64(block.timestamp + 1 hours);
-        bytes[] memory depositSignatures = new bytes[](1);
-        depositSignatures[0] = _sign(
-            VALIDATOR_KEY,
-            _depositDigest(address(escrow), depositTxid, depositBlock, recipient, expiry)
-        );
-        escrow.releaseAgainstNativeDeposit(depositTxid, 0, depositBlock, 10, 40, recipient, expiry, depositSignatures);
-        require(token.balanceOf(recipient) == 40 * scale, "scaled deposit release");
+        _releaseFortySatoshis(escrow, recipient);
+        require(token.balanceOf(recipient) == 40 * 1e10, "scaled deposit release");
         require(escrow.outstandingSats() == 40, "satoshi liability");
+    }
 
+    function testEighteenDecimalTokenScalesNativeWithdrawal() external {
+        (MockBTC token, BTCBridgeEscrow escrow) = _newEighteenDecimalEscrow();
+        _releaseFortySatoshis(escrow, address(0xBEEF));
         address requester = address(0xCAFE);
-        token.mint(requester, 20 * scale);
-        vm.prank(requester);
-        token.approve(address(escrow), 20 * scale);
-        vm.prank(requester);
+        token.mint(requester, 20 * 1e10);
         bytes32 destination = keccak256("native-output-script-18-decimals");
+        vm.prank(requester);
+        token.approve(address(escrow), 20 * 1e10);
+        vm.prank(requester);
         bytes32 requestId = escrow.requestNativeWithdrawal(destination, 20);
-        require(token.balanceOf(address(escrow)) == 80 * scale, "scaled withdrawal lock");
+        require(token.balanceOf(address(escrow)) == 80 * 1e10, "scaled withdrawal lock");
         require(escrow.pendingWithdrawalSats() == 20, "pending satoshis");
-
         bytes32 payoutTxid = keccak256("native-payout-18-decimals");
         bytes[] memory payoutSignatures = new bytes[](1);
         payoutSignatures[0] = _sign(
@@ -252,6 +231,34 @@ contract BTCBridgeEscrowTest {
         escrow.confirmNativePayout(requestId, payoutTxid, 20, payoutSignatures);
         require(escrow.outstandingSats() == 20, "scaled payout liability");
         require(escrow.pendingWithdrawalSats() == 0, "pending cleared");
+    }
+
+    function _newEighteenDecimalEscrow() internal returns (MockBTC token, BTCBridgeEscrow escrow) {
+        token = new MockBTC(18);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        token.mint(address(escrow), 100 * 1e10);
+        bytes32 reserveHash = keccak256("native-block-18-decimals");
+        uint64 observedAt = uint64(block.timestamp);
+        bytes[] memory signatures = new bytes[](1);
+        signatures[0] = _sign(
+            VALIDATOR_KEY,
+            _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1)
+        );
+        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, signatures);
+    }
+
+    function _releaseFortySatoshis(BTCBridgeEscrow escrow, address recipient) internal {
+        bytes32 txid = keccak256(abi.encodePacked("native-deposit-18-decimals", recipient));
+        bytes32 blockHash = keccak256("native-deposit-block-18-decimals");
+        uint64 expiry = uint64(block.timestamp + 1 hours);
+        bytes[] memory signatures = new bytes[](1);
+        signatures[0] = _sign(
+            VALIDATOR_KEY,
+            _depositDigest(address(escrow), txid, blockHash, recipient, expiry)
+        );
+        escrow.releaseAgainstNativeDeposit(txid, 0, blockHash, 10, 40, recipient, expiry, signatures);
     }
 
     function _sign(uint256 privateKey, bytes32 digest) internal returns (bytes memory) {
