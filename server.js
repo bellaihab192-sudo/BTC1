@@ -632,6 +632,11 @@ Bun.serve({
         return Response.json({status:"degraded",database:"unverified",detail:e?.message || String(e)},{status:503,headers:noStore});
       }
     }
+    if (url.pathname === "/pancakeswap-v2-swap.js") {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
+      const script = await Bun.file("pancakeswap-v2-swap.js").text();
+      return new Response(script,{headers:{"content-type":"text/javascript; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }
     if (url.pathname === "/") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
       const page = await Bun.file("index.html").text();
