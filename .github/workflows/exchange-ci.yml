@@ -2,7 +2,7 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main, feature/bnb-mainnet-wallet-connection, feature/gross-chain-pancakeswap-aggregator]
+    branches: [main, integration/mainnet-exchange-pancakeswap-bridge]
     paths:
       - "exchange-*.js"
       - "account-api.js"
@@ -12,14 +12,18 @@ on:
       - "bnb-*-verification.test.js"
       - "bnb-bin-pool-indexer.js"
       - "bnb-bin-pool-indexer.test.js"
+      - "pancakeswap-v2-liquidity-verification.js"
+      - "pancakeswap-v2-liquidity-verification.test.js"
       - "gross-chain-aggregator.js"
       - "gross-chain-aggregator.test.js"
+      - "contracts/**"
+      - "test/**"
+      - "foundry.toml"
       - "server.js"
       - "package.json"
-      - "bun.lock*"
       - ".github/workflows/exchange-ci.yml"
   pull_request:
-    branches: [main, feature/bnb-mainnet-wallet-connection]
+    branches: [main]
 
 jobs:
   unit-tests:
@@ -31,7 +35,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install
-      - name: Run exchange and BNB read-only verification tests
+      - name: Run Exchange, BNB and aggregator tests
         run: |
           bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js
       - name: Check JavaScript syntax
@@ -46,3 +50,17 @@ jobs:
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./pancakeswap-v2-liquidity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
+
+  solidity-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Compile BNB Mainnet bridge scaffold
+        run: forge build --sizes
+      - name: Run bridge contract tests
+        run: forge test -vvv
