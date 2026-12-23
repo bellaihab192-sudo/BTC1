@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildBtcBinInitializeFilters, decodeBinInitializeLog } from "./bnb-bin-pool-indexer.js";
+import { buildBtcBinInitializeFilters, decodeBinInitializeLog, isPermanentLogsRpcError } from "./bnb-bin-pool-indexer.js";
 
 const MANAGER = "0xc697d2898e0d09264376196696c51d7abbbaa4a9";
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
@@ -24,6 +24,15 @@ function sampleLog(overrides = {}) {
     ...overrides
   };
 }
+
+describe("BNB logs RPC failure handling", () => {
+  test("pauses on permanent archive/log endpoint denial and rate limiting", () => {
+    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 403"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("Archive requests require a personal token"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 502"))).toBe(false);
+  });
+});
 
 describe("BTC-filtered BNB Bin history scans", () => {
   test("queries both indexed currency positions for only the official BTC token", () => {
