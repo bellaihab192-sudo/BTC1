@@ -1,0 +1,42 @@
+name: Exchange UI checks
+
+on:
+  pull_request:
+    paths:
+      - "exchange.html"
+      - ".github/workflows/exchange-ui-check.yml"
+  push:
+    branches:
+      - main
+      - "feat/btc-cex-3d-v1"
+    paths:
+      - "exchange.html"
+      - ".github/workflows/exchange-ui-check.yml"
+
+jobs:
+  validate-exchange-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate embedded JavaScript and exchange UI structure
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('exchange.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+            .map(match => match[1]).filter(source => source.trim());
+          if (scripts.length < 2) throw new Error('Expected embedded exchange scripts were not found');
+          scripts.forEach((source, index) => new vm.Script(source, { filename: `exchange-inline-${index + 1}.js` }));
+          const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
+          const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+          if (duplicates.length) throw new Error('Duplicate HTML ids: ' + [...new Set(duplicates)].join(', '));
+          for (const required of ['btc3d-canvas', 'spot-market', 'marketCandles', 'vault-zone', 'submitOrder']) {
+            if (!ids.includes(required)) throw new Error('Missing required exchange UI element: ' + required);
+          }
+          if (!html.includes('/api/v1/exchange/orders')) throw new Error('Existing order API integration missing');
+          console.log(`Validated ${scripts.length} inline scripts and ${ids.length} unique HTML ids.`);
+          NODE
