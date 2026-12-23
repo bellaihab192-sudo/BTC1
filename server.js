@@ -652,6 +652,9 @@ Bun.serve({
   }
 });
 
-// Bitcoin Mainnet customer receive-address allocation is authenticated and xpub-only.
-startBitcoinMainnetObservationSync();
-startNativeNetworkReserveSync();
+// Bitcoin Mainnet observation and reserve sync are owned by the BTC service.
+// The isolated Exchange service consumes their APIs/DB state and must not start duplicate workers.
+if (Bun.env.EXCHANGE_SERVICE_MODE !== "1") {
+  startBitcoinMainnetObservationSync();
+  startNativeNetworkReserveSync();
+}
