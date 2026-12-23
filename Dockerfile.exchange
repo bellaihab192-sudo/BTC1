@@ -1,0 +1,17 @@
+FROM oven/bun:1
+
+WORKDIR /app
+
+COPY package.json ./
+COPY bun.lock* ./
+RUN bun install --production
+
+COPY . .
+
+ENV NODE_ENV=production
+ENV PORT=8081
+ENV EXCHANGE_SERVICE_MODE=1
+ENV BNB_MAINNET_RPC_URL=https://bsc-dataseed.bnbchain.org
+EXPOSE 8081
+
+CMD ["bun", "run", "start"]
