@@ -23,12 +23,6 @@ async function inspectQueue() {
   checking = true;
   try {
     const client = database();
-    const [network] = await client`
-      SELECT id, withdrawal_enabled
-      FROM exchange_networks
-      WHERE id = ${WITHDRAWAL_NETWORK}
-      LIMIT 1
-    `;
     const [schema] = await client`
       SELECT
         to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS queue_exists,
@@ -37,6 +31,12 @@ async function inspectQueue() {
     if (!schema?.queue_exists || !schema?.networks_exist) {
       throw new Error("withdrawal queue schema is not installed");
     }
+    const [network] = await client`
+      SELECT id, withdrawal_enabled
+      FROM exchange_networks
+      WHERE id = ${WITHDRAWAL_NETWORK}
+      LIMIT 1
+    `;
     const rows = await client`
       SELECT id::text, asset_id, network_id, status,
         amount_base_units::text AS amount_base_units,
