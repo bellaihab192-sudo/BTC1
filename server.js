@@ -10,6 +10,7 @@ import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
+import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -276,6 +277,13 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {
+          const amountInBaseUnits = url.searchParams.get("amountInBaseUnits") || "";
+          return Response.json(await getGrossChainPancakeQuotes({
+            amountInBaseUnits,
+            rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined
+          }),{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
           return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
         }
