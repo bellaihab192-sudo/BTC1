@@ -62,10 +62,11 @@ export async function getGrossChainPancakeQuotes({
     if (payload?.id !== requestId || payload?.error || !Object.hasOwn(payload || {}, "result")) fail("Invalid BNB RPC " + method + " response");
     return payload.result;
   };
-  const [chainId, blockHex, routerCode] = await Promise.all([
-    rpc("eth_chainId", []), rpc("eth_blockNumber", []), rpc("eth_getCode", [V2_ROUTER, "latest"])
+  const [chainId, blockHex] = await Promise.all([
+    rpc("eth_chainId", []), rpc("eth_blockNumber", [])
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
+  const routerCode = await rpc("eth_getCode", [V2_ROUTER, blockHex]);
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
   const blockNumber = quantity(blockHex).toString();
   const paths = QUOTE_TOKENS.map(token => ({
