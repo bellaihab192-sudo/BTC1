@@ -2,6 +2,7 @@ import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "https://bsc-dataseed.bnbchain.org";
+const LOGS_RPC_URL = Bun.env.BNB_MAINNET_LOGS_RPC_URL || RPC_URL;
 const CHAIN_ID = "0x38";
 const CHAIN_ID_DECIMAL = 56;
 const START_BLOCK = 47214308n;
@@ -93,11 +94,11 @@ export function decodeBinInitializeLog(log) {
   };
 }
 
-async function rpc(method, params) {
-  if (!RPC_URL || !/^https:\/\//i.test(RPC_URL)) {
-    throw new Error("BNB_MAINNET_RPC_URL must be configured with HTTPS");
+async function rpc(method, params, endpoint = RPC_URL) {
+  if (!endpoint || !/^https:\/\//i.test(endpoint)) {
+    throw new Error("BNB Mainnet RPC endpoint must use HTTPS");
   }
-  const response = await fetch(RPC_URL, {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -121,6 +122,8 @@ async function blockHashAt(height) {
 async function scanOnce() {
   const chainId = await rpc("eth_chainId", []);
   if (String(chainId).toLowerCase() !== CHAIN_ID) throw new Error("RPC endpoint is not BNB Mainnet chain ID 56");
+  const logsChainId = await rpc("eth_chainId", [], LOGS_RPC_URL);
+  if (String(logsChainId).toLowerCase() !== CHAIN_ID) throw new Error("BNB logs RPC endpoint is not Mainnet chain ID 56");
   const head = quantity(await rpc("eth_blockNumber", []), "head block");
   const safeHead = head > SAFE_CONFIRMATIONS ? head - SAFE_CONFIRMATIONS : 0n;
   const client = db();
@@ -186,7 +189,7 @@ async function scanOnce() {
     const end = cursor + MAX_BLOCKS_PER_BATCH - 1n < safeHead
       ? cursor + MAX_BLOCKS_PER_BATCH - 1n : safeHead;
     const filters = buildBtcBinInitializeFilters(cursor, end);
-    const [currency0Logs, currency1Logs] = await Promise.all(filters.map(filter => rpc("eth_getLogs", [filter])));
+    const [currency0Logs, currency1Logs] = await Promise.all(filters.map(filter => rpc("eth_getLogs", [filter], LOGS_RPC_URL)));
     if (!Array.isArray(currency0Logs) || !Array.isArray(currency1Logs) ||
         currency0Logs.length + currency1Logs.length > 10000) {
       throw new Error("BNB RPC returned an invalid or oversized BTC Bin log batch");
@@ -268,7 +271,14 @@ export async function getBnbBinPoolIndexStatus() {
     checkpoint,
     scanBatchLimit: Number(MAX_BLOCKS_PER_BATCH),
     safeConfirmations: Number(SAFE_CONFIRMATIONS),
-    status: checkpoint ? "indexing" : "not-initialized",
+    status: Bun.env.BNB_BIN_INDEXER_ENABLED !== "1" ? "disabled" : workerPaused ? "waiting-for-logs-rpc" : checkpoint ? "indexing" : "not-initialized",
+    worker: {
+      enabled: Bun.env.BNB_BIN_INDEXER_ENABLED === "1",
+      started: workerStarted,
+      paused: workerPaused,
+      pauseReason: workerPauseReason,
+      dedicatedLogsRpcConfigured: Boolean(Bun.env.BNB_MAINNET_LOGS_RPC_URL)
+    },
     readOnly: true,
     liquidityVerified: false,
     quoteVerified: false,
@@ -278,12 +288,19 @@ export async function getBnbBinPoolIndexStatus() {
 
 let workerStarted = false;
 let workerRunning = false;
+let workerPaused = false;
+let workerPauseReason = null;
+
+export function isPermanentLogsRpcError(error) {
+  const message = String(error?.message || error || "");
+  return /HTTP (?:403|429)|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
+}
 
 export function startBnbBinPoolIndexer() {
   if (workerStarted || Bun.env.BNB_BIN_INDEXER_ENABLED !== "1") return;
   workerStarted = true;
   const tick = async () => {
-    if (workerRunning) return;
+    if (workerRunning || workerPaused) return;
     workerRunning = true;
     try {
       const result = await advanceBnbBinPoolIndex();
@@ -295,7 +312,14 @@ export function startBnbBinPoolIndexer() {
         batch: result.batch
       });
     } catch (error) {
-      console.error("BNB Mainnet BTC Bin history indexer failed:", error?.message || String(error));
+      const message = error?.message || String(error);
+      if (isPermanentLogsRpcError(error)) {
+        workerPaused = true;
+        workerPauseReason = message;
+        console.error("BNB Mainnet BTC Bin indexer paused; configure BNB_MAINNET_LOGS_RPC_URL with historical eth_getLogs access:", message);
+      } else {
+        console.error("BNB Mainnet BTC Bin history indexer failed:", message);
+      }
     } finally {
       workerRunning = false;
     }
