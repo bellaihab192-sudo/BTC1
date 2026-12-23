@@ -19,7 +19,7 @@ on:
       - "bun.lock*"
       - ".github/workflows/exchange-ci.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/bnb-mainnet-wallet-connection]
 
 jobs:
   unit-tests:
