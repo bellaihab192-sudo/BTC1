@@ -49,6 +49,7 @@ on:
       - "feature/bitcoin-mainnet-deposit-addresses"
       - "feature/bitcoin-mainnet-deposit-settlement"
       - "feature/bnb-bin-btc-history-indexer"
+      - "fix/bnb-bin-indexer-rpc-backoff"
 
 jobs:
   exchange-engine:
