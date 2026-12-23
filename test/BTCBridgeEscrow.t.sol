@@ -58,12 +58,21 @@ contract BTCBridgeEscrowTest {
         require(escrow.validators(validator), "validator");
     }
 
-    function testConstructorRejectsWrongDecimals() external {
-        MockBTC token = new MockBTC(18);
+    function testConstructorRejectsPrecisionBelowSatoshis() external {
+        MockBTC token = new MockBTC(7);
         address[] memory validators_ = new address[](1);
         validators_[0] = vm.addr(VALIDATOR_KEY);
         vm.expectRevert();
         new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+    }
+
+    function testConstructorAcceptsEighteenDecimalToken() external {
+        MockBTC token = new MockBTC(18);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        require(escrow.tokenDecimals() == 18, "token decimals");
+        require(escrow.tokenUnitsPerSatoshi() == 1e10, "satoshi scale");
     }
 
     function testConstructorRejectsZeroThreshold() external {
@@ -191,6 +200,58 @@ contract BTCBridgeEscrowTest {
         require(escrow.outstandingSats() == 40, "outstanding");
         vm.expectRevert();
         escrow.releaseAgainstNativeDeposit(txid, 0, depositBlock, 10, 40, recipient, expiry, depositSignatures);
+    }
+
+    function testEighteenDecimalTokenScalesNativeDepositAndWithdrawal() external {
+        MockBTC token = new MockBTC(18);
+        address validator = vm.addr(VALIDATOR_KEY);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = validator;
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        uint256 scale = 1e10;
+        token.mint(address(escrow), 100 * scale);
+
+        bytes32 reserveHash = keccak256("native-block-18-decimals");
+        uint64 observedAt = uint64(block.timestamp);
+        bytes[] memory reserveSignatures = new bytes[](1);
+        reserveSignatures[0] = _sign(
+            VALIDATOR_KEY,
+            _reserveDigest(address(escrow), block.chainid, reserveHash, 10, 100, 100, observedAt, 1)
+        );
+        escrow.attestReserve(reserveHash, 10, 100, 100, observedAt, 1, reserveSignatures);
+
+        address recipient = address(0xBEEF);
+        bytes32 depositTxid = keccak256("native-deposit-18-decimals");
+        bytes32 depositBlock = keccak256("native-deposit-block-18-decimals");
+        uint64 expiry = uint64(block.timestamp + 1 hours);
+        bytes[] memory depositSignatures = new bytes[](1);
+        depositSignatures[0] = _sign(
+            VALIDATOR_KEY,
+            _depositDigest(address(escrow), depositTxid, depositBlock, recipient, expiry)
+        );
+        escrow.releaseAgainstNativeDeposit(depositTxid, 0, depositBlock, 10, 40, recipient, expiry, depositSignatures);
+        require(token.balanceOf(recipient) == 40 * scale, "scaled deposit release");
+        require(escrow.outstandingSats() == 40, "satoshi liability");
+
+        address requester = address(0xCAFE);
+        token.mint(requester, 20 * scale);
+        vm.prank(requester);
+        token.approve(address(escrow), 20 * scale);
+        vm.prank(requester);
+        bytes32 destination = keccak256("native-output-script-18-decimals");
+        bytes32 requestId = escrow.requestNativeWithdrawal(destination, 20);
+        require(token.balanceOf(address(escrow)) == 80 * scale, "scaled withdrawal lock");
+        require(escrow.pendingWithdrawalSats() == 20, "pending satoshis");
+
+        bytes32 payoutTxid = keccak256("native-payout-18-decimals");
+        bytes[] memory payoutSignatures = new bytes[](1);
+        payoutSignatures[0] = _sign(
+            VALIDATOR_KEY,
+            _payoutDigest(address(escrow), requestId, payoutTxid, destination, 20)
+        );
+        escrow.confirmNativePayout(requestId, payoutTxid, 20, payoutSignatures);
+        require(escrow.outstandingSats() == 20, "scaled payout liability");
+        require(escrow.pendingWithdrawalSats() == 0, "pending cleared");
     }
 
     function _sign(uint256 privateKey, bytes32 digest) internal returns (bytes memory) {
