@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -41,6 +41,13 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
     expect(() => encodeExactInputSwap({ amountIn: 1n, amountOutMin: 1n, path: [BTC], recipient: ACCOUNT, deadline })).toThrow("path");
     expect(() => encodeExactInputSwap({ amountIn: 1n, amountOutMin: 1n, path: [BTC, BTC], recipient: ACCOUNT, deadline })).toThrow("cyclic");
     expect(() => encodeExactInputSwap({ amountIn: 1n, amountOutMin: 1n, path: [BTC, WBNB], recipient: ACCOUNT, deadline: 1 })).toThrow("future");
+  });
+  test("requires a verified native-chain to BNB bridge link", () => {
+    expect(() => assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: false, pairs: [] }))
+      .toThrow("native Mainnet BTC reserve is not linked");
+    expect(() => assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: true, pairs: [{ mappingVerified: false, settlementVerified: false }] }))
+      .toThrow("asset mapping and bridge settlement");
+    expect(assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: true, pairs: [{ mappingVerified: true, settlementVerified: true }] })).toBe(true);
   });
   test("formats base units without Number conversion", () => {
     expect(formatTokenAmount("123456789", 8)).toBe("1.23456789");
