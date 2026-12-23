@@ -32,7 +32,14 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.executionEnabled).toBe(false);
     expect(result.tradingEnabled).toBe(false);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(3);
-    expect(calls.filter(call => call.method === "eth_call").every(call => call.params[1] === "0x123")).toBe(true);
+    const ethCalls = calls.filter(call => call.method === "eth_call");
+    expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
+    for (const call of ethCalls) {
+      const calldata = call.params[0].data;
+      // ABI head: amountIn (32 bytes), then path offset (0x40), then address[] length.
+      expect(calldata.slice(10 + 64, 10 + 128)).toBe(word(64));
+      expect(calldata.slice(10 + 128, 10 + 192)).toBe(word(calldata.length === 10 + 64 + 64 + 64 + 64 ? 2 : 3));
+    }
   });
   test("rejects any chain other than BNB Mainnet", async () => {
     const { fetchImpl } = mockRpc({ chainId: "0x61" });
