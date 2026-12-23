@@ -12,6 +12,8 @@ on:
       - "bnb-*-verification.test.js"
       - "bnb-bin-pool-indexer.js"
       - "bnb-bin-pool-indexer.test.js"
+      - "gross-chain-aggregator.js"
+      - "gross-chain-aggregator.test.js"
       - "server.js"
       - "package.json"
       - "bun.lock*"
@@ -41,3 +43,4 @@ jobs:
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
