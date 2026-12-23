@@ -2,19 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 
 const ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
 function quoteResult(values) {
   return "0x" + word(32) + word(values.length) + values.map(word).join("");
 }
-function mockRpc({ chainId = "0x38", routerCode = "0x6000" } = {}) {
+function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0 } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
     let result;
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
-    else if (req.method === "eth_getCode") result = routerCode;
-    else if (req.method === "eth_call") { const routeIndex = calls.filter(call => call.method === "eth_call").length; result = quoteResult(routeIndex === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]); }
+    else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
+    else if (req.method === "eth_call") { const routeIndex = calls.filter(call => call.method === "eth_call").length; result = routeIndex === failRouteIndex ? "0x" : quoteResult(routeIndex === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]); }
     else throw new Error("unexpected RPC method");
     return Response.json({ jsonrpc: "2.0", id: req.id, result });
   };
@@ -31,8 +32,10 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.crossChainRoutesEnabled).toBe(false);
     expect(result.executionEnabled).toBe(false);
     expect(result.tradingEnabled).toBe(false);
-    const codeCheck = calls.find(call => call.method === "eth_getCode");
-    expect(codeCheck.params).toEqual([ROUTER, "0x123"]);
+    const codeChecks = calls.filter(call => call.method === "eth_getCode");
+    expect(codeChecks).toHaveLength(2);
+    expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
+    expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(3);
     const ethCalls = calls.filter(call => call.method === "eth_call");
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
@@ -42,6 +45,19 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
       expect(calldata.slice(10 + 64, 10 + 128)).toBe(word(64));
       expect(["2", "3"]).toContain(BigInt("0x" + calldata.slice(10 + 128, 10 + 192)).toString());
     }
+  });
+  test("keeps valid routes when one pool cannot return a quote", async () => {
+    const { fetchImpl } = mockRpc({ failRouteIndex: 1 });
+    const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
+    expect(result.routes).toHaveLength(2);
+    expect(result.failedRoutes).toHaveLength(1);
+    expect(result.bestRoute).not.toBeNull();
+    expect(result.tradingEnabled).toBe(false);
+  });
+  test("fails closed when the configured BTC token has no Mainnet contract code", async () => {
+    const { fetchImpl } = mockRpc({ tokenCode: "0x" });
+    await expect(getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl }))
+      .rejects.toThrow("BTC BEP-20 token has no contract code");
   });
   test("rejects any chain other than BNB Mainnet", async () => {
     const { fetchImpl } = mockRpc({ chainId: "0x61" });
