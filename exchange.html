@@ -321,7 +321,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const name=decodeText(nameRaw), symbol=decodeText(symbolRaw);
     if (!name || !symbol || !decimalsRaw || decimalsRaw === "0x") throw new Error("العقد موجود، لكن تعذر قراءة بيانات ERC-20 القياسية؛ لم نعتمده كرمز BTC.");
     const decimals=Number(BigInt(decimalsRaw));
-    if (name !== "Bitcoin" || symbol !== "BTC" || decimals !== 8) throw new Error("بيانات العقد لا تطابق هوية BTC الرسمية المعتمدة (Bitcoin/BTC/8)؛ أوقفنا التبديل.");
+    if (symbol !== "BTC" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("رمز العقد أو دقته لا يطابقان إعداد BTC المعتمد؛ أوقفنا التبديل.");
     const addressWord = accountsAddress => accountsAddress.toLowerCase().replace(/^0x/,"").padStart(64,"0");
     const uintCall = async data => {
       const raw = await provider.request({method:"eth_call",params:[{to:btcToken,data},"latest"]});
@@ -346,6 +346,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       const formatted = whole.toString() + (fraction ? "." + fraction : "");
       target.textContent = "تحقق RPC مستقل: " + data.name + " (" + data.symbol + ") · decimals " + data.decimals +
         " · totalSupply " + formatted + " · block " + data.blockNumber +
+        (data.tokenIdentityMatches ? " · رمز BTC مطابق للعنوان المحدد." : " · تحذير: الرمز لا يطابق BTC.") +
         " · قراءة on-chain فقط؛ توثيق المصدر والسيولة والتداول لم تثبت بعد.";
     } catch (error) {
       target.textContent = "التحقق المستقل غير متاح حالياً: " + error.message +
@@ -491,11 +492,12 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
   const router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const tokens = {
-    BTC: { address: btcToken, decimals: 8 },
+    BTC: { address: btcToken, decimals: null },
     WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
     USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
   };
   let prepared = null;
+  const tokenDecimals = symbol => symbol === "BTC" ? window.__btcTokenDecimals : tokens[symbol].decimals;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const setStatus = message => { status.textContent = message; };
   async function walletRpc(method, params) {
@@ -564,19 +566,19 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       const inputSymbol = inputSelect.value;
       const outputSymbol = outputSelect.value;
       if ((inputSymbol === "BTC" || outputSymbol === "BTC") &&
-          (window.__btcTokenDecimals !== 8 || window.__pancakeV2RouterVerified !== true)) {
+          (!Number.isInteger(window.__btcTokenDecimals) || window.__btcTokenDecimals < 0 || window.__btcTokenDecimals > 18 || window.__pancakeV2RouterVerified !== true)) {
         throw new Error("اربط محفظة BNB وتحقق من عقد BTC الرسمي وRouter V2 أولاً.");
       }
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56).");
-      const amountBase = parseTokenAmount(amountInput.value.trim(), tokens[inputSymbol].decimals);
+      const amountBase = parseTokenAmount(amountInput.value.trim(), tokenDecimals(inputSymbol));
       setStatus("جارٍ التحقق من زوج التداول والسيولة الفعلية وطلب عرض سعر من PancakeSwap…");
       const { data, route } = await fetchQuote(amountBase, inputSymbol, outputSymbol);
       const slippageBps = Number(slippageSelect.value);
       const minOut = minAmountOut(route.amountOutBaseUnits, slippageBps);
       prepared = { amountBase, input: inputSymbol, output: outputSymbol, route, minOut, slippageBps, at: Date.now(), blockNumber: data.blockNumber };
       setStatus("تم التحقق من السيولة وربط الاحتياطي الأصلي لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
-        " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokens[outputSymbol].decimals) + " " + outputSymbol +
-        " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokens[outputSymbol].decimals) + " " + outputSymbol +
+        " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokenDecimals(outputSymbol)) + " " + outputSymbol +
+        " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokenDecimals(outputSymbol)) + " " + outputSymbol +
         " · العرض صالح 30 ثانية. التنفيذ يتطلب موافقتك في المحفظة.");
       executeButton.disabled = false;
     } catch (error) {
@@ -607,7 +609,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
         ]);
         const symbolHex = symbolRaw.slice(-64).match(/.{2}/g) || [];
         const symbol = symbolHex.map(byte => String.fromCharCode(parseInt(byte, 16))).join("").replace(/\0+$/, "");
-        if (symbol !== "BTC" || BigInt(decimalsRaw) !== 8n) throw new Error("رمز العقد لم يعد يطابق BTC الرسمي.");
+        if (symbol !== "BTC" || Number(BigInt(decimalsRaw)) !== window.__btcTokenDecimals) throw new Error("رمز العقد لم يعد يطابق بيانات BTC التي تم التحقق منها.");
       }
       const accountWord = account.toLowerCase().replace(/^0x/, "").padStart(64, "0");
       const routerWord = router.toLowerCase().slice(2).padStart(64, "0");
