@@ -1,0 +1,30 @@
+name: Mainnet Withdrawal Worker CI
+
+on:
+  push:
+    branches:
+      - "feature/v31-mainnet-withdrawal-worker"
+    paths:
+      - "withdrawal-worker.js"
+      - "withdrawal-worker-policy.js"
+      - "withdrawal-worker.test.js"
+      - "package.json"
+      - "bun.lock*"
+      - ".github/workflows/withdrawal-worker-ci.yml"
+  pull_request:
+    branches: [main]
+
+jobs:
+  mainnet-withdrawal-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install
+      - name: Run fail-closed policy tests
+        run: bun test withdrawal-worker.test.js
+      - name: Check worker syntax
+        run: bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/withdrawal-worker-ci
