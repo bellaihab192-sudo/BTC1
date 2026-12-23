@@ -279,8 +279,10 @@ Bun.serve({
       try {
         if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {
           const amountInBaseUnits = url.searchParams.get("amountInBaseUnits") || "";
+          const tokenInSymbol = url.searchParams.get("tokenIn") || undefined;
+          const tokenOutSymbol = url.searchParams.get("tokenOut") || undefined;
           return Response.json(await getGrossChainPancakeQuotes({
-            amountInBaseUnits,
+            amountInBaseUnits, tokenInSymbol, tokenOutSymbol,
             rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined
           }),{headers:noStore});
         }
