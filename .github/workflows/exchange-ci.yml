@@ -12,6 +12,8 @@ on:
       - "bnb-*-verification.test.js"
       - "bnb-bin-pool-indexer.js"
       - "bnb-bin-pool-indexer.test.js"
+      - "gross-chain-aggregator.js"
+      - "gross-chain-aggregator.test.js"
       - "server.js"
       - "package.json"
       - "bun.lock*"
@@ -30,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Run exchange and BNB read-only verification tests
-        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js
+        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js gross-chain-aggregator.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -41,3 +43,4 @@ jobs:
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
