@@ -1,0 +1,22 @@
+{
+  "network": "BNB Smart Chain Mainnet",
+  "chainId": 56,
+  "rpcEnvironmentVariable": "BNB_MAINNET_RPC_URL",
+  "rpcFallback": "https://bsc-dataseed.bnbchain.org",
+  "explorer": "https://bscscan.com",
+  "btcToken": "0x5542ba9116f2888615be7be1f082d712896ef047",
+  "btcTokenDecimalsRequired": 8,
+  "sourceNativeChainIdEnvironmentVariable": "BTC_NATIVE_CHAIN_ID",
+  "validatorsEnvironmentVariable": "BTC_BRIDGE_VALIDATORS",
+  "thresholdEnvironmentVariable": "BTC_BRIDGE_THRESHOLD",
+  "deploymentPrivateKeyEnvironmentVariable": "BNB_BRIDGE_DEPLOYER_PRIVATE_KEY",
+  "deploymentEnabled": false,
+  "tradingEnabled": false,
+  "notes": [
+    "Use chain ID 56 only; reject chain ID 97.",
+    "The fallback RPC is for read-only development and health checks; production should set BNB_MAINNET_RPC_URL to a managed endpoint.",
+    "Never commit signer private keys or validator private keys.",
+    "Do not deploy until token decimals, native chain identifier, validator quorum, verified native BTC UTXO reserve, audit, and escrow inventory are confirmed.",
+    "Do not enable PancakeSwap until a deployed pool and both on-chain reserves are independently verified."
+  ]
+}
