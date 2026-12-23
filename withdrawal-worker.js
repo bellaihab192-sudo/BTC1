@@ -61,7 +61,8 @@ async function inspectQueue() {
       asset: WITHDRAWAL_ASSET,
       networkConfigured: Boolean(network),
       withdrawalsEnabledInDatabase: network?.withdrawal_enabled === true,
-      approvedQueueCount: Number(countResult?.approved_queue_count || 0),\n      returnedQueueRows: rows.length,
+      approvedQueueCount: Number(countResult?.approved_queue_count || 0),
+      returnedQueueRows: rows.length,
       queue: rows.map(row => ({
         id: row.id,
         status: row.status,
