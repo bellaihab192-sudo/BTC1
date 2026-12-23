@@ -65,3 +65,14 @@ export function formatTokenAmount(baseUnits, decimals, maxFraction = 8) {
   const fraction = (value % base).toString().padStart(d, "0").slice(0, Math.min(d, maxFraction)).replace(/0+$/, "");
   return whole.toString() + (fraction ? "." + fraction : "");
 }
+
+export function assertCrossVenueLiquidityLinked(status) {
+  if (!status || status.chainId !== 56 || status.crossVenueLiquidityLinked !== true) {
+    fail("native Mainnet BTC reserve is not linked to BNB custody through a verified bridge");
+  }
+  const pairs = Array.isArray(status.pairs) ? status.pairs : [];
+  if (!pairs.some(pair => pair.mappingVerified === true && pair.settlementVerified === true)) {
+    fail("cross-chain asset mapping and bridge settlement are not verified");
+  }
+  return true;
+}
