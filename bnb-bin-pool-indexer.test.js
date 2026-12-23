@@ -17,7 +17,7 @@ function sampleLog(overrides = {}) {
     address: MANAGER,
     topics: [TOPIC, "0x" + "ab".repeat(32), addressTopic(BTC), addressTopic(WBNB)],
     data: "0x" + word(0) + word(2500) + word(1) + word(8388608),
-    blockNumber: "0x2d06ee4",
+    blockNumber: "0x2d00000",
     blockHash: "0x" + "11".repeat(32),
     transactionHash: "0x" + "22".repeat(32),
     logIndex: "0x0",
