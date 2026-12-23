@@ -51,6 +51,8 @@ contract BTCBridgeEscrow {
     enum WithdrawalStatus { None, Pending, Confirmed, Cancelled }
 
     IERC20BTC public immutable btcToken;
+    uint8 public immutable tokenDecimals;
+    uint256 public immutable tokenUnitsPerSatoshi;
     bytes32 public immutable sourceChainId;
     address public owner;
     bool public paused;
@@ -90,8 +92,13 @@ contract BTCBridgeEscrow {
     constructor(address token, bytes32 nativeChainId, address[] memory initialValidators, uint8 requiredSignatures) {
         if (token == address(0) || nativeChainId == bytes32(0) || initialValidators.length == 0 ||
             requiredSignatures == 0 || requiredSignatures > initialValidators.length) revert InvalidInput();
-        if (IERC20BTC(token).decimals() != 8) revert InvalidInput();
+        uint8 decimals_ = IERC20BTC(token).decimals();
+        // The bridge accounts in satoshis (8 decimals) while BEP-20 balances
+        // may use 8–18 decimals. Reject lower precision to avoid rounding.
+        if (decimals_ < 8 || decimals_ > 18) revert InvalidInput();
         btcToken = IERC20BTC(token);
+        tokenDecimals = decimals_;
+        tokenUnitsPerSatoshi = 10 ** (decimals_ - 8);
         sourceChainId = nativeChainId;
         owner = msg.sender;
         _setValidators(initialValidators, requiredSignatures);
@@ -159,11 +166,12 @@ contract BTCBridgeEscrow {
             DEPOSIT_TYPEHASH, sourceChainId, txid, vout, blockHash, height, satoshis, recipient, expiry
         ));
         _verifyQuorum(_digest(structHash), signatures);
-        if (btcToken.balanceOf(address(this)) < satoshis) revert InsufficientEscrowInventory();
+        uint256 tokenUnits = _toTokenUnits(satoshis);
+        if (btcToken.balanceOf(address(this)) < tokenUnits) revert InsufficientEscrowInventory();
 
         processedOutpoints[outpoint] = true;
         outstandingSats += satoshis;
-        _safeTransfer(recipient, satoshis);
+        _safeTransfer(recipient, tokenUnits);
         emit BTCDepositReleased(outpoint, recipient, satoshis, height);
     }
 
@@ -188,7 +196,7 @@ contract BTCBridgeEscrow {
         withdrawalStatus[requestId] = WithdrawalStatus.Pending;
         withdrawalRecipientScriptHash[requestId] = recipientScriptHash;
         pendingWithdrawalSats += satoshis;
-        _safeTransferFrom(msg.sender, address(this), satoshis);
+        _safeTransferFrom(msg.sender, address(this), _toTokenUnits(satoshis));
         emit NativeWithdrawalRequested(requestId, msg.sender, recipientScriptHash, satoshis);
     }
 
@@ -241,8 +249,13 @@ contract BTCBridgeEscrow {
         withdrawalStatus[requestId] = WithdrawalStatus.Cancelled;
         withdrawalSatoshis[requestId] = 0;
         pendingWithdrawalSats -= satoshis;
-        _safeTransfer(requester, satoshis);
+        _safeTransfer(requester, _toTokenUnits(satoshis));
         emit NativeWithdrawalCancelled(requestId, requester, satoshis);
+    }
+
+    function _toTokenUnits(uint256 satoshis) internal view returns (uint256) {
+        if (satoshis > type(uint256).max / tokenUnitsPerSatoshi) revert InvalidInput();
+        return satoshis * tokenUnitsPerSatoshi;
     }
 
     function _requireFreshReserve() internal view {

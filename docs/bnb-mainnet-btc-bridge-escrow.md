@@ -4,7 +4,8 @@
 Source scaffold only. This is not deployed, audited, funded, or enabled. No BNB transaction has been submitted.
 
 ## Contract model
-- The contract targets BNB Smart Chain Mainnet (chain ID 56) and the configured BEP-20 BTC token; the constructor requires 8 decimals.
+- The contract targets BNB Smart Chain Mainnet (chain ID 56) and the configured BEP-20 BTC token; the constructor accepts 8–18 decimals and records the actual precision.
+- All bridge liabilities and attestations remain denominated in satoshis (8 decimals). BEP-20 transfer amounts are scaled by `10^(tokenDecimals-8)`, so an 18-decimal token transfers `10^10` raw units per satoshi without changing reserve accounting.
 - The escrow must hold actual BEP-20 BTC inventory before it can release tokens.
 - A threshold validator quorum attests fresh BTC-native reserve snapshots and finalized BTC deposit outpoints. The contract rejects replayed outpoints and limits outstanding liabilities to the attested spendable reserve.
 - A withdrawal request commits to a nonzero Bitcoin output-script hash, records its requester, and expires after seven days. The hash is stored per request and included in the EIP-712 payout attestation, so validators must attest a payout to that same destination.
@@ -15,7 +16,7 @@ Source scaffold only. This is not deployed, audited, funded, or enabled. No BNB 
 - The Solidity contract does not verify Bitcoin SPV proofs or BTC headers itself. Validators must independently verify source-chain finality, UTXO inclusion and unspent status, confirmations, exact payout output script, and payout settlement.
 
 ## Deployment blockers
-1. Live-read the configured token's bytecode, name, symbol, and decimals on BNB Mainnet.
+1. Live-read the configured token's bytecode, name, symbol, and decimals on BNB Mainnet; confirm its precision is within 8–18 and matches the deployed contract's scale.
 2. Set the exact native BTC chain identifier used by the deployed BTC mainnet.
 3. Establish and independently verify the 5,000,000 BTC reserve UTXOs and custody policy on the native chain. A displayed/database balance is not proof of custody.
 4. Select independent validator keys and threshold governance; never put private keys in source control or ordinary app variables.
