@@ -10,7 +10,8 @@ function mockRpc(results = {}) {
     const key = request.method + ":" + (data ? data.slice(0, 10) : "");
     const result = typeof results[key] === "function" ? results[key](request) :
       Object.hasOwn(results, key) ? results[key] :
-      request.method === "eth_getCode" ? "0x60016000" : undefined;
+      request.method === "eth_getCode" ? "0x60016000" :
+      request.method === "eth_call" && data === "0x313ce567" ? "0x" + "12".padStart(64, "0") : undefined;
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
   };
   fetchImpl.calls = calls;
