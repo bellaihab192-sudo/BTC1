@@ -75,7 +75,7 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
       else if (request.method === "eth_blockNumber") result = "0x123456";
       else if (request.method === "eth_getCode") {
         const address = request.params[0].toLowerCase();
-        result = address === "0x7130d2a12b9bcbbfae4f2634d864a1ee1ce3ead9c" ? "0x" : "0x6001";
+        result = address === "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c" ? "0x" : "0x6001";
       } else if (request.method === "eth_call" && request.params[0].data.startsWith("0xe6a43905")) {
         result = "0x" + "0".repeat(64);
       } else if (request.method === "eth_call" && request.params[0].data === "0x313ce567") {
