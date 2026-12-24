@@ -151,6 +151,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_bnb_bin_pool_historical_index.sql
+      - name: Apply disabled native BTC AMM pair catalogue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/020_native_btc_amm_pair_catalog.sql
       - name: Apply manual native BTC to BNB deposit order schema
         env:
           PGPASSWORD: btc-ci-password
