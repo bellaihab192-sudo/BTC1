@@ -11,6 +11,7 @@ import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js"
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
+import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -277,6 +278,38 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/bridge/quote" && req.method === "POST") {
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+            return fail("application/json required",415);
+          }
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON"); }
+          const recipientAddress = typeof payload?.recipientAddress === "string" ? payload.recipientAddress.trim() : "";
+          if (!/^0x[a-fA-F0-9]{40}$/.test(recipientAddress) || /^0x0{40}$/i.test(recipientAddress)) {
+            return fail("valid nonzero BNB Mainnet recipient address required");
+          }
+          try {
+            const quote = quoteNativeBtcToBnb({
+              amount: payload?.sourceAmount,
+              receiveAsset: payload?.receiveAsset
+            });
+            return Response.json({
+              ...quote,
+              destination: { ...quote.destination, recipientAddress },
+              confirmation: {
+                required: true,
+                network: "bitcoin-mainnet",
+                automaticLock: false,
+                automaticMintOrTransfer: false,
+                settlementEnabled: false
+              }
+            },{headers:noStore});
+          } catch (error) {
+            return fail(error.message || "invalid conversion quote");
+          }
+        }
         if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {
           const amountInBaseUnits = url.searchParams.get("amountInBaseUnits") || "";
           const tokenInSymbol = url.searchParams.get("tokenIn") || undefined;
