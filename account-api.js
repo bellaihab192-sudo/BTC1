@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
@@ -107,6 +108,38 @@ export async function authenticateAccountRequest(req) {
     return user ? { user } : { error: "authentication required", status: 401 };
   } catch {
     return { error: "authentication service unavailable", status: 503 };
+  }
+}
+
+
+async function readBnbMainnetQuoteBlock() {
+  const rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "";
+  if (!rpcUrl) throw Object.assign(new Error("BNB Mainnet RPC is not configured"), { status: 503 });
+  let endpoint;
+  try { endpoint = new URL(rpcUrl); } catch { throw Object.assign(new Error("BNB Mainnet RPC URL is invalid"), { status: 503 }); }
+  if (endpoint.protocol !== "https:") throw Object.assign(new Error("HTTPS BNB Mainnet RPC is required"), { status: 503 });
+  const call = async (method) => {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!response.ok) throw new Error("BNB Mainnet RPC request failed");
+    const data = await response.json();
+    if (data.error || typeof data.result !== "string") throw new Error("BNB Mainnet RPC returned an invalid response");
+    return data.result;
+  };
+  try {
+    const chainId = await call("eth_chainId");
+    if (chainId.toLowerCase() !== "0x38") throw new Error("RPC endpoint is not BNB Smart Chain Mainnet (chain ID 56)");
+    const blockHex = await call("eth_blockNumber");
+    if (!/^0x[0-9a-f]+$/i.test(blockHex)) throw new Error("BNB Mainnet block number is invalid");
+    const block = BigInt(blockHex);
+    if (block <= 0n) throw new Error("BNB Mainnet block number is unavailable");
+    return block.toString();
+  } catch (error) {
+    throw Object.assign(new Error(error.message || "BNB Mainnet RPC unavailable"), { status: 503 });
   }
 }
 
@@ -238,6 +271,89 @@ export async function handleAccountRequest(req) {
       });
       if (result.error) return json({ error: result.error }, result.status);
       return json(result, 201);
+    }
+
+
+    if (path === "/api/account/cross-chain-deposits" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const receiveAsset = typeof body.receiveAsset === "string" ? body.receiveAsset.toUpperCase() : "";
+      const recipient = typeof body.recipientAddress === "string" ? body.recipientAddress.trim() : "";
+      const sourceAddress = typeof body.sourceAddress === "string" ? body.sourceAddress.trim() : "";
+      if (!["BNB","BTCB","USDT"].includes(receiveAsset)) return json({ error: "receiveAsset must be BNB, BTCB, or USDT" }, 400);
+      if (!/^0x[a-fA-F0-9]{40}$/.test(recipient) || /^0x0{40}$/i.test(recipient)) return json({ error: "valid nonzero BNB Mainnet recipient address required" }, 400);
+      if (!/^btc[0-9a-f]{64}$/.test(sourceAddress)) return json({ error: "registered native BTC Mainnet source address required" }, 400);
+      let quote;
+      try { quote = quoteNativeBtcToBnb({ amount: body.sourceAmount, receiveAsset }); }
+      catch (error) { return json({ error: error.message || "invalid quote request" }, 400); }
+      const [addressRows, assetRows] = await Promise.all([
+        client`SELECT address FROM native_btc_deposit_addresses
+          WHERE user_id=${user.id} AND address=${sourceAddress}
+            AND network_id='btc-mainnet-v10' AND status='active' LIMIT 1`,
+        client`SELECT symbol,token_address,decimals,payout_mode,verification_status,verification_block
+          FROM bnb_mainnet_assets WHERE symbol=${receiveAsset} LIMIT 1`
+      ]);
+      if (!addressRows[0]) return json({ error: "source address is not registered to this account" }, 403);
+      const asset = assetRows[0];
+      if (!asset || asset.verification_status !== "verified" || !asset.verification_block) {
+        return json({ error: "destination asset contract and funded settlement inventory have not passed Mainnet verification; order creation is disabled", assetVerificationStatus: asset?.verification_status || "missing", orderCreated: false }, 409);
+      }
+      if ((receiveAsset === "BNB" && asset.payout_mode !== "native") ||
+          (receiveAsset !== "BNB" && asset.payout_mode !== "erc20")) {
+        return json({ error: "destination asset payout mode does not match its verified catalogue entry" }, 409);
+      }
+      const quoteBlock = await readBnbMainnetQuoteBlock();
+      const sourceAmountSats = quote.source.amountBaseUnits;
+      const result = await client.begin(async tx => {
+        const inserted = await tx`
+          INSERT INTO cross_chain_deposit_orders
+            (user_id,source_network_id,source_deposit_address,source_asset_id,
+             source_amount_sats,native_required_confirmations,target_symbol,
+             target_chain_id,bnb_recipient,quote_amount_out,min_amount_out,
+             quote_block_number,quote_valid_until,quote_route,status)
+          VALUES
+            (${user.id},'btc-mainnet-v10',${sourceAddress},'btc-native',
+             ${sourceAmountSats},6,${receiveAsset},56,${recipient},
+             ${quote.destination.amountBaseUnits},${quote.destination.amountBaseUnits},
+             ${quoteBlock},now()+interval '5 minutes',${tx.json({
+               quoteType:"user_fixed_rate",
+               fixedRate:quote.fixedRate,
+               source:quote.source,
+               destination:quote.destination,
+               destinationContract:asset.token_address,
+               destinationDecimals:asset.decimals,
+               destinationPayoutMode:asset.payout_mode,
+               quoteBlockNumber:quoteBlock,
+               executionEnabled:false
+             })},'awaiting_native_deposit')
+          RETURNING id,status,source_amount_sats::text AS source_amount_sats,
+            target_symbol,bnb_recipient,quote_amount_out::text AS quote_amount_out,
+            min_amount_out::text AS min_amount_out,quote_block_number,
+            quote_valid_until,created_at
+        `;
+        await tx`
+          INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data)
+          VALUES (${inserted[0].id},'quote_created',${tx.json({
+            quoteBlockNumber:quoteBlock,receiveAsset,
+            sourceAmountSats,recipientAddress:recipient,
+            rateType:"user_fixed_rate",automaticLock:false,
+            automaticPayout:false
+          })})
+        `;
+        return inserted[0];
+      });
+      return json({
+        order:result,
+        quote,
+        instructions:{depositEnabled:false,reason:"Deposit instructions remain disabled until the destination contract and funded inventory are independently verified and the source-chain deposit address is confirmed by the operator."},
+        executionEnabled:false,
+        automaticLock:false,
+        automaticPayout:false
+      },201);
     }
 
     if (path === "/api/account/cross-chain-deposits" && req.method === "GET") {
