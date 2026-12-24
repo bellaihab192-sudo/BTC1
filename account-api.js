@@ -196,7 +196,7 @@ export async function handleAccountRequest(req) {
       const signature = Buffer.from(signatureHex, "hex");
       const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
       if ("btc" + addressDigest !== address) return json({ error: "address does not match the supplied public key" }, 400);
-      const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1\\n" + user.id + "\\n" + nonce + "\\n" + address;
+      const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1|" + user.id + "|" + nonce + "|" + address;
       let validSignature = false;
       try {
         const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
