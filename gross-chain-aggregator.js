@@ -1,5 +1,6 @@
 const CHAIN_ID = "0x38";
 const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const BTCB_TOKEN = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
 const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const QUOTE_TOKENS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
@@ -68,17 +69,20 @@ export async function getGrossChainPancakeQuotes({
     rpc("eth_chainId", []), rpc("eth_blockNumber", [])
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
-  const [routerCode, tokenCode] = await Promise.all([
+  const [routerCode, tokenCode, btcbCode] = await Promise.all([
     rpc("eth_getCode", [V2_ROUTER, blockHex]),
-    rpc("eth_getCode", [BTC_TOKEN, blockHex])
+    rpc("eth_getCode", [BTC_TOKEN, blockHex]),
+    rpc("eth_getCode", [BTCB_TOKEN, blockHex])
   ]);
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
+  if (!btcbCode || btcbCode === "0x") fail("Configured BTCB token has no contract code on BNB Mainnet");
   const blockNumber = quantity(blockHex).toString();
   const wbnb = QUOTE_TOKENS[0];
   const usdt = QUOTE_TOKENS[1];
   const assets = {
     BTC: { symbol: "BTC", address: BTC_TOKEN },
+    BTCB: { symbol: "BTCB", address: BTCB_TOKEN },
     WBNB: wbnb,
     USDT: usdt
   };
@@ -92,17 +96,19 @@ export async function getGrossChainPancakeQuotes({
   } else {
     const input = assets[tokenInSymbol];
     const output = assets[tokenOutSymbol];
-    if (!input || !output || tokenInSymbol === tokenOutSymbol ||
-        !((tokenInSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenOutSymbol)) ||
-          (tokenOutSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenInSymbol)))) {
-      fail("only BTC/WBNB and BTC/USDT spot routes are supported", 400);
+    const bridgeAssets = ["BTC", "BTCB"];
+    const quoteAssets = ["WBNB", "USDT"];
+    const supportedPair = (bridgeAssets.includes(tokenInSymbol) && (bridgeAssets.includes(tokenOutSymbol) || quoteAssets.includes(tokenOutSymbol))) ||
+      (quoteAssets.includes(tokenInSymbol) && bridgeAssets.includes(tokenOutSymbol));
+    if (!input || !output || tokenInSymbol === tokenOutSymbol || !supportedPair) {
+      fail("supported routes are BTC/BTCB, BTC-or-BTCB/WBNB and BTC-or-BTCB/USDT", 400);
     }
     paths = [{ symbols: [tokenInSymbol, tokenOutSymbol], addresses: [input.address, output.address] }];
-    if (tokenInSymbol === "BTC" && tokenOutSymbol === "USDT") {
-      paths.push({ symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] });
+    if (quoteAssets.includes(tokenOutSymbol) && tokenOutSymbol === "USDT" && bridgeAssets.includes(tokenInSymbol)) {
+      paths.push({ symbols: [tokenInSymbol, "WBNB", "USDT"], addresses: [input.address, wbnb.address, usdt.address] });
     }
-    if (tokenInSymbol === "USDT" && tokenOutSymbol === "BTC") {
-      paths.push({ symbols: ["USDT", "WBNB", "BTC"], addresses: [usdt.address, wbnb.address, BTC_TOKEN] });
+    if (tokenInSymbol === "USDT" && bridgeAssets.includes(tokenOutSymbol)) {
+      paths.push({ symbols: ["USDT", "WBNB", tokenOutSymbol], addresses: [usdt.address, wbnb.address, output.address] });
     }
   }
   const quotes = [];
