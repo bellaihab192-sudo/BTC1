@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 
+function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
+
 function mockRpc(results) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
