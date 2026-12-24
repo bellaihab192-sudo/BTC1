@@ -152,6 +152,23 @@ export async function handleAccountRequest(req) {
       return json({ user });
     }
 
+    if (path === "/api/account/cross-chain-deposits" && req.method === "GET") {
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const rows = await client`
+        SELECT id, source_network_id, source_amount_sats::text AS source_amount_sats,
+               native_txid, native_block_height, native_confirmations,
+               native_required_confirmations, target_symbol, target_chain_id,
+               bnb_recipient, status, manual_approved, manual_approved_at,
+               bnb_tx_hash, created_at, updated_at
+          FROM cross_chain_deposit_orders
+         WHERE user_id = ${user.id}
+         ORDER BY created_at DESC
+         LIMIT 100
+      `;
+      return json({ orders: rows });
+    }
+
     if (path === "/api/account/logout" && req.method === "POST") {
       const token = cookieValue(req);
       if (token) await client`UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = ${await sha256(token)} AND revoked_at IS NULL`;
