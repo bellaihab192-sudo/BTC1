@@ -49,7 +49,7 @@ export async function syncNativeBtcDepositsOnce() {
     `SELECT id, user_id, source_deposit_address, source_amount_sats::text AS source_amount_sats,
             native_required_confirmations, native_txid, native_output_index, status
        FROM cross_chain_deposit_orders
-      WHERE status IN ('awaiting_native_deposit','native_detected')
+      WHERE status IN ('awaiting_native_deposit','native_detected','native_confirmed')
       ORDER BY created_at
       LIMIT $1`,
     [MAX_ORDERS_PER_TICK]
@@ -60,7 +60,44 @@ export async function syncNativeBtcDepositsOnce() {
 
   let detected = 0;
   let confirmed = 0;
+  let reorged = 0;
   for (const order of orders) {
+    // Re-check every previously confirmed deposit on every poll. A confirmed
+    // status is not a payout authorization; a changed/missing canonical tx
+    // freezes the order for manual reconciliation.
+    if (order.status === "native_confirmed") {
+      const prior = await nodeGet("/api/v1/tx?txid=" + encodeURIComponent(order.native_txid || ""));
+      const canonical = prior?.status === "confirmed" &&
+        String(prior.block_hash || "").toLowerCase() === String(order.native_block_hash || "").toLowerCase() &&
+        Number(prior.height) === Number(order.native_block_height);
+      const currentConfirmations = canonical ? tipHeight - Number(prior.height) + 1 : 0;
+      const requiredPrior = safeInt(order.native_required_confirmations, "required confirmations");
+      if (!canonical || currentConfirmations < requiredPrior) {
+        await client.begin(async tx => {
+          const [locked] = await tx.unsafe(
+            "SELECT id,status FROM cross_chain_deposit_orders WHERE id=$1 FOR UPDATE", [order.id]
+          );
+          if (!locked || locked.status !== "native_confirmed") return;
+          await tx.unsafe(
+            "UPDATE cross_chain_deposit_orders SET status='reorg_detected',native_confirmations=$1,updated_at=now() WHERE id=$2",
+            [currentConfirmations, order.id]
+          );
+          await tx.unsafe(
+            "INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data) VALUES($1,'reorg_detected',$2::jsonb)",
+            [order.id, JSON.stringify({txid:order.native_txid, previous_block_hash:order.native_block_hash,
+              previous_block_height:order.native_block_height, observed_status:prior?.status || "missing",
+              current_confirmations:currentConfirmations, required:requiredPrior})]
+          );
+        });
+        reorged++;
+      } else {
+        await client.unsafe(
+          "UPDATE cross_chain_deposit_orders SET native_confirmations=$1,updated_at=now() WHERE id=$2 AND status='native_confirmed'",
+          [currentConfirmations, order.id]
+        );
+      }
+      continue;
+    }
     const address = order.source_deposit_address;
     if (!/^btc[0-9a-f]{64}$/.test(address || "")) continue;
     const history = await nodeGet("/api/v1/wallet/history?address=" + encodeURIComponent(address));
@@ -121,20 +158,14 @@ export async function syncNativeBtcDepositsOnce() {
           [order.id,isFinal ? "native_confirmed" : "native_detected",
             JSON.stringify({txid,output_index:index,block_hash:blockHash,block_height:blockHeight,confirmations,required})]
         );
-        if (isFinal) {
-          await tx.unsafe("UPDATE cross_chain_deposit_orders SET status='settlement_queued',updated_at=now() WHERE id=$1", [order.id]);
-          await tx.unsafe("INSERT INTO cross_chain_settlement_jobs(deposit_order_id) VALUES($1) ON CONFLICT(deposit_order_id) DO NOTHING", [order.id]);
-          await tx.unsafe(
-            "INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data) VALUES($1,'settlement_queued',$2::jsonb)",
-            [order.id,JSON.stringify({txid,confirmations,required})]
-          );
-        }
+        // Deliberately stop at native_confirmed. An authenticated explicit
+        // user-approval endpoint must enqueue any BNB settlement.
       });
       if (isFinal) confirmed++;
       break;
     }
   }
-  return { networkId: NETWORK_ID, scannedOrders: orders.length, detected, confirmed, tipHeight };
+  return { networkId: NETWORK_ID, scannedOrders: orders.length, detected, confirmed, reorged, tipHeight };
 }
 
 export function startNativeBtcDepositObserverSync() {
