@@ -691,7 +691,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     status.textContent = "جارٍ تحميل بيانات التحويل من حسابك…";
     try {
       const [routeResponse, transferResponse] = await Promise.all([
-        fetch("/api/v1/exchange/bridge/routes?destinationNetworkId=bnb-smart-chain-mainnet", {cache:"no-store",credentials:"same-origin"}),
+        fetch("/api/v1/exchange/bridge/routes?destinationNetworkId=bnb-smart-chain", {cache:"no-store",credentials:"same-origin"}),
         fetch("/api/v1/exchange/bridge/transfers?limit=50", {cache:"no-store",credentials:"same-origin"})
       ]);
       if (routeResponse.status === 401 || transferResponse.status === 401) throw new Error("سجّل الدخول أولاً لعرض مسارات التحويل وسجلك.");
