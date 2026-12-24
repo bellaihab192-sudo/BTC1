@@ -55,6 +55,25 @@ async function sha256(value) {
   return Buffer.from(digest);
 }
 
+export async function verifyNativeDepositAddressProof({ userId, nonce, address, publicKeyHex, signatureHex }) {
+  if (typeof userId !== "string" || !userId ||
+      typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
+      typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
+      typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
+      typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
+  const publicKey = Buffer.from(publicKeyHex, "hex");
+  const signature = Buffer.from(signatureHex, "hex");
+  const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
+  if ("btc" + addressDigest !== address) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1|" + userId + "|" + nonce + "|" + address;
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, signature, new TextEncoder().encode(message));
+  } catch {
+    return false;
+  }
+}
+
 function setCookie(token, maxAge = SESSION_TTL_SECONDS) {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
@@ -186,23 +205,9 @@ export async function handleAccountRequest(req) {
       const body = await readJson(req);
       if (body.error) return json({ error: body.error }, 400);
       const { nonce, address, public_key: publicKeyHex, signature: signatureHex } = body;
-      if (typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
-          typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
-          typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
-          typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) {
-        return json({ error: "invalid address ownership proof fields" }, 400);
-      }
-      const publicKey = Buffer.from(publicKeyHex, "hex");
-      const signature = Buffer.from(signatureHex, "hex");
-      const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
-      if ("btc" + addressDigest !== address) return json({ error: "address does not match the supplied public key" }, 400);
-      const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1|" + user.id + "|" + nonce + "|" + address;
-      let validSignature = false;
-      try {
-        const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
-        validSignature = await crypto.subtle.verify({ name: "Ed25519" }, key, signature, new TextEncoder().encode(message));
-      } catch {}
-      if (!validSignature) return json({ error: "invalid wallet ownership signature" }, 400);
+      if (!(await verifyNativeDepositAddressProof({
+        userId: user.id, nonce, address, publicKeyHex, signatureHex
+      }))) return json({ error: "invalid native wallet ownership proof" }, 400);
       const nonceHash = await sha256(nonce);
       const result = await client.begin(async tx => {
         const challenges = await tx`
