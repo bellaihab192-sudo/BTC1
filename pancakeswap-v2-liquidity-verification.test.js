@@ -20,7 +20,7 @@ function mockRpc(results = {}) {
 
 describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
   test("rejects RPC endpoints outside BNB Mainnet", async () => {
-    const fetchImpl = mockRpc({ "eth_chainId:": "0x61" });
+    const fetchImpl = mockRpc({ "eth_chainId:": "0x61", "eth_blockNumber:": "0x123456" });
     await expect(readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", fetchImpl }))
       .rejects.toThrow("BNB Mainnet");
   });
