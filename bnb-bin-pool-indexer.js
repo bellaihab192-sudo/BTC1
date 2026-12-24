@@ -320,20 +320,28 @@ let workerStarted = false;
 let workerRunning = false;
 let workerPaused = false;
 let workerPauseReason = null;
+let workerBackoffMs = 30000;
+let workerNextAttemptAt = 0;
+
+export function isLogsRpcRateLimitedError(error) {
+  return /HTTP 429|too many requests|rate limit/i.test(String(error?.message || error || ""));
+}
 
 export function isPermanentLogsRpcError(error) {
   const message = String(error?.message || error || "");
-  return /HTTP (?:401|403|429)|minimum eth_getLogs range rejected|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
+  return /HTTP (?:401|403)|minimum eth_getLogs range rejected|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
 }
 
 export function startBnbBinPoolIndexer() {
   if (workerStarted || Bun.env.BNB_BIN_INDEXER_ENABLED !== "1") return;
   workerStarted = true;
   const tick = async () => {
-    if (workerRunning || workerPaused) return;
+    if (workerRunning || workerPaused || Date.now() < workerNextAttemptAt) return;
     workerRunning = true;
     try {
       const result = await advanceBnbBinPoolIndex();
+      workerBackoffMs = 30000;
+      workerNextAttemptAt = 0;
       console.log("BNB Mainnet BTC Bin history indexer batch:", {
         nextBlock: result.nextBlock,
         safeHead: result.safeHead,
@@ -343,7 +351,14 @@ export function startBnbBinPoolIndexer() {
       });
     } catch (error) {
       const message = error?.message || String(error);
-      if (isPermanentLogsRpcError(error)) {
+      if (isLogsRpcRateLimitedError(error)) {
+        workerNextAttemptAt = Date.now() + workerBackoffMs;
+        console.warn("BNB Mainnet BTC Bin indexer rate limited; retrying after backoff:", {
+          retryInMs: workerBackoffMs,
+          message
+        });
+        workerBackoffMs = Math.min(workerBackoffMs * 2, 5 * 60 * 1000);
+      } else if (isPermanentLogsRpcError(error)) {
         workerPaused = true;
         workerPauseReason = message;
         console.error("BNB Mainnet BTC Bin indexer paused; configure BNB_MAINNET_LOGS_RPC_URL with historical eth_getLogs access:", message);
