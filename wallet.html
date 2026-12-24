@@ -57,6 +57,7 @@ async function refreshAccount(){
  $('accountLogin').classList.toggle('hidden',accountAuthenticated);
  $('accountRegister').classList.toggle('hidden',accountAuthenticated);
  $('accountLogout').classList.toggle('hidden',!accountAuthenticated);
+ await loadCrossChainOrders();
  return accountAuthenticated;
 }
 async function loadCrossChainOrders(){
@@ -76,6 +77,22 @@ async function loadCrossChainOrders(){
    left.append(title,document.createElement('br'),meta);
    const approval=document.createElement('small');approval.textContent=order.manual_approved?'تم تسجيل موافقة يدوية':'لم تتم الموافقة اليدوية';
    right.append(approval);
+   if(order.status==='native_confirmed'&&!order.manual_approved){
+    const approve=document.createElement('button');approve.type='button';approve.className='btn secondary';approve.textContent='تأكيد موافقتي على هذا الطلب';
+    approve.onclick=async()=>{
+     if(!window.confirm('هل تؤكد موافقتك على هذا الطلب المحدد؟ لن يتم إرسال أي عملة إلى BNB بمجرد الموافقة.')){
+      return;
+     }
+     approve.disabled=true;status.textContent='جارٍ تسجيل الموافقة اليدوية…';
+     try{
+      const response=await fetch('/api/account/cross-chain-deposits/'+encodeURIComponent(order.id)+'/approve',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({confirm:true})});
+      const result=await response.json();if(!response.ok)throw Error(result.error||'تعذر تسجيل الموافقة');
+      status.textContent=result.settlementEnqueued===false?'سُجلت الموافقة. لم تُنشأ مهمة دفع ولم تُبث معاملة.':'تم التحديث.';
+      await loadCrossChainOrders();
+     }catch(error){status.textContent='فشل تسجيل الموافقة: '+error.message;approve.disabled=false}
+    };
+    right.append(document.createElement('br'),approve);
+   }
    if(order.bnb_tx_hash){const tx=document.createElement('small');tx.textContent=' · BNB TX: '+order.bnb_tx_hash.slice(0,14)+'…';right.append(tx)}
    row.append(left,right);box.append(row);
   }
