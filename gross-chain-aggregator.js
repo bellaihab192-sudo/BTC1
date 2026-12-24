@@ -3,7 +3,8 @@ const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const QUOTE_TOKENS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
-  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }
+  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" },
+  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c"}
 ]);
 const GET_AMOUNTS_OUT = "0xd06ca61f";
 
