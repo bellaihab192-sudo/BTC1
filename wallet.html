@@ -7,6 +7,7 @@
 <body><header><div class="brand"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="شعار Bitcoin" width="36" height="36"><span>BTC WALLET</span></div><span><a href="/swap">التبديل ↗</a> · <a href="/evm">شبكة EVM ↗</a></span></header><main>
 <h1>محفظة BTC الرسمية</h1>
 <div class="card" id="accountCard"><h3>حساب الموقع لتفويض الإرسال الخارجي</h3><p class="hint">يلزم تسجيل الدخول قبل بث معاملة Bitcoin Mainnet. جلسة الحساب محفوظة في Cookie آمنة؛ لا تضع رمز RPC أو QuickNode هنا.</p><label>البريد الإلكتروني</label><input id="accountEmail" type="email" autocomplete="username" placeholder="name@example.com"><label>كلمة المرور (12 حرفاً على الأقل عند إنشاء الحساب)</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="12" placeholder="كلمة المرور"><button id="accountLogin" class="btn">تسجيل الدخول</button> <button id="accountRegister" class="btn secondary">إنشاء حساب</button> <button id="accountLogout" class="btn secondary hidden">تسجيل الخروج</button><p id="accountStatus" class="status" role="status" aria-live="polite">جارٍ التحقق من جلسة الحساب…</p></div>
+<div class="card" id="crossChainLedger"><h3>طلبات القفل والتحويل إلى BNB Mainnet</h3><p class="hint">سجل الطلبات مرتبط بحسابك. لا يتم قفل أي كمية أو تحويلها تلقائياً. لا يظهر طلب جديد حتى إنشاء طلب موثّق بعنوان إيداع مخصص وعرض سعر صالح.</p><div id="crossChainOrders" class="hint">سجّل الدخول لعرض طلباتك.</div><button id="crossChainRefresh" class="btn secondary" type="button">تحديث سجل الطلبات</button><p class="status" id="crossChainStatus" role="status" aria-live="polite"></p></div>
 <p class="muted">محفظة غير احتجازية لعملة الشبكة الأصلية. تُنشأ المفاتيح وتُوقّع المعاملات داخل متصفحك ولا يُرسل المفتاح الخاص إلى العقدة.</p>
 <div id="setup" class="card"><h2>إنشاء محفظة جديدة</h2><p class="hint">إنشاء فوري بنقرة واحدة. يتم توليد المفتاح داخل متصفحك ولا يُرسل إلى الخادم. بعد الإنشاء يمكنك تنزيل نسخة احتياطية مشفرة لحماية الوصول إلى أموالك.</p><button id="create" class="btn">＋ إنشاء محفظة BTC الآن</button><p id="setupStatus" class="status" aria-live="polite"></p><div class="divider"></div><h3>استعادة محفظة موجودة</h3><label>ملف النسخة الاحتياطية المشفرة</label><input id="backupFile" type="file" accept="application/json"><input id="importPassword" type="password" placeholder="كلمة مرور النسخة الاحتياطية"><button id="import" class="btn secondary">استيراد المحفظة</button></div>
 <div id="wallet" class="hidden"><div class="card"><div class="muted">رصيد BTC على العقدة المتصلة</div><div class="balance" id="balance">— BTC</div><div class="hint" id="height"></div><div class="hint" id="confirmedBalance"></div><div class="hint" id="pendingInfo"></div><p class="status" id="balanceStatus" role="status" aria-live="polite">بانتظار قراءة الرصيد من العقدة…</p><div class="assetrow"><span>الشبكة</span><b>Bitcoin Mainnet</b></div><div class="assetrow"><span>الحفظ</span><b>مفتاح محلي</b></div><button id="refresh" class="btn secondary">تحديث الرصيد</button></div>
@@ -58,6 +59,30 @@ async function refreshAccount(){
  $('accountLogout').classList.toggle('hidden',!accountAuthenticated);
  return accountAuthenticated;
 }
+async function loadCrossChainOrders(){
+ const box=$('crossChainOrders'),status=$('crossChainStatus');
+ if(!accountAuthenticated){box.textContent='سجّل الدخول لعرض الطلبات المرتبطة بحسابك.';return}
+ status.textContent='جارٍ تحميل سجل الطلبات…';
+ try{
+  const r=await fetch('/api/account/cross-chain-deposits',{cache:'no-store',credentials:'same-origin'});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تحميل سجل الطلبات');
+  box.replaceChildren();
+  if(!Array.isArray(d.orders)||!d.orders.length){box.textContent='لا توجد طلبات قفل وتحويل مسجلة لهذا الحساب.';status.textContent='تم التحديث.';return}
+  for(const order of d.orders){
+   const row=document.createElement('div');row.className='assetrow';
+   const left=document.createElement('div'),right=document.createElement('div');
+   const title=document.createElement('b');title.textContent=(Number(order.source_amount_sats)/1e8).toFixed(8)+' BTC → '+order.target_symbol+' · BNB Mainnet';
+   const meta=document.createElement('small');meta.textContent='الحالة: '+order.status+' · التأكيدات: '+order.native_confirmations+'/'+order.native_required_confirmations+' · '+(order.native_txid||'بانتظار الإيداع');
+   left.append(title,document.createElement('br'),meta);
+   const approval=document.createElement('small');approval.textContent=order.manual_approved?'تم تسجيل موافقة يدوية':'لم تتم الموافقة اليدوية';
+   right.append(approval);
+   if(order.bnb_tx_hash){const tx=document.createElement('small');tx.textContent=' · BNB TX: '+order.bnb_tx_hash.slice(0,14)+'…';right.append(tx)}
+   row.append(left,right);box.append(row);
+  }
+  status.textContent='تم تحميل '+d.orders.length+' طلباً.';
+ }catch(e){status.textContent='تعذر تحميل السجل: '+e.message;box.textContent='لا يمكن عرض الطلبات حالياً.'}
+}
+$('crossChainRefresh').onclick=loadCrossChainOrders;
 async function accountAction(path){
  const email=$('accountEmail').value.trim(),password=$('accountPassword').value;
  $('accountStatus').textContent='جارٍ التحقق من بيانات الحساب…';
