@@ -14,6 +14,7 @@ on:
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
       - "migrations/019_bnb_bin_pool_historical_index.sql"
       - "migrations/021_manual_multichain_bnb_bridge.sql"
+      - "migrations/022_immutable_bridge_quote_snapshots.sql"
       - "bridge-service.js"
       - "bridge-service.test.js"
       - "bnb-bin-pool-indexer.js"
@@ -154,6 +155,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_manual_multichain_bnb_bridge.sql
+      - name: Apply immutable bridge quote snapshot schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_immutable_bridge_quote_snapshots.sql
+      - name: Reapply immutable bridge quote snapshot schema to verify idempotency
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_immutable_bridge_quote_snapshots.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
