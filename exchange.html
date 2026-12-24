@@ -114,16 +114,80 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم طلب عرض سعر بعد.</div>
   <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
 </section>
+<section class="panel" id="pancakePoolCreationPanel" style="margin-top:14px">
+  <h2>إنشاء أزواج BTC على PancakeSwap V2 — BNB Mainnet</h2>
+  <p class="muted">إنشاء عقود الأزواج الفارغة فقط: BTC/WBNB وBTC/USDT وBTC/BTCB. لا يتم إيداع توكنات أو إضافة سيولة تلقائياً؛ كل معاملة تتطلب موافقتك في المحفظة ورسوم الغاز على حسابك.</p>
+  <button type="button" class="tab active" id="createBtcPairsButton">إنشاء أزواج BTC الثلاثة</button>
+  <div id="createBtcPairsStatus" class="notice" role="status" aria-live="polite">لم يتم إرسال أي معاملة. يتطلب BNB Mainnet ومحفظة متصلة.</div>
+  <p class="muted" style="font-size:11px">Factory: 0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73 · BTC: 0x5542ba9116f2888615be7be1f082d712896ef047 · BTCB: 0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c</p>
+</section>
+<script>
+(() => {
+  const button=document.getElementById("createBtcPairsButton");
+  const status=document.getElementById("createBtcPairsStatus");
+  if(!button||!status)return;
+  const chainId="0x38",factory="0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
+  const btc="0x5542ba9116f2888615be7be1f082d712896ef047";
+  const assets=[
+    {symbol:"WBNB",address:"0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"},
+    {symbol:"USDT",address:"0x55d398326f99059ff775485246999027b3197955"},
+    {symbol:"BTCB",address:"0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c"}
+  ];
+  const word=a=>a.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+  const pairCall=a=>"0xe6a43905"+word(btc)+word(a);
+  async function waitReceipt(provider,hash){
+    for(let i=0;i<90;i++){
+      const receipt=await provider.request({method:"eth_getTransactionReceipt",params:[hash]});
+      if(receipt){if(receipt.status!=="0x1")throw Error("فشلت معاملة إنشاء الزوج: "+hash);return receipt;}
+      await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    throw Error("انتهت مهلة انتظار تأكيد "+hash+"؛ افحص BscScan.");
+  }
+  button.addEventListener("click",async()=>{
+    const provider=window.ethereum;
+    if(!provider?.request){status.textContent="اربط MetaMask أو Trust Wallet أولاً.";return;}
+    button.disabled=true;const results=[];
+    try{
+      const accounts=await provider.request({method:"eth_requestAccounts"});
+      if(!accounts?.[0])throw Error("لم يتم اختيار حساب.");
+      if(String(await provider.request({method:"eth_chainId"})).toLowerCase()!==chainId)throw Error("حوّل المحفظة إلى BNB Mainnet (56).");
+      const [factoryCode,btcCode]=await Promise.all([
+        provider.request({method:"eth_getCode",params:[factory,"latest"]}),
+        provider.request({method:"eth_getCode",params:[btc,"latest"]})
+      ]);
+      if(!factoryCode||factoryCode==="0x"||!btcCode||btcCode==="0x")throw Error("تعذر التحقق من Factory أو عقد BTC على BNB Mainnet.");
+      for(const asset of assets){
+        const code=await provider.request({method:"eth_getCode",params:[asset.address,"latest"]});
+        if(!code||code==="0x")throw Error("عقد "+asset.symbol+" غير منشور على BNB Mainnet.");
+        const existing=await provider.request({method:"eth_call",params:[{to:factory,data:pairCall(asset.address)},"latest"]});
+        if(!existing||existing==="0x"||BigInt(existing)===0n){
+          status.textContent="بانتظار توقيعك لإنشاء BTC/"+asset.symbol+"…";
+          const hash=await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:factory,data:"0xc9c65396"+word(btc)+word(asset.address)}]});
+          results.push("BTC/"+asset.symbol+" أُرسلت: "+hash);
+          status.textContent=results.join("\n");
+          await waitReceipt(provider,hash);
+          const pair=await provider.request({method:"eth_call",params:[{to:factory,data:pairCall(asset.address)},"latest"]});
+          if(!pair||pair==="0x"||BigInt(pair)===0n)throw Error("لم يظهر عنوان زوج BTC/"+asset.symbol+" بعد التأكيد.");
+          results[results.length-1]="BTC/"+asset.symbol+" أُنشئ: 0x"+pair.slice(-40);
+        }else results.push("BTC/"+asset.symbol+" موجود: 0x"+existing.slice(-40));
+        status.textContent=results.join("\n");
+      }
+      status.textContent=results.join("\n")+"\nانتهى فحص الأزواج. وجود Pair لا يعني وجود سيولة.";
+    }catch(error){status.textContent=(results.length?results.join("\n")+"\n":"")+"توقف التنفيذ: "+(error?.message||String(error));}
+    finally{button.disabled=false;}
+  });
+})();
+</script>
 <section class="panel" id="pancakeSwapExecutionPanel" style="margin-top:14px">
   <h2>تبديل BTC الرسمي على PancakeSwap V2 — BNB Mainnet</h2>
   <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC والسيولة وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
   <div class="notice">عملة BTC الرسمية على BNB: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
-  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTCB">BTCB</option></select>
   <label for="pancakeSwapAmount">كمية الإدخال</label>
   <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
   <label for="pancakeSwapOutput">الحصول على</label>
-  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option></select>
+  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option></select>
   <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
   <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
@@ -494,7 +558,8 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   const tokens = {
     BTC: { address: btcToken, decimals: null },
     WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
-    USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
+    USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 },
+    BTCB: { address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", decimals: 18 }
   };
   let prepared = null;
   const tokenDecimals = symbol => symbol === "BTC" ? window.__btcTokenDecimals : tokens[symbol].decimals;
