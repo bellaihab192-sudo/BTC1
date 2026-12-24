@@ -68,7 +68,10 @@ CREATE TABLE IF NOT EXISTS cross_chain_deposit_orders (
   status TEXT NOT NULL DEFAULT 'awaiting_native_deposit'
     CHECK (status IN ('awaiting_native_deposit','native_detected','native_confirmed',
       'settlement_queued','bnb_submitted','completed','expired','rejected',
-      'settlement_failed','refund_required','refunded')),
+      'settlement_failed','refund_required','refunded','reorg_detected')),
+  manual_approved BOOLEAN NOT NULL DEFAULT FALSE,
+  manual_approved_at TIMESTAMPTZ,
+  manual_approved_by UUID REFERENCES app_users(id),
   bnb_tx_hash TEXT UNIQUE CHECK (bnb_tx_hash IS NULL OR bnb_tx_hash ~ '^0x[0-9a-fA-F]{64}$'),
   bnb_block_number BIGINT CHECK (bnb_block_number IS NULL OR bnb_block_number > 0),
   bnb_confirmations INTEGER NOT NULL DEFAULT 0 CHECK (bnb_confirmations >= 0),
@@ -82,6 +85,8 @@ CREATE TABLE IF NOT EXISTS cross_chain_deposit_orders (
       AND native_block_height IS NOT NULL
       AND native_confirmations >= native_required_confirmations)),
   CHECK (status <> 'bnb_submitted' OR bnb_tx_hash IS NOT NULL),
+  CHECK ((manual_approved = FALSE AND manual_approved_at IS NULL AND manual_approved_by IS NULL) OR
+         (manual_approved = TRUE AND manual_approved_at IS NOT NULL AND manual_approved_by IS NOT NULL)),
   CHECK (status <> 'completed' OR (bnb_tx_hash IS NOT NULL AND completed_at IS NOT NULL))
 );
 
@@ -117,7 +122,7 @@ CREATE TABLE IF NOT EXISTS cross_chain_deposit_events (
   event_type TEXT NOT NULL CHECK (event_type IN (
     'quote_created','native_detected','native_confirmed','settlement_queued',
     'bnb_submitted','bnb_confirmed','expired','rejected','settlement_failed',
-    'refund_required','refunded','reorg_detected')),
+    'refund_required','refunded','reorg_detected','manual_approved')),
   event_data JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
