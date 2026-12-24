@@ -13,6 +13,14 @@ on:
       - "migrations/017_amm_pools_and_swaps.sql"
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
       - "migrations/019_bnb_bin_pool_historical_index.sql"
+      - "migrations/021_native_btc_to_bnb_deposit_settlement.sql"
+      - "migrations/022_native_btc_deposit_address_proofs.sql"
+      - "native-btc-bnb-conversion.js"
+      - "native-btc-bnb-conversion.test.js"
+      - "native-btc-deposit-observer.js"
+      - "native-btc-deposit-observer-worker.js"
+      - "account-api.test.js"
+      - "wallet.html"
       - "bnb-bin-pool-indexer.js"
       - "bnb-bin-pool-indexer.test.js"
       - "gross-chain-aggregator.js"
@@ -143,6 +151,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/019_bnb_bin_pool_historical_index.sql
+      - name: Apply manual native BTC to BNB deposit order schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_native_btc_to_bnb_deposit_settlement.sql
+      - name: Apply native BTC deposit address proof schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_native_btc_deposit_address_proofs.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
