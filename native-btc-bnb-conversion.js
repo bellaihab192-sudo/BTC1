@@ -18,7 +18,7 @@ function pow10(decimals) {
 }
 
 function parseUnits(value, decimals, field) {
-  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)) {
+  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(value)) {
     fail("invalid " + field);
   }
   const [whole, fraction = ""] = value.split(".");
@@ -40,7 +40,7 @@ function formatUnits(value, decimals) {
  */
 export function quoteNativeBtcToBnb({ amount, receiveAsset, sourceDecimals = SOURCE_DECIMALS } = {}) {
   const route = ROUTES[receiveAsset];
-  if (!route) fail("receiveAsset must be BNB, BTC, or USDT");
+  if (!route) fail("receiveAsset must be BNB, BTCB, or USDT");
   const sourceBaseUnits = parseUnits(amount, sourceDecimals, "source amount");
   if (sourceBaseUnits <= 0n) fail("source amount must be greater than zero");
 
