@@ -341,6 +341,9 @@ export async function handleAccountRequest(req) {
                destinationContract:asset.token_address,
                destinationDecimals:asset.decimals,
                destinationPayoutMode:asset.payout_mode,
+               inventoryHolder:asset.inventory_holder_address,
+               verifiedInventoryBaseUnits:asset.verified_inventory_base_units,
+               inventoryVerificationBlock:asset.inventory_verified_block,
                quoteBlockNumber:quoteBlock,
                executionEnabled:false
              })},'awaiting_native_deposit')
