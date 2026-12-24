@@ -169,6 +169,50 @@ export async function handleAccountRequest(req) {
       return json({ orders: rows });
     }
 
+    const approvalMatch = path.match(/^\/api\/account\/cross-chain-deposits\/([0-9a-f-]{36})\/approve$/i);
+    if (approvalMatch && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) {
+        return json({ error: "same-origin request required" }, 403);
+      }
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      if (body.confirm !== true) return json({ error: "explicit confirmation required" }, 400);
+      const orderId = approvalMatch[1];
+      const result = await client.begin(async tx => {
+        const rows = await tx`
+          SELECT id, status, manual_approved, quote_valid_until
+            FROM cross_chain_deposit_orders
+           WHERE id = ${orderId} AND user_id = ${user.id}
+           FOR UPDATE
+        `;
+        const order = rows[0];
+        if (!order) return { error: "order not found", status: 404 };
+        if (order.status !== "native_confirmed") {
+          return { error: "order is not natively confirmed and cannot be approved", status: 409 };
+        }
+        if (order.manual_approved) return { approved: true, alreadyApproved: true };
+        if (new Date(order.quote_valid_until).getTime() <= Date.now()) {
+          return { error: "quote expired; create a fresh quote before approval", status: 409 };
+        }
+        await tx`
+          UPDATE cross_chain_deposit_orders
+             SET manual_approved = TRUE, manual_approved_at = now(),
+                 manual_approved_by = ${user.id}, updated_at = now()
+           WHERE id = ${order.id}
+        `;
+        await tx`
+          INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data)
+          VALUES (${order.id},'manual_approved',${tx.json({user_id:user.id,approval_source:"authenticated_wallet_confirmation",settlement_enqueued:false})})
+        `;
+        return { approved: true, settlementEnqueued: false };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result);
+    }
+
     if (path === "/api/account/logout" && req.method === "POST") {
       const token = cookieValue(req);
       if (token) await client`UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = ${await sha256(token)} AND revoked_at IS NULL`;
