@@ -18,7 +18,7 @@ function pow10(decimals) {
 }
 
 function parseUnits(value, decimals, field) {
-  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(value)) {
+  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)) {
     fail("invalid " + field);
   }
   const [whole, fraction = ""] = value.split(".");
