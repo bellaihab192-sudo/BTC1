@@ -7,7 +7,14 @@
 <body><header><div class="brand"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="شعار Bitcoin" width="36" height="36"><span>BTC WALLET</span></div><span><a href="/swap">التبديل ↗</a> · <a href="/evm">شبكة EVM ↗</a></span></header><main>
 <h1>محفظة BTC الرسمية</h1>
 <div class="card" id="accountCard"><h3>حساب الموقع لتفويض الإرسال الخارجي</h3><p class="hint">يلزم تسجيل الدخول قبل بث معاملة Bitcoin Mainnet. جلسة الحساب محفوظة في Cookie آمنة؛ لا تضع رمز RPC أو QuickNode هنا.</p><label>البريد الإلكتروني</label><input id="accountEmail" type="email" autocomplete="username" placeholder="name@example.com"><label>كلمة المرور (12 حرفاً على الأقل عند إنشاء الحساب)</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="12" placeholder="كلمة المرور"><button id="accountLogin" class="btn">تسجيل الدخول</button> <button id="accountRegister" class="btn secondary">إنشاء حساب</button> <button id="accountLogout" class="btn secondary hidden">تسجيل الخروج</button><p id="accountStatus" class="status" role="status" aria-live="polite">جارٍ التحقق من جلسة الحساب…</p></div>
-<div class="card" id="crossChainLedger"><h3>طلبات القفل والتحويل إلى BNB Mainnet</h3><p class="hint">سجل الطلبات مرتبط بحسابك. لا يتم قفل أي كمية أو تحويلها تلقائياً. لا يظهر طلب جديد حتى إنشاء طلب موثّق بعنوان إيداع مخصص وعرض سعر صالح.</p><div id="crossChainOrders" class="hint">سجّل الدخول لعرض طلباتك.</div><button id="registerNativeDepositAddress" class="btn secondary" type="button">تسجيل عنوان محفظتي للإيداع</button><div id="nativeDepositAddresses" class="hint">لم يتم تسجيل عنوان إيداع بعد.</div><button id="crossChainRefresh" class="btn secondary" type="button">تحديث سجل الطلبات</button><p class="status" id="crossChainStatus" role="status" aria-live="polite"></p></div>
+<div class="card" id="crossChainLedger"><h3>طلبات القفل والتحويل إلى BNB Mainnet</h3><p class="hint">سجل الطلبات مرتبط بحسابك. لا يتم قفل أي كمية أو تحويلها تلقائياً. لا يظهر طلب جديد حتى إنشاء طلب موثّق بعنوان إيداع مخصص وعرض سعر صالح.</p><div id="crossChainOrders" class="hint">سجّل الدخول لعرض طلباتك.</div><button id="registerNativeDepositAddress" class="btn secondary" type="button">تسجيل عنوان محفظتي للإيداع</button><div id="nativeDepositAddresses" class="hint">لم يتم تسجيل عنوان إيداع بعد.</div>
+<label for="crossChainSourceAddress">عنوان المصدر على شبكتنا</label><select id="crossChainSourceAddress" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0"><option value="">سجّل عنوان المحفظة أولاً</option></select>
+<label for="crossChainAmount">كمية BTC المراد قفلها يدوياً</label><input id="crossChainAmount" inputmode="decimal" placeholder="مثال: 0.25">
+<label for="crossChainReceiveAsset">العملة المستلمة على BNB Mainnet</label><select id="crossChainReceiveAsset" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0"><option value="BTCB">BTCB</option><option value="BNB">BNB</option><option value="USDT">USDT</option></select>
+<label for="crossChainRecipient">عنوان محفظة الاستلام على BNB</label><input id="crossChainRecipient" autocomplete="off" placeholder="0x...">
+<button id="createCrossChainOrder" class="btn" type="button">إنشاء طلب وعرض الكمية المتوقعة</button>
+<div id="crossChainQuoteResult" class="hint" aria-live="polite"></div>
+<button id="crossChainRefresh" class="btn secondary" type="button">تحديث سجل الطلبات</button><p class="status" id="crossChainStatus" role="status" aria-live="polite"></p></div>
 <p class="muted">محفظة غير احتجازية لعملة الشبكة الأصلية. تُنشأ المفاتيح وتُوقّع المعاملات داخل متصفحك ولا يُرسل المفتاح الخاص إلى العقدة.</p>
 <div id="setup" class="card"><h2>إنشاء محفظة جديدة</h2><p class="hint">إنشاء فوري بنقرة واحدة. يتم توليد المفتاح داخل متصفحك ولا يُرسل إلى الخادم. بعد الإنشاء يمكنك تنزيل نسخة احتياطية مشفرة لحماية الوصول إلى أموالك.</p><button id="create" class="btn">＋ إنشاء محفظة BTC الآن</button><p id="setupStatus" class="status" aria-live="polite"></p><div class="divider"></div><h3>استعادة محفظة موجودة</h3><label>ملف النسخة الاحتياطية المشفرة</label><input id="backupFile" type="file" accept="application/json"><input id="importPassword" type="password" placeholder="كلمة مرور النسخة الاحتياطية"><button id="import" class="btn secondary">استيراد المحفظة</button></div>
 <div id="wallet" class="hidden"><div class="card"><div class="muted">رصيد BTC على العقدة المتصلة</div><div class="balance" id="balance">— BTC</div><div class="hint" id="height"></div><div class="hint" id="confirmedBalance"></div><div class="hint" id="pendingInfo"></div><p class="status" id="balanceStatus" role="status" aria-live="polite">بانتظار قراءة الرصيد من العقدة…</p><div class="assetrow"><span>الشبكة</span><b>Bitcoin Mainnet</b></div><div class="assetrow"><span>الحفظ</span><b>مفتاح محلي</b></div><button id="refresh" class="btn secondary">تحديث الرصيد</button></div>
@@ -100,6 +107,28 @@ async function loadCrossChainOrders(){
   status.textContent='تم تحميل '+d.orders.length+' طلباً.';
  }catch(e){status.textContent='تعذر تحميل السجل: '+e.message;box.textContent='لا يمكن عرض الطلبات حالياً.'}
 }
+
+async function createCrossChainOrder(){
+ const status=$('crossChainStatus'),result=$('crossChainQuoteResult'),button=$('createCrossChainOrder');
+ if(!accountAuthenticated){status.textContent='سجّل الدخول أولاً.';return}
+ const payload={
+  sourceAmount:$('crossChainAmount').value.trim(),
+  receiveAsset:$('crossChainReceiveAsset').value,
+  recipientAddress:$('crossChainRecipient').value.trim(),
+  sourceAddress:$('crossChainSourceAddress').value
+ };
+ if(!payload.sourceAmount||!payload.sourceAddress||!payload.recipientAddress){status.textContent='أدخل الكمية وعنوان المصدر وعنوان الاستلام.';return}
+ button.disabled=true;status.textContent='جارٍ التحقق من عقد BNB Mainnet وإنشاء سجل الطلب…';result.textContent='';
+ try{
+  const r=await fetch('/api/account/cross-chain-deposits',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error||'تعذر إنشاء الطلب');
+  result.textContent='رقم الطلب: '+d.order.id+' · الناتج المتوقع: '+d.quote.destination.amount+' '+d.quote.destination.symbol+' · صلاحية العرض حتى '+new Date(d.order.quote_valid_until).toLocaleString()+' · كتلة BNB: '+d.order.quote_block_number+'. لم يتم قفل أي رصيد ولم يتم إرسال أي معاملة. '+(d.instructions?.reason||'');
+  status.textContent='تم إنشاء سجل الطلب فقط. تعليمات الإيداع والدفع ما زالت معطلة حتى التحقق من العقد والاحتياطي.';
+  await loadCrossChainOrders();
+ }catch(e){status.textContent=e.message;result.textContent='لم يتم إنشاء طلب أو قفل أموال.'}
+ finally{button.disabled=false}
+}
 async function loadNativeDepositAddresses(){
  const box=$('nativeDepositAddresses');
  if(!accountAuthenticated){box.textContent='سجّل الدخول لربط عنوان المحفظة.';return}
@@ -107,12 +136,17 @@ async function loadNativeDepositAddresses(){
   const r=await fetch('/api/account/native-btc-deposit-addresses',{cache:'no-store',credentials:'same-origin'});
   const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تحميل عناوين الإيداع');
   box.replaceChildren();
-  if(!Array.isArray(d.addresses)||!d.addresses.length){box.textContent='لا يوجد عنوان محفظة مسجل لهذا الحساب.';return}
+  const sourceSelect=$('crossChainSourceAddress');sourceSelect.replaceChildren();
+  if(!Array.isArray(d.addresses)||!d.addresses.length){
+   box.textContent='لا يوجد عنوان محفظة مسجل لهذا الحساب.';
+   sourceSelect.add(new Option('سجّل عنوان المحفظة أولاً',''));return
+  }
   for(const item of d.addresses){
    const line=document.createElement('div');line.className='assetrow';
    const label=document.createElement('b');label.textContent='Bitcoin Mainnet V31 · '+item.network_id;
    const value=document.createElement('code');value.textContent=item.address;value.className='addr';
    line.append(label,value);box.append(line);
+   sourceSelect.add(new Option(item.address,item.address));
   }
  }catch(e){box.textContent='تعذر تحميل العناوين: '+e.message}
 }
@@ -137,6 +171,7 @@ async function registerNativeDepositAddress(){
  finally{button.disabled=false}
 }
 $('registerNativeDepositAddress').onclick=registerNativeDepositAddress;
+$('createCrossChainOrder').onclick=createCrossChainOrder;
 $('crossChainRefresh').onclick=loadCrossChainOrders;
 async function accountAction(path){
  const email=$('accountEmail').value.trim(),password=$('accountPassword').value;
