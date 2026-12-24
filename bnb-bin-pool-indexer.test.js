@@ -29,6 +29,8 @@ describe("BNB logs RPC failure handling", () => {
   test("pauses on permanent archive/log endpoint denial and rate limiting", () => {
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 403"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error('eth_getLogs RPC error {"code":-32005,"message":"limit exceeded"}'))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("limit exceeded"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("Archive requests require a personal token"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 502"))).toBe(false);
   });
