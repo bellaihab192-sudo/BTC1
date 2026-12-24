@@ -15,6 +15,9 @@ on:
       - "migrations/019_bnb_bin_pool_historical_index.sql"
       - "migrations/020_native_btc_amm_pair_catalog.sql"
       - "migrations/021_native_btc_to_bnb_deposit_settlement.sql"
+      - "migrations/022_native_btc_deposit_address_proofs.sql"
+      - "wallet.html"
+      - "account-api.test.js"
       - "native-btc-deposit-observer.js"
       - "native-btc-deposit-observer-worker.js"
       - "bnb-bin-pool-indexer.js"
@@ -155,6 +158,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/021_native_btc_to_bnb_deposit_settlement.sql
+      - name: Apply non-custodial native BTC address proof schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_native_btc_deposit_address_proofs.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
