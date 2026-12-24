@@ -106,10 +106,39 @@ async function rpc(method, params, endpoint = RPC_URL) {
   });
   if (!response.ok) throw new Error("BNB RPC returned HTTP " + response.status);
   const payload = await response.json();
-  if (payload?.id !== 1 || payload?.error || !Object.hasOwn(payload || {}, "result")) {
+  if (payload?.error) {
+    throw new Error("BNB RPC " + method + " error " + JSON.stringify(payload.error));
+  }
+  if (payload?.id !== 1 || !Object.hasOwn(payload || {}, "result")) {
     throw new Error("BNB RPC returned an invalid " + method + " response");
   }
   return payload.result;
+}
+
+function hexQuantity(value) {
+  return "0x" + BigInt(value).toString(16);
+}
+
+async function fetchLogsAdaptive(filter, depth = 0) {
+  try {
+    const result = await rpc("eth_getLogs", [filter], LOGS_RPC_URL);
+    if (!Array.isArray(result)) throw new Error("BNB RPC returned a non-array eth_getLogs result");
+    return result;
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    const rangeLimited = /HTTP 413|(?:code\\s*[:=]\\s*)?-32005|limit exceeded|response size|too many results/i.test(message);
+    const from = BigInt(filter.fromBlock);
+    const to = BigInt(filter.toBlock);
+    if (!rangeLimited) throw error;
+    if (from >= to || depth >= 32) {
+      throw new Error("minimum eth_getLogs range rejected by BNB RPC: " + message);
+    }
+
+    const midpoint = from + (to - from) / 2n;
+    const left = await fetchLogsAdaptive({ ...filter, toBlock: hexQuantity(midpoint) }, depth + 1);
+    const right = await fetchLogsAdaptive({ ...filter, fromBlock: hexQuantity(midpoint + 1n) }, depth + 1);
+    return [...left, ...right];
+  }
 }
 
 async function blockHashAt(height) {
@@ -189,7 +218,8 @@ async function scanOnce() {
     const end = cursor + MAX_BLOCKS_PER_BATCH - 1n < safeHead
       ? cursor + MAX_BLOCKS_PER_BATCH - 1n : safeHead;
     const filters = buildBtcBinInitializeFilters(cursor, end);
-    const [currency0Logs, currency1Logs] = await Promise.all(filters.map(filter => rpc("eth_getLogs", [filter], LOGS_RPC_URL)));
+    const currency0Logs = await fetchLogsAdaptive(filters[0]);
+    const currency1Logs = await fetchLogsAdaptive(filters[1]);
     if (!Array.isArray(currency0Logs) || !Array.isArray(currency1Logs) ||
         currency0Logs.length + currency1Logs.length > 10000) {
       throw new Error("BNB RPC returned an invalid or oversized BTC Bin log batch");
