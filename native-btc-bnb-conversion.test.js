@@ -10,11 +10,11 @@ describe("manual native BTC to BNB conversion quotes", () => {
     expect(quote.status).toBe("quote_only");
   });
 
-  test("quotes the official BTC token at 1:1 without treating BTCB as the same asset", () => {
-    const quote = quoteNativeBtcToBnb({ amount: "3", receiveAsset: "BTC" });
+  test("quotes Binance-Peg BTCB at 1:1 as a distinct BNB Mainnet asset", () => {
+    const quote = quoteNativeBtcToBnb({ amount: "3", receiveAsset: "BTCB" });
     expect(quote.destination.amount).toBe("3");
-    expect(quote.destination.assetKey).toBe("bsc:erc20:BTC");
-    expect(quote.destination.assetKey).not.toBe("bsc:erc20:BTCB");
+    expect(quote.destination.assetKey).toBe("bsc:erc20:BTCB");
+    expect(quote.destination.chainId).toBe(56);
   });
 
   test("applies 4600 USDT per native BTC", () => {
@@ -23,7 +23,7 @@ describe("manual native BTC to BNB conversion quotes", () => {
   });
 
   test("rejects invalid assets, zero amounts, and excess native precision", () => {
-    expect(() => quoteNativeBtcToBnb({ amount: "1", receiveAsset: "BTCB" })).toThrow("receiveAsset");
+    expect(() => quoteNativeBtcToBnb({ amount: "1", receiveAsset: "BTC" })).toThrow("receiveAsset");
     expect(() => quoteNativeBtcToBnb({ amount: "0", receiveAsset: "BNB" })).toThrow("greater than zero");
     expect(() => quoteNativeBtcToBnb({ amount: "0.000000001", receiveAsset: "BNB" })).toThrow("precision");
   });
