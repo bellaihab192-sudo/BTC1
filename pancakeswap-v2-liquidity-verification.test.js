@@ -37,12 +37,12 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     });
     expect(status.chainId).toBe(56);
     expect(status.tokenContractCodePresent).toBe(true);
-    expect(status.pairs).toHaveLength(2);
+    expect(status.pairs).toHaveLength(4);
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
     const codeChecks = fetchImpl.calls.filter(call => call.method === "eth_getCode");
-    expect(codeChecks).toHaveLength(2);
+    expect(codeChecks).toHaveLength(3);
     expect(codeChecks.every(call => call.params[1] === "0x123456")).toBe(true);
   });
 
@@ -56,6 +56,30 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
       rpcUrl: "https://rpc.example", fetchImpl
     });
     expect(status.tokenContractCodePresent).toBe(false);
+    expect(status.externalPoolLiquidityVerified).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
+  });
+
+  test("reports BTC and BTCB pools separately and never marks missing BTCB as verified", async () => {
+    const fetchImpl = async (_url, init) => {
+      const request = JSON.parse(init.body);
+      let result;
+      if (request.method === "eth_chainId") result = "0x38";
+      else if (request.method === "eth_blockNumber") result = "0x123456";
+      else if (request.method === "eth_getCode") {
+        const address = request.params[0].toLowerCase();
+        result = address === "0x7130d2a12b9bcbbfae4f2634d864a1ee1ce3ead9c" ? "0x" : "0x6001";
+      } else if (request.method === "eth_call" && request.params[0].data.startsWith("0xe6a43905")) {
+        result = "0x" + "0".repeat(64);
+      } else if (request.method === "eth_call" && request.params[0].data === "0x313ce567") {
+        result = "0x" + word(8);
+      } else throw new Error("unexpected RPC method " + request.method);
+      return Response.json({jsonrpc:"2.0",id:request.id,result});
+    };
+    const status = await readPancakeV2LiquidityStatus({rpcUrl:"https://rpc.example",fetchImpl});
+    expect(status.tokens.find(token => token.symbol === "BTC").contractCodePresent).toBe(true);
+    expect(status.tokens.find(token => token.symbol === "BTCB").contractCodePresent).toBe(false);
+    expect(status.pairs.filter(pair => pair.tokenSymbol === "BTCB").every(pair => !pair.liquidityVerified)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
