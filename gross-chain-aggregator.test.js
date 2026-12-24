@@ -30,7 +30,8 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
     expect(result.chainId).toBe(56);
-    expect(result.routes).toHaveLength(3);
+    expect(result.routes).toHaveLength(4);
+    expect(result.routes.map(route => route.path.join("/")).sort()).toEqual(["BTC/BTCB", "BTC/USDT", "BTC/WBNB", "BTC/WBNB/USDT"]);
     expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
     expect(result.bestRoute).not.toBeNull();
     expect(result.crossChainRoutesEnabled).toBe(false);
@@ -40,7 +41,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(codeChecks).toHaveLength(2);
     expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(3);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(4);
     const ethCalls = calls.filter(call => call.method === "eth_call");
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
     for (const call of ethCalls) {
@@ -53,7 +54,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
   test("keeps valid routes when one pool cannot return a quote", async () => {
     const { fetchImpl } = mockRpc({ failRouteIndex: 1 });
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
-    expect(result.routes).toHaveLength(2);
+    expect(result.routes).toHaveLength(3);
     expect(result.failedRoutes).toHaveLength(1);
     expect(result.bestRoute).not.toBeNull();
     expect(result.tradingEnabled).toBe(false);
@@ -81,12 +82,29 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes.every(route => route.path[0] === "USDT" && route.path.at(-1) === "BTC")).toBe(true);
     expect(result.routes.some(route => route.path.join("/") === "USDT/WBNB/BTC")).toBe(true);
   });
+  test("quotes BTC/BTCB in both directions on BNB Mainnet", async () => {
+    const { fetchImpl } = mockRpc();
+    const forward = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTC", tokenOutSymbol: "BTCB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(forward.routes).toHaveLength(1);
+    expect(forward.routes[0].path).toEqual(["BTC", "BTCB"]);
+    expect(forward.routes[0].tokenPath[1].toLowerCase()).toBe("0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c");
+    const reverse = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTCB", tokenOutSymbol: "BTC",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(reverse.routes).toHaveLength(1);
+    expect(reverse.routes[0].path).toEqual(["BTCB", "BTC"]);
+    expect(reverse.tradingEnabled).toBe(false);
+  });
   test("rejects unsupported or identical spot assets", async () => {
     const { fetchImpl } = mockRpc();
     await expect(getGrossChainPancakeQuotes({
       amountInBaseUnits: "1000", tokenInSymbol: "USDT", tokenOutSymbol: "WBNB",
       rpcUrl: "https://rpc.example", fetchImpl
-    })).rejects.toThrow("only BTC/WBNB and BTC/USDT");
+    })).rejects.toThrow("only BTC/WBNB, BTC/USDT and BTC/BTCB");
     await expect(getGrossChainPancakeQuotes({
       amountInBaseUnits: "1000", tokenInSymbol: "BTC", tokenOutSymbol: "BTC",
       rpcUrl: "https://rpc.example", fetchImpl
