@@ -117,7 +117,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     await expect(getGrossChainPancakeQuotes({
       amountInBaseUnits: "1000", tokenInSymbol: "BTC", tokenOutSymbol: "BTC",
       rpcUrl: "https://rpc.example", fetchImpl
-    })).rejects.toThrow("only BTC/WBNB and BTC/USDT");
+    })).rejects.toThrow("supported routes are BTC/BTCB");
   });
   test("fails closed when the configured BTC token has no Mainnet contract code", async () => {
     const { fetchImpl } = mockRpc({ tokenCode: "0x" });
