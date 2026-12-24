@@ -1,0 +1,152 @@
+import postgres from "postgres";
+
+const DATABASE_URL = Bun.env.DATABASE_URL || "";
+const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
+const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
+const NETWORK_ID = "btc-mainnet-v10";
+const ASSET_ID = "btc:native";
+const GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
+const POLL_MS = 15000;
+const MAX_ORDERS_PER_TICK = 250;
+
+let sql;
+let started = false;
+let running = false;
+
+function db() {
+  if (!DATABASE_URL) throw new Error("DATABASE_URL is required for native BTC deposit observation");
+  if (!sql) sql = postgres(DATABASE_URL, { max: 2, idle_timeout: 15, connect_timeout: 10 });
+  return sql;
+}
+
+async function nodeGet(path) {
+  const headers = { accept: "application/json" };
+  if (NODE_TOKEN) headers["x-token"] = NODE_TOKEN;
+  const response = await fetch(NODE_URL + path, { headers, signal: AbortSignal.timeout(12000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("native BTC node HTTP " + response.status + " at " + path);
+  return response.json();
+}
+
+function validTxid(value) { return typeof value === "string" && /^[0-9a-f]{64}$/.test(value); }
+function safeInt(value, label) {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error("invalid " + label);
+  return n;
+}
+
+// Read-only scanner for the project's own native BTC Mainnet. It never scans
+// Bitcoin Core Mainnet and never signs, broadcasts, credits balances or pays out.
+export async function syncNativeBtcDepositsOnce() {
+  const client = db();
+  const identity = await nodeGet("/api/v1/network/identity");
+  if (!identity || identity.chain_id !== NETWORK_ID || identity.asset_id !== ASSET_ID ||
+      identity.symbol !== "BTC" || String(identity.genesis_hash || "").toLowerCase() !== GENESIS_HASH ||
+      identity.network_status !== "mainnet_active") {
+    throw new Error("native node identity/genesis/readiness is not verified for native BTC Mainnet");
+  }
+  const orders = await client.unsafe(
+    `SELECT id, user_id, source_deposit_address, source_amount_sats::text AS source_amount_sats,
+            native_required_confirmations, native_txid, native_output_index, status
+       FROM cross_chain_deposit_orders
+      WHERE status IN ('awaiting_native_deposit','native_detected')
+      ORDER BY created_at
+      LIMIT $1`,
+    [MAX_ORDERS_PER_TICK]
+  );
+  const tip = await nodeGet("/api/v1/node/status");
+  const tipHeight = safeInt(tip?.height, "native node tip height");
+  if (tip?.network_id !== NETWORK_ID || !tip?.tip_hash) throw new Error("native node canonical tip is unavailable");
+
+  let detected = 0;
+  let confirmed = 0;
+  for (const order of orders) {
+    const address = order.source_deposit_address;
+    if (!/^btc[0-9a-f]{64}$/.test(address || "")) continue;
+    const history = await nodeGet("/api/v1/wallet/history?address=" + encodeURIComponent(address));
+    if (!history || history.network_id !== NETWORK_ID || history.address !== address || !Array.isArray(history.transactions)) continue;
+
+    for (const item of history.transactions) {
+      if (!validTxid(item.txid)) continue;
+      const txView = await nodeGet("/api/v1/tx?txid=" + encodeURIComponent(item.txid));
+      if (!txView?.transaction || !["pending","confirmed"].includes(txView.status)) continue;
+      const outputs = txView.transaction.outputs;
+      if (!Array.isArray(outputs)) continue;
+      const matches = outputs.map((output, index) => ({ output, index })).filter(({output}) =>
+        output?.address === address &&
+        (!output.asset_id || output.asset_id === ASSET_ID) &&
+        String(output.value) === String(order.source_amount_sats)
+      );
+      if (matches.length !== 1) continue;
+      const { index } = matches[0];
+      const txid = item.txid.toLowerCase();
+      if (txView.status === "pending") {
+        await client.begin(async tx => {
+          const [locked] = await tx.unsafe("SELECT id,status,native_txid,native_output_index FROM cross_chain_deposit_orders WHERE id=$1 FOR UPDATE", [order.id]);
+          if (!locked || !["awaiting_native_deposit","native_detected"].includes(locked.status)) return;
+          if (locked.native_txid && (locked.native_txid !== txid || locked.native_output_index !== index)) return;
+          await tx.unsafe(
+            "UPDATE cross_chain_deposit_orders SET native_txid=$1,native_output_index=$2,status='native_detected',updated_at=now() WHERE id=$3",
+            [txid,index,order.id]
+          );
+          await tx.unsafe(
+            "INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data) VALUES($1,'native_detected',$2::jsonb)",
+            [order.id,JSON.stringify({txid,output_index:index,source:"native-v31-wallet-history",confirmed:false})]
+          );
+        });
+        detected++;
+        break;
+      }
+
+      const blockHeight = safeInt(txView.height, "native transaction block height");
+      const blockHash = String(txView.block_hash || "").toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(blockHash) || blockHeight > tipHeight) continue;
+      const confirmations = tipHeight - blockHeight + 1;
+      const required = safeInt(order.native_required_confirmations, "required confirmations");
+      const isFinal = confirmations >= required;
+      await client.begin(async tx => {
+        const [locked] = await tx.unsafe("SELECT id,status,native_txid,native_output_index FROM cross_chain_deposit_orders WHERE id=$1 FOR UPDATE", [order.id]);
+        if (!locked || !["awaiting_native_deposit","native_detected"].includes(locked.status)) return;
+        if (locked.native_txid && (locked.native_txid !== txid || locked.native_output_index !== index)) return;
+        const nextStatus = isFinal ? "native_confirmed" : "native_detected";
+        await tx.unsafe(
+          `UPDATE cross_chain_deposit_orders
+              SET native_txid=$1,native_output_index=$2,native_block_hash=$3,native_block_height=$4,
+                  native_confirmations=$5,status=$6,updated_at=now()
+            WHERE id=$7`,
+          [txid,index,blockHash,blockHeight,confirmations,nextStatus,order.id]
+        );
+        await tx.unsafe(
+          "INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data) VALUES($1,$2,$3::jsonb)",
+          [order.id,isFinal ? "native_confirmed" : "native_detected",
+            JSON.stringify({txid,output_index:index,block_hash:blockHash,block_height:blockHeight,confirmations,required})]
+        );
+        if (isFinal) {
+          await tx.unsafe("UPDATE cross_chain_deposit_orders SET status='settlement_queued',updated_at=now() WHERE id=$1", [order.id]);
+          await tx.unsafe("INSERT INTO cross_chain_settlement_jobs(deposit_order_id) VALUES($1) ON CONFLICT(deposit_order_id) DO NOTHING", [order.id]);
+          await tx.unsafe(
+            "INSERT INTO cross_chain_deposit_events(deposit_order_id,event_type,event_data) VALUES($1,'settlement_queued',$2::jsonb)",
+            [order.id,JSON.stringify({txid,confirmations,required})]
+          );
+        }
+      });
+      if (isFinal) confirmed++;
+      break;
+    }
+  }
+  return { networkId: NETWORK_ID, scannedOrders: orders.length, detected, confirmed, tipHeight };
+}
+
+export function startNativeBtcDepositObserverSync() {
+  if (started || Bun.env.NATIVE_BTC_DEPOSIT_OBSERVER_ENABLED !== "true") return;
+  started = true;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try { await syncNativeBtcDepositsOnce(); }
+    catch (error) { console.error("Native BTC deposit observer sync failed:", error?.message || String(error)); }
+    finally { running = false; }
+  };
+  void tick();
+  setInterval(tick, POLL_MS);
+}
