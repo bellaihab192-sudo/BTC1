@@ -3,7 +3,8 @@ const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const QUOTE_TOKENS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
-  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }
+  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" },
+  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c" }
 ]);
 const GET_AMOUNTS_OUT = "0xd06ca61f";
 
@@ -77,25 +78,28 @@ export async function getGrossChainPancakeQuotes({
   const blockNumber = quantity(blockHex).toString();
   const wbnb = QUOTE_TOKENS[0];
   const usdt = QUOTE_TOKENS[1];
+  const btcb = QUOTE_TOKENS[2];
   const assets = {
     BTC: { symbol: "BTC", address: BTC_TOKEN },
     WBNB: wbnb,
-    USDT: usdt
+    USDT: usdt,
+    BTCB: btcb
   };
   let paths;
   if (tokenInSymbol === undefined && tokenOutSymbol === undefined) {
     paths = [
       { symbols: ["BTC", "WBNB"], addresses: [BTC_TOKEN, wbnb.address] },
       { symbols: ["BTC", "USDT"], addresses: [BTC_TOKEN, usdt.address] },
+      { symbols: ["BTC", "BTCB"], addresses: [BTC_TOKEN, btcb.address] },
       { symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] }
     ];
   } else {
     const input = assets[tokenInSymbol];
     const output = assets[tokenOutSymbol];
     if (!input || !output || tokenInSymbol === tokenOutSymbol ||
-        !((tokenInSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenOutSymbol)) ||
-          (tokenOutSymbol === "BTC" && ["WBNB", "USDT"].includes(tokenInSymbol)))) {
-      fail("only BTC/WBNB and BTC/USDT spot routes are supported", 400);
+        !((tokenInSymbol === "BTC" && ["WBNB", "USDT", "BTCB"].includes(tokenOutSymbol)) ||
+          (tokenOutSymbol === "BTC" && ["WBNB", "USDT", "BTCB"].includes(tokenInSymbol)))) {
+      fail("only BTC/WBNB, BTC/USDT and BTC/BTCB spot routes are supported", 400);
     }
     paths = [{ symbols: [tokenInSymbol, tokenOutSymbol], addresses: [input.address, output.address] }];
     if (tokenInSymbol === "BTC" && tokenOutSymbol === "USDT") {
