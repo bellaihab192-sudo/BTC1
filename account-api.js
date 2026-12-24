@@ -152,6 +152,89 @@ export async function handleAccountRequest(req) {
       return json({ user });
     }
 
+    if (path === "/api/account/native-btc-deposit-addresses" && req.method === "GET") {
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const rows = await client`
+        SELECT id, network_id, address, status, created_at
+          FROM native_btc_deposit_addresses
+         WHERE user_id = ${user.id} AND status = 'active'
+         ORDER BY created_at DESC
+      `;
+      return json({ addresses: rows });
+    }
+
+    if (path === "/api/account/native-btc-deposit-addresses/challenge" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      const nonceHash = await sha256(nonce);
+      await client`
+        INSERT INTO native_btc_deposit_address_challenges(user_id, nonce_hash, expires_at)
+        VALUES (${user.id}, ${nonceHash}, now() + interval '5 minutes')
+      `;
+      return json({ networkId: "btc-mainnet-v10", nonce, expiresInSeconds: 300 });
+    }
+
+    if (path === "/api/account/native-btc-deposit-addresses/register" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const { nonce, address, public_key: publicKeyHex, signature: signatureHex } = body;
+      if (typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
+          typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
+          typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
+          typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) {
+        return json({ error: "invalid address ownership proof fields" }, 400);
+      }
+      const publicKey = Buffer.from(publicKeyHex, "hex");
+      const signature = Buffer.from(signatureHex, "hex");
+      const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
+      if ("btc" + addressDigest !== address) return json({ error: "address does not match the supplied public key" }, 400);
+      const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1\\n" + user.id + "\\n" + nonce + "\\n" + address;
+      let validSignature = false;
+      try {
+        const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+        validSignature = await crypto.subtle.verify({ name: "Ed25519" }, key, signature, new TextEncoder().encode(message));
+      } catch {}
+      if (!validSignature) return json({ error: "invalid wallet ownership signature" }, 400);
+      const nonceHash = await sha256(nonce);
+      const result = await client.begin(async tx => {
+        const challenges = await tx`
+          SELECT id FROM native_btc_deposit_address_challenges
+           WHERE user_id = ${user.id} AND nonce_hash = ${nonceHash}
+             AND used_at IS NULL AND expires_at > now()
+           FOR UPDATE
+        `;
+        if (!challenges[0]) return { error: "challenge expired, missing or already used", status: 409 };
+        const existing = await tx`
+          SELECT user_id FROM native_btc_deposit_addresses
+           WHERE address = ${address} FOR UPDATE
+        `;
+        if (existing[0] && existing[0].user_id !== user.id) {
+          return { error: "address is already registered to another account", status: 409 };
+        }
+        if (!existing[0]) {
+          await tx`
+            INSERT INTO native_btc_deposit_addresses(user_id, network_id, address)
+            VALUES (${user.id}, 'btc-mainnet-v10', ${address})
+          `;
+        }
+        await tx`
+          UPDATE native_btc_deposit_address_challenges SET used_at = now()
+           WHERE id = ${challenges[0].id}
+        `;
+        return { registered: true, address, networkId: "btc-mainnet-v10", custody: "non_custodial" };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result, 201);
+    }
+
     if (path === "/api/account/cross-chain-deposits" && req.method === "GET") {
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
