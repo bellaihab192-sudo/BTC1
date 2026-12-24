@@ -14,6 +14,8 @@ on:
       - "migrations/018_require_launched_mainnet_for_reserve.sql"
       - "migrations/019_bnb_bin_pool_historical_index.sql"
       - "migrations/021_manual_multichain_bnb_bridge.sql"
+      - "bridge-service.js"
+      - "bridge-service.test.js"
       - "bnb-bin-pool-indexer.js"
       - "bnb-bin-pool-indexer.test.js"
       - "gross-chain-aggregator.js"
