@@ -31,7 +31,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
     expect(result.chainId).toBe(56);
-    expect(result.routes).toHaveLength(3);
+    expect(result.routes).toHaveLength(6);
     expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
     expect(result.bestRoute).not.toBeNull();
     expect(result.crossChainRoutesEnabled).toBe(false);
@@ -42,7 +42,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === BTCB && call.params[1] === "0x123")).toBe(true);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(3);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(6);
     const ethCalls = calls.filter(call => call.method === "eth_call");
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
     for (const call of ethCalls) {
@@ -55,10 +55,19 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
   test("keeps valid routes when one pool cannot return a quote", async () => {
     const { fetchImpl } = mockRpc({ failRouteIndex: 1 });
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
-    expect(result.routes).toHaveLength(2);
+    expect(result.routes).toHaveLength(5);
     expect(result.failedRoutes).toHaveLength(1);
     expect(result.bestRoute).not.toBeNull();
     expect(result.tradingEnabled).toBe(false);
+  });
+  test("includes BTCB routes in default quote discovery", async () => {
+    const { fetchImpl } = mockRpc();
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes.some(route => route.path.join("/") === "BTCB/WBNB")).toBe(true);
+    expect(result.routes.some(route => route.path.join("/") === "BTCB/USDT")).toBe(true);
+    expect(result.routes.some(route => route.path.join("/") === "BTCB/WBNB/USDT")).toBe(true);
   });
   test("quotes the reverse WBNB-to-BTC direction on BNB Mainnet", async () => {
     const { fetchImpl, calls } = mockRpc();
