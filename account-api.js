@@ -5,6 +5,12 @@ const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const EXPECTED_BNB_PAYOUT_ASSETS = Object.freeze({
+  BNB: Object.freeze({ address: "0x0000000000000000000000000000000000000000", decimals: 18, payoutMode: "native" }),
+  BTCB: Object.freeze({ address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", decimals: 18, payoutMode: "erc20" }),
+  USDT: Object.freeze({ address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18, payoutMode: "erc20" })
+});
 let sql;
 const attempts = new Map();
 
@@ -294,17 +300,25 @@ export async function handleAccountRequest(req) {
         client`SELECT address FROM native_btc_deposit_addresses
           WHERE user_id=${user.id} AND address=${sourceAddress}
             AND network_id='btc-mainnet-v10' AND status='active' LIMIT 1`,
-        client`SELECT symbol,token_address,decimals,payout_mode,verification_status,verification_block
+        client`SELECT symbol,token_address,decimals,payout_mode,verification_status,verification_block,
+                 inventory_verification_status,inventory_verified_at,inventory_verified_block,
+                 inventory_holder_address,verified_inventory_base_units::text AS verified_inventory_base_units
           FROM bnb_mainnet_assets WHERE symbol=${receiveAsset} LIMIT 1`
       ]);
       if (!addressRows[0]) return json({ error: "source address is not registered to this account" }, 403);
       const asset = assetRows[0];
-      if (!asset || asset.verification_status !== "verified" || !asset.verification_block) {
-        return json({ error: "destination asset contract and funded settlement inventory have not passed Mainnet verification; order creation is disabled", assetVerificationStatus: asset?.verification_status || "missing", orderCreated: false }, 409);
+      const expectedAsset = EXPECTED_BNB_PAYOUT_ASSETS[receiveAsset];
+      if (!asset || asset.verification_status !== "verified" || !asset.verification_block ||
+          asset.token_address?.toLowerCase() !== expectedAsset.address.toLowerCase() ||
+          Number(asset.decimals) !== expectedAsset.decimals ||
+          asset.payout_mode !== expectedAsset.payoutMode) {
+        return json({ error: "destination token contract identity, bytecode metadata, or decimals have not passed BNB Mainnet verification; order creation is disabled", assetVerificationStatus: asset?.verification_status || "missing", orderCreated: false }, 409);
       }
-      if ((receiveAsset === "BNB" && asset.payout_mode !== "native") ||
-          (receiveAsset !== "BNB" && asset.payout_mode !== "erc20")) {
-        return json({ error: "destination asset payout mode does not match its verified catalogue entry" }, 409);
+      if (asset.inventory_verification_status !== "verified" ||
+          !asset.inventory_verified_at || !asset.inventory_verified_block ||
+          !/^0x[a-fA-F0-9]{40}$/.test(asset.inventory_holder_address || "") ||
+          BigInt(asset.verified_inventory_base_units || "0") <= 0n) {
+        return json({ error: "funded BNB payout inventory has not been independently verified at a canonical block; order creation is disabled", inventoryVerificationStatus: asset?.inventory_verification_status || "missing", orderCreated: false }, 409);
       }
       const quoteBlock = await readBnbMainnetQuoteBlock();
       const sourceAmountSats = quote.source.amountBaseUnits;
