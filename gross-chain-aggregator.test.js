@@ -35,6 +35,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.blockHash).toBe("0x" + "ab".repeat(32));
     expect(result.routes).toHaveLength(3);
     expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
+    expect(result.routes.every(route => route.blockHash === "0x" + "ab".repeat(32))).toBe(true);
     expect(result.bestRoute).not.toBeNull();
     expect(result.crossChainRoutesEnabled).toBe(false);
     expect(result.executionEnabled).toBe(false);
