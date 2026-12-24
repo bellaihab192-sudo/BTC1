@@ -4,7 +4,7 @@ const SOURCE_DECIMALS = 8;
 // User-authorized fixed conversion ratios. These are policy quotes, not market prices.
 const ROUTES = Object.freeze({
   BNB: Object.freeze({ assetKey: "bsc:native:BNB", numerator: 92n, denominator: 1n, decimals: 18 }),
-  BTC: Object.freeze({ assetKey: "bsc:erc20:BTC", numerator: 1n, denominator: 1n, decimals: 18 }),
+  BTCB: Object.freeze({ assetKey: "bsc:erc20:BTCB", numerator: 1n, denominator: 1n, decimals: 18 }),
   USDT: Object.freeze({ assetKey: "bsc:erc20:USDT", numerator: 4600n, denominator: 1n, decimals: 18 })
 });
 
@@ -61,7 +61,7 @@ export function quoteNativeBtcToBnb({ amount, receiveAsset, sourceDecimals = SOU
       decimals: route.decimals,
       amountBaseUnits: destinationBaseUnits.toString()
     },
-    fixedRate: { source: "1 BTC", destination: receiveAsset === "BNB" ? "92 BNB" : receiveAsset === "BTC" ? "1 BTC" : "4600 USDT" },
+    fixedRate: { source: "1 BTC", destination: receiveAsset === "BNB" ? "92 BNB" : receiveAsset === "BTCB" ? "1 BTCB" : "4600 USDT" },
     executionEnabled: false,
     manualSourceChainConfirmationRequired: true,
     destinationSettlementEnabled: false,
@@ -76,7 +76,7 @@ export const NATIVE_BTC_BNB_CONVERSION_POLICY = Object.freeze({
   chainId: 56,
   routes: Object.freeze({
     BNB: "92 BNB per 1 native BTC",
-    BTC: "1 official BTC token per 1 native BTC",
+    BTCB: "1 BTCB per 1 native BTC",
     USDT: "4600 USDT per 1 native BTC"
   }),
   executionEnabled: false
