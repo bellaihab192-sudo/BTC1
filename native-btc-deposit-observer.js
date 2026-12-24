@@ -47,7 +47,8 @@ export async function syncNativeBtcDepositsOnce() {
   }
   const orders = await client.unsafe(
     `SELECT id, user_id, source_deposit_address, source_amount_sats::text AS source_amount_sats,
-            native_required_confirmations, native_txid, native_output_index, status
+            native_required_confirmations, native_txid, native_output_index,
+            native_block_hash, native_block_height, status
        FROM cross_chain_deposit_orders
       WHERE status IN ('awaiting_native_deposit','native_detected','native_confirmed')
       ORDER BY created_at
