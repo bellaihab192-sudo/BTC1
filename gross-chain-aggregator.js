@@ -91,7 +91,10 @@ export async function getGrossChainPancakeQuotes({
     paths = [
       { symbols: ["BTC", "WBNB"], addresses: [BTC_TOKEN, wbnb.address] },
       { symbols: ["BTC", "USDT"], addresses: [BTC_TOKEN, usdt.address] },
-      { symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] }
+      { symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] },
+      { symbols: ["BTCB", "WBNB"], addresses: [BTCB_TOKEN, wbnb.address] },
+      { symbols: ["BTCB", "USDT"], addresses: [BTCB_TOKEN, usdt.address] },
+      { symbols: ["BTCB", "WBNB", "USDT"], addresses: [BTCB_TOKEN, wbnb.address, usdt.address] }
     ];
   } else {
     const input = assets[tokenInSymbol];
