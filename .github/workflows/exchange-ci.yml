@@ -50,6 +50,8 @@ jobs:
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./pancakeswap-v2-liquidity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./native-btc-deposit-observer.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./native-btc-deposit-observer-worker.js --target=bun --outdir=/tmp/exchange-ci
 
   solidity-build:
     runs-on: ubuntu-latest
