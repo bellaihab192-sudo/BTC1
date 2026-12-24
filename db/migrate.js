@@ -65,6 +65,7 @@ try {
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
+      to_regclass('public.native_btc_deposit_addresses') IS NOT NULL AS native_btc_deposit_addresses,
       to_regclass('public.bnb_mainnet_assets') IS NOT NULL AS bnb_mainnet_assets,
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
