@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildBtcBinInitializeFilters, decodeBinInitializeLog, isPermanentLogsRpcError } from "./bnb-bin-pool-indexer.js";
+import { buildBtcBinInitializeFilters, decodeBinInitializeLog, isLogsRpcRateLimitedError, isPermanentLogsRpcError } from "./bnb-bin-pool-indexer.js";
 
 const MANAGER = "0xc697d2898e0d09264376196696c51d7abbbaa4a9";
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
@@ -29,7 +29,9 @@ describe("BNB logs RPC failure handling", () => {
   test("pauses on permanent archive/log endpoint denial and rate limiting", () => {
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 401"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 403"))).toBe(true);
-    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(false);
+    expect(isLogsRpcRateLimitedError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
+    expect(isLogsRpcRateLimitedError(new Error("BNB RPC returned HTTP 401"))).toBe(false);
     expect(isPermanentLogsRpcError(new Error("minimum eth_getLogs range rejected by BNB RPC: HTTP 413"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("HTTP 413 on a wide eth_getLogs range"))).toBe(false);
     expect(isPermanentLogsRpcError(new Error('eth_getLogs RPC error {"code":-32005,"message":"limit exceeded"}'))).toBe(false);
