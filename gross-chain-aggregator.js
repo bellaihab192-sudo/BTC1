@@ -1,0 +1,124 @@
+const CHAIN_ID = "0x38";
+const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const QUOTE_TOKENS = Object.freeze([
+  { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
+  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" },
+  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c"}
+]);
+const GET_AMOUNTS_OUT = "0xd06ca61f";
+
+function fail(message, status = 503) {
+  throw Object.assign(new Error(message), { status });
+}
+function word(hex, index = 0) {
+  const value = hex.slice(2 + index * 64, 2 + (index + 1) * 64);
+  if (!/^[0-9a-f]{64}$/i.test(value)) fail("Malformed PancakeSwap quote response");
+  return BigInt("0x" + value);
+}
+function encodePath(path) {
+  // getAmountsOut(uint256,address[]) has two head words: amountIn and path offset.
+  const offset = (64n).toString(16).padStart(64, "0");
+  const length = BigInt(path.length).toString(16).padStart(64, "0");
+  return offset + length + path.map(address => {
+    if (!/^0x[0-9a-f]{40}$/i.test(address)) fail("Invalid route token address", 400);
+    return address.slice(2).toLowerCase().padStart(64, "0");
+  }).join("");
+}
+function decodeAmounts(hex, expectedLength) {
+  if (typeof hex !== "string" || !/^0x[0-9a-f]+$/i.test(hex)) fail("Invalid PancakeSwap quote response");
+  const offset = Number(word(hex));
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset % 32 !== 0) fail("Invalid quote array offset");
+  const start = 2 + offset * 2;
+  const lengthHex = "0x" + hex.slice(start, start + 64);
+  if (!/^0x[0-9a-f]{64}$/i.test(lengthHex) || Number(BigInt(lengthHex)) !== expectedLength) fail("Unexpected quote path length");
+  const amounts = [];
+  for (let i = 0; i < expectedLength; i++) amounts.push(word("0x" + hex.slice(start + 64 + i * 64, start + 128 + i * 64)).toString());
+  return amounts;
+}
+function quantity(value) {
+  if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) fail("Invalid BNB RPC quantity");
+  return BigInt(value);
+}
+
+export async function getGrossChainPancakeQuotes({
+  amountInBaseUnits,
+  rpcUrl = Bun.env.BNB_MAINNET_RPC_URL,
+  fetchImpl = fetch
+} = {}) {
+  if (typeof amountInBaseUnits !== "string" || !/^[1-9][0-9]*$/.test(amountInBaseUnits)) {
+    fail("amountInBaseUnits must be a positive integer string", 400);
+  }
+  if (!rpcUrl || !/^https:\/\//i.test(rpcUrl)) fail("BNB Mainnet HTTPS RPC is not configured");
+  let id = 0;
+  const rpc = async (method, params) => {
+    const requestId = ++id;
+    const response = await fetchImpl(rpcUrl, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) fail("BNB RPC HTTP " + response.status);
+    const payload = await response.json();
+    if (payload?.id !== requestId || payload?.error || !Object.hasOwn(payload || {}, "result")) fail("Invalid BNB RPC " + method + " response");
+    return payload.result;
+  };
+  const [chainId, blockHex] = await Promise.all([
+    rpc("eth_chainId", []), rpc("eth_blockNumber", [])
+  ]);
+  if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
+  const [routerCode, tokenCode] = await Promise.all([
+    rpc("eth_getCode", [V2_ROUTER, blockHex]),
+    rpc("eth_getCode", [BTC_TOKEN, blockHex])
+  ]);
+  if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
+  if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
+  const blockNumber = quantity(blockHex).toString();
+  const paths = QUOTE_TOKENS.map(token => ({
+    symbols: ["BTC", token.symbol],
+    addresses: [BTC_TOKEN, token.address]
+  }));
+  const wbnb = QUOTE_TOKENS[0];
+  const usdt = QUOTE_TOKENS[1];
+  paths.push({ symbols: ["BTC", "WBNB", "USDT"], addresses: [BTC_TOKEN, wbnb.address, usdt.address] });
+  const quotes = [];
+  const failedRoutes = [];
+  for (const route of paths) {
+    try {
+      const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
+      const result = await rpc("eth_call", [{ to: V2_ROUTER, data: calldata }, blockHex]);
+      const amounts = decodeAmounts(result, route.addresses.length);
+      quotes.push({
+        provider: "PancakeSwap V2",
+        network: "bnb-smart-chain-mainnet",
+        chainId: 56,
+        path: route.symbols,
+        tokenPath: route.addresses,
+        amountInBaseUnits: amounts[0],
+        amountOutBaseUnits: amounts.at(-1),
+        amountsBaseUnits: amounts,
+        blockNumber
+      });
+    } catch (error) {
+      failedRoutes.push({ path: route.symbols, reason: error?.message || "Route quote failed" });
+    }
+  }
+  quotes.sort((a, b) => {
+    const x = BigInt(a.amountOutBaseUnits), y = BigInt(b.amountOutBaseUnits);
+    return x === y ? 0 : x > y ? -1 : 1;
+  });
+  return {
+    aggregator: "Gross Chain Aggregator",
+    network: "bnb-smart-chain-mainnet",
+    chainId: 56,
+    source: "PancakeSwap V2 Router getAmountsOut",
+    blockNumber,
+    bestRoute: quotes[0] || null,
+    routes: quotes,
+    failedRoutes,
+    crossChainRoutesEnabled: false,
+    executionEnabled: false,
+    tradingEnabled: false,
+    note: "Read-only quote discovery. Cross-chain execution requires a separately deployed and verified BTC bridge, token mapping, custody proof and settlement adapter. No approval, signature or transaction is performed."
+  };
+}

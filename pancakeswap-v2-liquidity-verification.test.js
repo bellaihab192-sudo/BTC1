@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 
 function mockRpc(results) {
-  return async (_url, init) => {
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
+    calls.push(request);
     const data = request.params?.[0]?.data || "";
     const key = request.method + ":" + (data ? data.slice(0, 10) : "");
     const result = typeof results[key] === "function"
@@ -11,6 +13,8 @@ function mockRpc(results) {
       : results[key];
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
   };
+  fetchImpl.calls = calls;
+  return fetchImpl;
 }
 
 describe("PancakeSwap V2 read-only liquidity verification", () => {
@@ -33,10 +37,14 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     });
     expect(status.chainId).toBe(56);
     expect(status.tokenContractVerified).toBe(true);
-    expect(status.pairs).toHaveLength(2);
+    expect(status.pairs).toHaveLength(3);
+    expect(status.pairs.map(pair => pair.quoteAsset)).toEqual(["WBNB", "USDT", "BTCB"]);
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
+    const codeChecks = fetchImpl.calls.filter(call => call.method === "eth_getCode");
+    expect(codeChecks).toHaveLength(2);
+    expect(codeChecks.every(call => call.params[1] === "0x123456")).toBe(true);
   });
 
   test("fails closed when the token contract is absent", async () => {
@@ -51,5 +59,19 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     expect(status.tokenContractVerified).toBe(false);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
+  });
+
+  test("rejects a missing PancakeSwap factory at the pinned block", async () => {
+    const fetchImpl = async (_url, init) => {
+      const request = JSON.parse(init.body);
+      let result;
+      if (request.method === "eth_chainId") result = "0x38";
+      else if (request.method === "eth_blockNumber") result = "0x123456";
+      else if (request.method === "eth_getCode") result = request.params[0].toLowerCase() === "0xca143ce32fe78f1f7019d7d551a6402fc5350c73" ? "0x" : "0x6001";
+      else throw new Error("unexpected RPC method");
+      return Response.json({jsonrpc:"2.0",id:request.id,result});
+    };
+    await expect(readPancakeV2LiquidityStatus({rpcUrl:"https://rpc.example",fetchImpl}))
+      .rejects.toThrow("factory has no contract code");
   });
 });

@@ -3,7 +3,8 @@ const TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const FACTORY = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
 const QUOTE_ASSETS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
-  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }
+  { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" },
+  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c"}
 ]);
 const SELECTOR = Object.freeze({
   getPair: "0xe6a43905",
@@ -47,15 +48,24 @@ async function makeRpc(url, fetchImpl = fetch) {
 
 export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, fetchImpl = fetch } = {}) {
   const rpc = await makeRpc(rpcUrl, fetchImpl);
-  const [chainId, blockHex, tokenCode] = await Promise.all([
-    rpc("eth_chainId"), rpc("eth_blockNumber"), rpc("eth_getCode", [TOKEN, "latest"])
+  const [chainId, blockHex] = await Promise.all([
+    rpc("eth_chainId"), rpc("eth_blockNumber")
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) {
     throw Object.assign(new Error("RPC is not connected to BNB Mainnet (chainId 56)"), { status: 503 });
   }
+  // Pin contract-code checks to the same block used for pair discovery and reserves.
+  const [tokenCode, factoryCode] = await Promise.all([
+    rpc("eth_getCode", [TOKEN, blockHex]),
+    rpc("eth_getCode", [FACTORY, blockHex])
+  ]);
   if (!tokenCode || tokenCode === "0x") {
-    return { network: "bnb-mainnet", chainId: 56, token: TOKEN, tokenContractVerified: false,
-      pancakeSwap: "v2", pairs: [], externalPoolLiquidityVerified: false, tradingEnabled: false };
+    return { network: "bnb-mainnet", chainId: 56, blockNumber: Number(BigInt(blockHex)), token: TOKEN,
+      tokenContractVerified: false, pancakeSwap: "v2", pairs: [],
+      externalPoolLiquidityVerified: false, tradingEnabled: false };
+  }
+  if (!factoryCode || factoryCode === "0x") {
+    throw Object.assign(new Error("PancakeSwap V2 factory has no contract code at the pinned block"), { status: 503 });
   }
 
   const blockNumber = Number(BigInt(blockHex));

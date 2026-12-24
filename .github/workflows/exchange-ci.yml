@@ -2,7 +2,7 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/bnb-mainnet-wallet-connection, feature/gross-chain-pancakeswap-aggregator]
     paths:
       - "exchange-*.js"
       - "account-api.js"
@@ -33,8 +33,7 @@ jobs:
         run: bun install
       - name: Run exchange and BNB read-only verification tests
         run: |
-          bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js
-          if [ -f gross-chain-aggregator.test.js ]; then bun test gross-chain-aggregator.test.js; fi
+          bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -46,4 +45,4 @@ jobs:
           bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./pancakeswap-v2-liquidity-verification.js --target=bun --outdir=/tmp/exchange-ci
-          if [ -f gross-chain-aggregator.js ]; then bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci; fi
+          bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
