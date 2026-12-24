@@ -126,7 +126,8 @@ export async function getGrossChainPancakeQuotes({
         amountInBaseUnits: amounts[0],
         amountOutBaseUnits: amounts.at(-1),
         amountsBaseUnits: amounts,
-        blockNumber
+        blockNumber,
+        blockHash: pinnedBlock.hash.toLowerCase()
       });
     } catch (error) {
       failedRoutes.push({ path: route.symbols, reason: error?.message || "Route quote failed" });
