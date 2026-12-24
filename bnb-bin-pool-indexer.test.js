@@ -27,6 +27,7 @@ function sampleLog(overrides = {}) {
 
 describe("BNB logs RPC failure handling", () => {
   test("pauses on permanent archive/log endpoint denial and rate limiting", () => {
+    expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 401"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 403"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error('eth_getLogs RPC error {"code":-32005,"message":"limit exceeded"}'))).toBe(true);
