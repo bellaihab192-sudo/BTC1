@@ -41,6 +41,7 @@ try {
     new URL("../migrations/019_bnb_bin_pool_historical_index.sql", import.meta.url),
     new URL("../migrations/020_native_btc_amm_pair_catalog.sql", import.meta.url),
     new URL("../migrations/021_manual_multichain_bnb_bridge.sql", import.meta.url),
+    new URL("../migrations/022_immutable_bridge_quote_snapshots.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -62,6 +63,7 @@ try {
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.bridge_transfer_routes') IS NOT NULL AS bridge_transfer_routes,
       to_regclass('public.bridge_transfer_audit') IS NOT NULL AS bridge_transfer_audit,
+      to_regclass('public.bridge_transfer_quotes') IS NOT NULL AS bridge_transfer_quotes,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
       to_regclass('public.staking_rewards') IS NOT NULL AS staking_rewards,
@@ -73,6 +75,7 @@ try {
       to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NOT NULL AS bitcoin_mainnet_mining_payout_requests,
       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bitcoin_mainnet_mining_payout_requests' AND column_name='source_reward_id') AS payout_reward_link,
       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bridge_transfers' AND column_name='manual_approval_digest') AS bridge_manual_approval,
+      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='bridge_transfers' AND column_name='quote_snapshot_id') AS bridge_quote_snapshot_link,
       EXISTS (
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='user_deposit_addresses'
