@@ -114,7 +114,83 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم طلب عرض سعر بعد.</div>
   <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
 </section>
+<section class="panel" id="pancakePoolCreationPanel" style="margin-top:14px">
+  <h2>إنشاء أزواج BTC على PancakeSwap V2 — BNB Mainnet</h2>
+  <p class="muted">إنشاء عقود الأزواج الفارغة فقط: BTC/WBNB (BNB المغلف)، BTC/USDT، BTC/BTCB. لا يتم إيداع أي توكن أو إضافة سيولة. كل زوج موجود مسبقاً سيتم تخطيه.</p>
+  <button type="button" class="tab active" id="createBtcPairsButton">إنشاء أزواج BTC الثلاثة</button>
+  <div id="createBtcPairsStatus" class="notice" role="status" aria-live="polite">يتطلب محفظة BNB على الشبكة الرئيسية وتأكيد معاملة منفصلة لكل زوج جديد؛ رسوم الغاز على حساب المحفظة.</div>
+  <p class="muted" style="font-size:11px">Factory: 0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73 · BTC: 0x5542ba9116f2888615be7be1f082d712896ef047 · BTCB: 0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c</p>
+</section>
 </main>
+<script>
+(() => {
+  const button = document.getElementById("createBtcPairsButton");
+  const status = document.getElementById("createBtcPairsStatus");
+  if (!button || !status) return;
+  const chainId = "0x38";
+  const factory = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
+  const btc = "0x5542ba9116f2888615be7be1f082d712896ef047";
+  const assets = [
+    {symbol:"WBNB", address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"},
+    {symbol:"USDT", address:"0x55d398326f99059fF775485246999027B3197955"},
+    {symbol:"BTCB", address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c"}
+  ];
+  const addressWord = address => address.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+  const pairCall = quote => "0xe6a43905" + addressWord(btc) + addressWord(quote);
+  async function waitReceipt(provider, hash) {
+    for (let attempt=0; attempt<90; attempt++) {
+      const receipt = await provider.request({method:"eth_getTransactionReceipt",params:[hash]});
+      if (receipt) {
+        if (receipt.status !== "0x1") throw new Error("المعاملة فشلت على السلسلة: " + hash);
+        return receipt;
+      }
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    throw new Error("لم يصل تأكيد المعاملة بعد؛ راجع المحفظة ومستكشف BscScan: " + hash);
+  }
+  button.addEventListener("click", async () => {
+    const provider = window.ethereum;
+    if (!provider?.request) { status.textContent="لم يتم العثور على محفظة متوافقة مثل MetaMask أو Trust Wallet."; return; }
+    button.disabled = true;
+    const outcomes = [];
+    try {
+      const accounts = await provider.request({method:"eth_requestAccounts"});
+      if (!accounts?.length) throw new Error("لم يتم اختيار حساب في المحفظة.");
+      const currentChain = await provider.request({method:"eth_chainId"});
+      if (String(currentChain).toLowerCase() !== chainId) throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56) أولاً.");
+      const [factoryCode, btcCode] = await Promise.all([
+        provider.request({method:"eth_getCode",params:[factory,"latest"]}),
+        provider.request({method:"eth_getCode",params:[btc,"latest"]})
+      ]);
+      if (!factoryCode || factoryCode==="0x" || !btcCode || btcCode==="0x") throw new Error("تعذر إثبات وجود عقد Factory أو عقد BTC الرسمي على BNB Mainnet.");
+      for (const asset of assets) {
+        const quoteCode = await provider.request({method:"eth_getCode",params:[asset.address,"latest"]});
+        if (!quoteCode || quoteCode==="0x") throw new Error("عقد " + asset.symbol + " غير موجود على BNB Mainnet؛ أوقفنا الإنشاء.");
+        const existing = await provider.request({method:"eth_call",params:[{to:factory,data:pairCall(asset.address)},"latest"]});
+        if (!existing || existing==="0x" || BigInt(existing)===0n) {
+          const data = "0xc9c65396" + addressWord(btc) + addressWord(asset.address);
+          status.textContent = "بانتظار تأكيد محفظتك لإنشاء BTC/" + asset.symbol + "…";
+          const hash = await provider.request({method:"eth_sendTransaction",params:[{from:accounts[0],to:factory,data}]});
+          outcomes.push("BTC/"+asset.symbol+" — أُرسلت "+hash+"؛ ننتظر التأكيد.");
+          status.textContent = outcomes.join("\n");
+          await waitReceipt(provider,hash);
+          const pair = await provider.request({method:"eth_call",params:[{to:factory,data:pairCall(asset.address)},"latest"]});
+          if (!pair || pair==="0x" || BigInt(pair)===0n) throw new Error("تم تأكيد المعاملة لكن لم يُعثر على عنوان زوج BTC/"+asset.symbol+".");
+          outcomes[outcomes.length-1] = "BTC/"+asset.symbol+" — تم إنشاء الزوج: 0x"+pair.slice(-40);
+        } else {
+          outcomes.push("BTC/"+asset.symbol+" — موجود مسبقاً: 0x"+existing.slice(-40));
+        }
+        status.textContent = outcomes.join("\n");
+      }
+      status.textContent = outcomes.join("\n") + "\nاكتمل فحص الأزواج الثلاثة. هذه العقود لا تحتوي سيولة تلقائياً.";
+    } catch (error) {
+      status.textContent = (outcomes.length ? outcomes.join("\n")+"\n" : "") + "توقف التنفيذ: " + (error?.message || "خطأ غير معروف");
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const escapeHtml=value=>String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\x27/g,"&#39;");
