@@ -41,6 +41,7 @@ try {
     new URL("../migrations/019_bnb_bin_pool_historical_index.sql", import.meta.url),
     new URL("../migrations/020_native_btc_amm_pair_catalog.sql", import.meta.url),
     new URL("../migrations/021_native_btc_to_bnb_deposit_settlement.sql", import.meta.url),
+    new URL("../migrations/022_native_btc_deposit_address_proofs.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -66,6 +67,7 @@ try {
       to_regclass('public.amm_pools') IS NOT NULL AS amm_pools,
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.native_btc_deposit_addresses') IS NOT NULL AS native_btc_deposit_addresses,
+      to_regclass('public.native_btc_deposit_address_challenges') IS NOT NULL AS native_btc_deposit_address_challenges,
       to_regclass('public.bnb_mainnet_assets') IS NOT NULL AS bnb_mainnet_assets,
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
