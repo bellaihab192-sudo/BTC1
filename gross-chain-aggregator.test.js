@@ -14,6 +14,7 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     let result;
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
+    else if (req.method === "eth_getBlockByNumber") result = { number: "0x123", hash: "0x" + "ab".repeat(32) };
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
     else if (req.method === "eth_call") {
       const routeIndex = calls.filter(call => call.method === "eth_call").length;
@@ -30,8 +31,11 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
     expect(result.chainId).toBe(56);
+    expect(result.network).toBe("bnb-smart-chain");
+    expect(result.blockHash).toBe("0x" + "ab".repeat(32));
     expect(result.routes).toHaveLength(3);
     expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
+    expect(result.routes.every(route => route.blockHash === "0x" + "ab".repeat(32))).toBe(true);
     expect(result.bestRoute).not.toBeNull();
     expect(result.crossChainRoutesEnabled).toBe(false);
     expect(result.executionEnabled).toBe(false);

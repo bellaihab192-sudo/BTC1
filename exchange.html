@@ -131,6 +131,22 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
   <div class="muted" style="font-size:11px;margin-top:8px">هذه الصفقة تبدّل رمز BTC الموجود على BNB فقط. ربط احتياطي BTC الأصلي على سلسلتنا يتطلب جسر Mainnet منشوراً ومدققاً وإثبات حيازة وتسوية؛ لا يتم احتساب الاحتياطي الداخلي تلقائياً كسيولة BNB.</div>
 </section>
+
+
+<section class="panel" id="manualBridgePanel" style="margin-top:14px">
+  <h2>التحويل متعدد الشبكات إلى BNB Mainnet</h2>
+  <p class="muted">اختر الشبكة والأصل والكمية وعنوان الاستلام في مسار التحويل عند إتاحته. حالياً تعرض هذه اللوحة المسارات وسجل عمليات حسابك فقط؛ لا تنفّذ قفلاً أو إصداراً أو مبادلة أو إرسالاً.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0">
+    <button type="button" class="tab active" id="refreshBridgePanel">تحديث مسارات التحويل والسجل</button>
+    <span class="muted" id="bridgePanelStatus" role="status" aria-live="polite">يتطلب تسجيل الدخول لعرض المسارات والسجل.</span>
+  </div>
+  <h3>مسارات التحويل المعتمدة</h3>
+  <div style="overflow:auto"><table class="table"><thead><tr><th>المصدر</th><th>الأصل المصدر</th><th>الوجهة</th><th>الأصل المستلم</th><th>نوع التحويل</th><th>الحالة</th></tr></thead><tbody id="bridgeRouteRows"><tr><td colspan="6" class="empty">سجّل الدخول لتحميل المسارات.</td></tr></tbody></table></div>
+  <h3 style="margin-top:14px">تحويلات حسابك</h3>
+  <div style="overflow:auto"><table class="table"><thead><tr><th>المصدر</th><th>المبلغ</th><th>المستلم</th><th>المبلغ المتوقع</th><th>الحالة</th><th>موافقة يدوية</th></tr></thead><tbody id="bridgeTransferRows"><tr><td colspan="6" class="empty">لا توجد بيانات محمّلة.</td></tr></tbody></table></div>
+  <p class="muted" style="font-size:11px">لن يُتاح زر التأكيد أو تنفيذ التحويل قبل وجود عرض سعر موثّق، وانتهاء صلاحية محدد، وتفاصيل كاملة مرتبطة ببصمة الموافقة اليدوية. جميع المسارات تبقى معطّلة افتراضياً.</p>
+</section>
+
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -660,6 +676,51 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     control.addEventListener("change", () => { prepared = null; executeButton.disabled = true; });
     control.addEventListener("input", () => { prepared = null; executeButton.disabled = true; });
   }
+})();
+</script>
+
+
+<script>
+(() => {
+  const $bridge = id => document.getElementById(id);
+  const safe = value => typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const status = $bridge("bridgePanelStatus");
+  const routes = $bridge("bridgeRouteRows");
+  const transfers = $bridge("bridgeTransferRows");
+  async function loadBridgePanel() {
+    status.textContent = "جارٍ تحميل بيانات التحويل من حسابك…";
+    try {
+      const [routeResponse, transferResponse] = await Promise.all([
+        fetch("/api/v1/exchange/bridge/routes?destinationNetworkId=bnb-smart-chain", {cache:"no-store",credentials:"same-origin"}),
+        fetch("/api/v1/exchange/bridge/transfers?limit=50", {cache:"no-store",credentials:"same-origin"})
+      ]);
+      if (routeResponse.status === 401 || transferResponse.status === 401) throw new Error("سجّل الدخول أولاً لعرض مسارات التحويل وسجلك.");
+      const routeData = await routeResponse.json();
+      const transferData = await transferResponse.json();
+      if (!routeResponse.ok) throw new Error(routeData.error || "تعذر تحميل المسارات.");
+      if (!transferResponse.ok) throw new Error(transferData.error || "تعذر تحميل سجل التحويلات.");
+      routes.innerHTML = (routeData.routes || []).map(route => `<tr>
+        <td>${safe(route.sourceNetwork)}</td><td>${safe(route.sourceAsset)}</td>
+        <td>${safe(route.destinationNetwork)}</td><td>${safe(route.destinationAsset)}</td>
+        <td>${safe(route.conversionMode)}</td><td>${safe(route.status)} · ${route.availableForQuote ? "متاح للتسعير" : "غير متاح"}</td>
+      </tr>`).join("") || '<tr><td colspan="6" class="empty">لا توجد مسارات مفعّلة للوجهة المحددة.</td></tr>';
+      transfers.innerHTML = (transferData.transfers || []).map(item => `<tr>
+        <td>${safe(item.sourceNetwork)} · ${safe(item.sourceAsset)}</td>
+        <td>${safe(item.sourceAmountBaseUnits)}</td>
+        <td>${safe(item.destinationRecipient || "—")}</td>
+        <td>${safe(item.destinationAmountBaseUnits || "لم يُحتسب")}</td>
+        <td>${safe(item.status)}</td>
+        <td>${item.manuallyApproved ? "مؤكدة" : "لم تتم"}</td>
+      </tr>`).join("") || '<tr><td colspan="6" class="empty">لا توجد تحويلات مسجلة.</td></tr>';
+      status.textContent = "تم تحديث المسارات والسجل. التنفيذ المالي ما زال متوقفاً.";
+    } catch (error) {
+      status.textContent = error.message;
+      routes.innerHTML = '<tr><td colspan="6" class="empty">تعذر تحميل المسارات.</td></tr>';
+      transfers.innerHTML = '<tr><td colspan="6" class="empty">تعذر تحميل السجل.</td></tr>';
+    }
+  }
+  $bridge("refreshBridgePanel")?.addEventListener("click", loadBridgePanel);
+  loadBridgePanel();
 })();
 </script>
 
