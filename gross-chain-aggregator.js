@@ -68,10 +68,15 @@ export async function getGrossChainPancakeQuotes({
     rpc("eth_chainId", []), rpc("eth_blockNumber", [])
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
-  const [routerCode, tokenCode] = await Promise.all([
+  const [routerCode, tokenCode, pinnedBlock] = await Promise.all([
     rpc("eth_getCode", [V2_ROUTER, blockHex]),
-    rpc("eth_getCode", [BTC_TOKEN, blockHex])
+    rpc("eth_getCode", [BTC_TOKEN, blockHex]),
+    rpc("eth_getBlockByNumber", [blockHex, false])
   ]);
+  if (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== String(blockHex).toLowerCase() ||
+      !/^0x[0-9a-f]{64}$/i.test(pinnedBlock.hash || "")) {
+    fail("BNB RPC did not return a valid hash for the quoted block");
+  }
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   const blockNumber = quantity(blockHex).toString();
@@ -114,7 +119,7 @@ export async function getGrossChainPancakeQuotes({
       const amounts = decodeAmounts(result, route.addresses.length);
       quotes.push({
         provider: "PancakeSwap V2",
-        network: "bnb-smart-chain-mainnet",
+        network: "bnb-smart-chain",
         chainId: 56,
         path: route.symbols,
         tokenPath: route.addresses,
@@ -133,8 +138,9 @@ export async function getGrossChainPancakeQuotes({
   });
   return {
     aggregator: "Gross Chain Aggregator",
-    network: "bnb-smart-chain-mainnet",
+    network: "bnb-smart-chain",
     chainId: 56,
+    blockHash: pinnedBlock.hash.toLowerCase(),
     source: "PancakeSwap V2 Router getAmountsOut",
     blockNumber,
     bestRoute: quotes[0] || null,
