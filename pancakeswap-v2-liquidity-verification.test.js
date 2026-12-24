@@ -37,7 +37,8 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     });
     expect(status.chainId).toBe(56);
     expect(status.tokenContractVerified).toBe(true);
-    expect(status.pairs).toHaveLength(2);
+    expect(status.pairs).toHaveLength(3);
+    expect(status.pairs.map(pair => pair.quoteAsset)).toEqual(["WBNB", "USDT", "BTCB"]);
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
