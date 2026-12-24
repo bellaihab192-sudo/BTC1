@@ -126,7 +126,7 @@ async function fetchLogsAdaptive(filter, depth = 0) {
     return result;
   } catch (error) {
     const message = String(error?.message || error || "");
-    const rangeLimited = /HTTP 413|(?:code\\s*[:=]\\s*)?-32005|limit exceeded|response size|too many results/i.test(message);
+    const rangeLimited = /HTTP 413|(?:code\\s*[:=]\\s*)?FIXME|limit exceeded|response size|too many results/i.test(message);
     const from = BigInt(filter.fromBlock);
     const to = BigInt(filter.toBlock);
     if (!rangeLimited) throw error;
@@ -323,7 +323,7 @@ let workerPauseReason = null;
 
 export function isPermanentLogsRpcError(error) {
   const message = String(error?.message || error || "");
-  return /HTTP (?:401|403|429)|(?:code\s*[:=]\s*)?-32005|limit exceeded|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
+  return /HTTP (?:401|403|429)|(?:code\s*[:=]\s*)?FIXME|limit exceeded|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
 }
 
 export function startBnbBinPoolIndexer() {
