@@ -30,8 +30,10 @@ describe("BNB logs RPC failure handling", () => {
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 401"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 403"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 429"))).toBe(true);
-    expect(isPermanentLogsRpcError(new Error('eth_getLogs RPC error {"code":-32005,"message":"limit exceeded"}'))).toBe(true);
-    expect(isPermanentLogsRpcError(new Error("limit exceeded"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("minimum eth_getLogs range rejected by BNB RPC: HTTP 413"))).toBe(true);
+    expect(isPermanentLogsRpcError(new Error("HTTP 413 on a wide eth_getLogs range"))).toBe(false);
+    expect(isPermanentLogsRpcError(new Error('eth_getLogs RPC error {"code":-32005,"message":"limit exceeded"}'))).toBe(false);
+    expect(isPermanentLogsRpcError(new Error("limit exceeded"))).toBe(false);
     expect(isPermanentLogsRpcError(new Error("Archive requests require a personal token"))).toBe(true);
     expect(isPermanentLogsRpcError(new Error("BNB RPC returned HTTP 502"))).toBe(false);
   });
