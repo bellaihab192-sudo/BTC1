@@ -11,6 +11,7 @@ import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js"
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
+import { listBridgeRoutes, listUserBridgeTransfers } from "./bridge-service.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -277,6 +278,28 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/bridge/routes" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const sourceNetworkId = url.searchParams.get("sourceNetworkId") || null;
+          const destinationNetworkId = url.searchParams.get("destinationNetworkId") || null;
+          if ((sourceNetworkId && sourceNetworkId.length > 128) || (destinationNetworkId && destinationNetworkId.length > 128)) {
+            return fail("network filter is too long",400);
+          }
+          return Response.json({
+            routes: await listBridgeRoutes({sourceNetworkId,destinationNetworkId}),
+            executionEnabled: false,
+            note: "Read-only route catalogue. No route is enabled by this endpoint; quote, approval, lock, mint, swap and settlement remain unavailable."
+          },{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bridge/transfers" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({
+            transfers: await listUserBridgeTransfers(auth.user.id,url.searchParams.get("limit")),
+            executionEnabled: false
+          },{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {
           const amountInBaseUnits = url.searchParams.get("amountInBaseUnits") || "";
           const tokenInSymbol = url.searchParams.get("tokenIn") || undefined;
