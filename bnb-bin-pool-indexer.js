@@ -293,7 +293,7 @@ let workerPauseReason = null;
 
 export function isPermanentLogsRpcError(error) {
   const message = String(error?.message || error || "");
-  return /HTTP (?:403|429)|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
+  return /HTTP (?:403|429)|(?:code\s*[:=]\s*)?-32005|limit exceeded|Archive requests require|eth_getLogs.{0,40}(?:disabled|not supported)/i.test(message);
 }
 
 export function startBnbBinPoolIndexer() {
