@@ -36,13 +36,42 @@ ALTER TABLE bridge_transfers
 
 -- No transfer can be considered manually approved without a named operator,
 -- timestamp and immutable digest of the exact displayed transaction details.
-ALTER TABLE bridge_transfers
-  ADD CONSTRAINT bridge_manual_approval_complete CHECK (
-    (manual_approved_by IS NULL AND manual_approved_at IS NULL AND manual_approval_digest IS NULL)
-    OR
-    (manual_approved_by IS NOT NULL AND manual_approved_at IS NOT NULL
-      AND manual_approval_digest ~ '^[0-9a-f]{64}$')
-  );
+DO $ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'bridge_manual_approval_complete'
+      AND conrelid = 'bridge_transfers'::regclass
+  ) THEN
+    ALTER TABLE bridge_transfers
+      ADD CONSTRAINT bridge_manual_approval_complete CHECK (
+        (manual_approved_by IS NULL AND manual_approved_at IS NULL AND manual_approval_digest IS NULL)
+        OR
+        (manual_approved_by IS NOT NULL AND manual_approved_at IS NOT NULL
+          AND manual_approval_digest ~ '^[0-9a-f]{64}
+
+CREATE INDEX IF NOT EXISTS bridge_routes_lookup_idx
+  ON bridge_transfer_routes(source_network_id, source_asset_id, destination_network_id, status);
+
+CREATE TABLE IF NOT EXISTS bridge_transfer_audit (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL REFERENCES bridge_transfers(id),
+  actor_user_id UUID REFERENCES app_users(id),
+  action TEXT NOT NULL CHECK (action IN (
+    'created','quote_refreshed','details_presented','manual_approved',
+    'source_lock_detected','source_finalized','destination_submitted',
+    'destination_confirmed','rejected','paused','manual_review'
+  )),
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bridge_transfer_audit_transfer_idx
+  ON bridge_transfer_audit(transfer_id, created_at);
+
+COMMIT;
+)
+      );
+  END IF;
+END $;
 
 CREATE INDEX IF NOT EXISTS bridge_routes_lookup_idx
   ON bridge_transfer_routes(source_network_id, source_asset_id, destination_network_id, status);
