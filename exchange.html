@@ -297,7 +297,19 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
   const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
-  const getEvmProvider = () => window.ethereum || window.trustwallet?.ethereum || window.BinanceChain || null;
+  const announcedEvmProviders = [];
+  window.addEventListener("eip6963:announceProvider", event => {
+    if (event.detail?.provider && !announcedEvmProviders.some(item => item.provider === event.detail.provider)) announcedEvmProviders.push(event.detail);
+  });
+  const getEvmProvider = async () => {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const injected = window.ethereum?.providers || [];
+    const announced = [...announcedEvmProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
+    const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
+    for (const provider of candidates) { try { await provider.request({method:"eth_chainId"}); return provider; } catch {} }
+    return null;
+  };
   const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
   const decodeText = hex => {
     if (!hex || hex === "0x") return "";
@@ -391,7 +403,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     }
   }
   button.addEventListener("click", async () => {
-    const provider = getEvmProvider();
+    const provider = await getEvmProvider();
     if (!provider) { set("لم يتم العثور على محفظة متوافقة مثل MetaMask أو Trust Wallet."); return; }
     button.disabled = true;
     try {
@@ -501,7 +513,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const setStatus = message => { status.textContent = message; };
   async function walletRpc(method, params) {
-    const provider = window.ethereum || window.trustwallet?.ethereum || window.BinanceChain || null;
+    const provider = await getEvmProvider();
     if (!provider) throw new Error("اربط محفظة متوافقة مثل MetaMask أو Trust Wallet أولاً.");
     return provider.request({ method, params });
   }
