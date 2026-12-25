@@ -43,6 +43,7 @@ try {
     new URL("../migrations/021_native_btc_to_bnb_deposit_settlement.sql", import.meta.url),
     new URL("../migrations/022_native_btc_deposit_address_proofs.sql", import.meta.url),
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
+    new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -69,6 +70,7 @@ try {
       to_regclass('public.amm_swaps') IS NOT NULL AS amm_swaps,
       to_regclass('public.native_btc_deposit_addresses') IS NOT NULL AS native_btc_deposit_addresses,
       to_regclass('public.native_btc_deposit_address_challenges') IS NOT NULL AS native_btc_deposit_address_challenges,
+      to_regclass('public.wallet_auth_challenges') IS NOT NULL AS wallet_auth_challenges,
       to_regclass('public.bnb_mainnet_assets') IS NOT NULL AS bnb_mainnet_assets,
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
