@@ -33,7 +33,7 @@
 <input id="pairTokenB" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" autocomplete="off">
 <div class="assetrow"><span>محفظة التوقيع المحددة</span><code>0x7E53aDF2E42C64ea88daee2C9b721Ab19d6c1Cf3</code></div>
 <div class="assetrow"><span>PancakeSwap V2 Factory</span><code>0xca143ce32fe78f1f7019d7d551a6402fc5350c73</code></div>
-<button id="preparePair" class="btn secondary" type="button">فحص الزوج وتجهيز المعاملة إن كان مفقوداً</button>
+<button id="connectBnbWallet" class="btn" type="button">ربط محفظة Binance Web3 على BNB Mainnet</button><p id="bnbConnectionStatus" class="status" role="status" aria-live="polite">لم يتم ربط محفظة BNB بعد.</p><button id="preparePair" class="btn secondary" type="button">فحص الزوج وتجهيز المعاملة إن كان مفقوداً</button>
 <button id="signPair" class="btn" type="button" disabled>مراجعة المعاملة وتوقيعها في محفظة BNB</button>
 <p id="pairStatus" class="status" role="status" aria-live="polite">لم يتم فحص أي زوج بعد.</p>
 <pre id="pairTxPreview" class="addr hidden"></pre>
@@ -230,7 +230,7 @@ $('import').onclick=async()=>{const button=$('import');button.disabled=true;try{
 async function loadHistory(){const box=$('history');try{const r=await fetch('/api/v1/wallet/history?address='+encodeURIComponent(address),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'تعذر جلب السجل');if(!d.transactions.length){box.textContent='لا توجد معاملات لهذا العنوان.';return}box.replaceChildren();for(const tx of d.transactions){const row=document.createElement('div');row.className='assetrow';const left=document.createElement('div'),right=document.createElement('div');const id=document.createElement('div');id.textContent=tx.txid.slice(0,16)+'…';id.title=tx.txid;const status=document.createElement('small');status.textContent=tx.status==='pending'?'معلقة في Mempool':'مؤكدة · '+tx.confirmations+' تأكيد';left.append(id,status);right.textContent=((tx.received_satoshi-tx.sent_satoshi)/1e8).toFixed(8)+' BTC';row.append(left,right);box.append(row)}}catch(e){box.textContent='تعذر تحميل السجل: '+e.message}}
 async function refresh(){const status=$('balanceStatus'),btn=$('refresh');if(!address){status.textContent='أنشئ المحفظة أو استوردها أولاً.';return}if(balanceRefreshInFlight)return;balanceRefreshInFlight=true;if(btn)btn.disabled=true;status.textContent='جارٍ الاتصال بالعقدة وقراءة الرصيد…';try{const r=await fetch('/api/v1/wallet/balance?address='+encodeURIComponent(address),{method:'GET',cache:'no-store',headers:{'accept':'application/json'}});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw Error('استجابة العقدة ليست JSON صالحاً (HTTP '+r.status+').')}if(!r.ok)throw Error(d.error||d.message||('فشل طلب الرصيد (HTTP '+r.status+').'));if(d.address!==address)throw Error('العقدة أعادت بيانات لعنوان محفظة مختلف.');if(!Number.isFinite(Number(d.balance_satoshi))||!Number.isFinite(Number(d.spendable_balance_satoshi))||!Number.isFinite(Number(d.height)))throw Error('استجابة الرصيد ناقصة أو غير متوافقة مع المحفظة.');$('balance').textContent=(Number(d.projected_balance_satoshi??d.balance_satoshi)/1e8).toFixed(8)+' BTC';$('confirmedBalance').textContent='الرصيد المؤكد في الكتل: '+(Number(d.confirmed_balance_satoshi??d.balance_satoshi)/1e8).toFixed(8)+' BTC';$('height').textContent='المتاح للإرسال بعد حجز المدخلات المعلّقة: '+(Number(d.spendable_balance_satoshi)/1e8).toFixed(8)+' BTC · ارتفاع العقدة: '+d.height+' · نضج مكافأة التعدين: '+d.coinbase_maturity+' كتلة';const pendingOut=Number(d.pending_spent_satoshi||0)/1e8,pendingIn=Number(d.pending_received_satoshi||0)/1e8;$('pendingInfo').textContent=(pendingOut||pendingIn)?'تغيّر غير مؤكد في Mempool — مدخلات محجوزة: '+pendingOut.toFixed(8)+' BTC · وارد غير مؤكد: '+pendingIn.toFixed(8)+' BTC. الرصيد المعروض تقديري حتى تأكيد الكتلة.':'';status.textContent='تم تحديث الرصيد بنجاح · '+new Date().toLocaleTimeString();await loadHistory()}catch(e){$('balance').textContent='غير متاح';$('height').textContent='تعذر قراءة بيانات الرصيد.';status.textContent='خطأ في تحديث الرصيد: '+(e&&e.message?e.message:'خطأ غير معروف') }finally{balanceRefreshInFlight=false;if(btn)btn.disabled=false}}
 $('send').onclick=async()=>{const btn=$('send');btn.disabled=true;$('sendStatus').textContent='جارٍ بناء المعاملة وتوقيعها محلياً…';try{if(!keyPair)throw Error('المحفظة مقفلة.');const to=$('toAddress').value.trim();if(!to)throw Error('أدخل عنوان المستلم. لا نتحقق من ملكية العنوان أو مكان إنشائه؛ العقدة تتحقق فقط من توافق صيغة الوجهة مع شبكة BTC الأصلية.');const amount=satoshis($('sendAmount').value),fee=1000n;if(amount+fee>2100000000000000n)throw Error('المبلغ والرسوم يتجاوزان الحد.');const tx=await buildSignedTransaction(to,amount,fee);const r=await fetch('/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(tx)});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d={error:raw}}if(!r.ok)throw Error(d.error||'رفضت العقدة المعاملة');$('sendStatus').textContent='قُبلت المعاملة في ذاكرة العقدة المحلية فقط، ولم تحصل بعد على تأكيد كتلة. TXID: '+d.txid;await refresh()}catch(e){$('sendStatus').textContent='لم يتم الإرسال: '+e.message}finally{btn.disabled=false}};
-let preparedPancakePairTx=null;
+let preparedPancakePairTx=null,connectedBnbProvider=null,connectedBnbAccount=null;
 const EXPECTED_BNB_SIGNER='0x7E53aDF2E42C64ea88daee2C9b721Ab19d6c1Cf3';
 const PAIR_PRESETS={
  BTC_WBNB:['0x5542ba9116f2888615be7be1f082d712896ef047','0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c'],
@@ -251,12 +251,32 @@ const announcedEvmProviders=[];
 window.addEventListener('eip6963:announceProvider',event=>{if(event.detail?.provider&&!announcedEvmProviders.some(item=>item.provider===event.detail.provider))announcedEvmProviders.push(event.detail)});
 async function getEvmProvider(){
  window.dispatchEvent(new Event('eip6963:requestProvider'));
- await new Promise(resolve=>setTimeout(resolve,250));
+ await new Promise(resolve=>setTimeout(resolve,600));
  const injected=window.ethereum?.providers||[];
- const candidates=[...announcedEvmProviders.sort((a,b)=>String(a.info?.rdns||'').includes('binance')?-1:String(b.info?.rdns||'').includes('binance')?1:0).map(item=>item.provider),window.BinanceChain,...injected,window.trustwallet?.ethereum,window.ethereum].filter((provider,index,all)=>provider&&typeof provider.request==='function'&&all.indexOf(provider)===index);
+ const announced=[...announcedEvmProviders].sort((a,b)=>{
+  const score=x=>String(x.info?.rdns||'').toLowerCase().includes('binance')?100:String(x.info?.name||'').toLowerCase().includes('binance')?90:0;
+  return score(b)-score(a);
+ }).map(item=>item.provider);
+ const candidates=[window.BinanceChain,...announced,...injected,window.trustwallet?.ethereum,window.ethereum].filter((provider,index,all)=>provider&&typeof provider.request==='function'&&all.indexOf(provider)===index);
  for(const provider of candidates){try{await provider.request({method:'eth_chainId'});return provider}catch{}}
  return null;
 }
+$('connectBnbWallet').onclick=async()=>{
+ const button=$('connectBnbWallet'),status=$('bnbConnectionStatus');button.disabled=true;
+ try{
+  connectedBnbProvider=await getEvmProvider();
+  if(!connectedBnbProvider)throw Error('لم يتم العثور على مزوّد محفظة داخل المتصفح. افتح الموقع من متصفح DApps داخل تطبيق Binance Web3 Wallet، وليس من Chrome العادي.');
+  const accounts=await connectedBnbProvider.request({method:'eth_requestAccounts'});
+  if(!accounts?.[0])throw Error('لم تمنح المحفظة إذن الوصول إلى الحساب.');
+  await ensureBnbMainnet(connectedBnbProvider);
+  const chainId=await connectedBnbProvider.request({method:'eth_chainId'});
+  if(BigInt(chainId)!==56n)throw Error('لم يتم تفعيل BNB Mainnet في المحفظة.');
+  connectedBnbAccount=accounts[0];
+  status.textContent='تم ربط محفظة BNB بنجاح · '+connectedBnbAccount+' · BNB Mainnet (56).';
+ }catch(error){connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='فشل ربط محفظة BNB: '+(error?.message||error);}
+ finally{button.disabled=false;}
+};
+
 async function ensureBnbMainnet(provider){
  let chainId=await provider.request({method:'eth_chainId'});
  if(BigInt(chainId)===56n)return chainId;
@@ -275,11 +295,11 @@ $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
  try{
-  const provider=await getEvmProvider();if(!provider)throw Error('لم يتم العثور على محفظة EVM متوافقة.');
+  const provider=connectedBnbProvider||await getEvmProvider();if(!provider)throw Error('اربط محفظة Binance Web3 أولاً من زر ربط محفظة BNB.');
   const accounts=await provider.request({method:'eth_requestAccounts'}),walletAddress=accounts?.[0];
   if(!walletAddress)throw Error('لم يتم اختيار عنوان محفظة.');
-  if(walletAddress.toLowerCase()!==EXPECTED_BNB_SIGNER.toLowerCase())throw Error('اتصل بمحفظة BNB المحددة للاحتياطي: '+EXPECTED_BNB_SIGNER);
   await ensureBnbMainnet(provider);
+  if(walletAddress.toLowerCase()!==EXPECTED_BNB_SIGNER.toLowerCase())throw Error('المحفظة المتصلة '+walletAddress+' لا تطابق عنوان التوقيع المطلوب '+EXPECTED_BNB_SIGNER+'. بدّل الحساب داخل Binance Web3 ثم أعد الربط.');
   const verifiedChainId=await provider.request({method:'eth_chainId'});
   if(BigInt(verifiedChainId)!==56n)throw Error('تعذر التحقق من BNB Mainnet بعد طلب التحويل.');
   const response=await fetch('/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({tokenA:$('pairTokenA').value.trim(),tokenB:$('pairTokenB').value.trim(),walletAddress})});
@@ -301,7 +321,7 @@ $('preparePair').onclick=async()=>{
 $('signPair').onclick=async()=>{
  const button=$('signPair'),status=$('pairStatus'),tx=preparedPancakePairTx;
  if(!tx){status.textContent='جهّز المعاملة أولاً.';return}
- const provider=await getEvmProvider();if(!provider){status.textContent='المحفظة غير متاحة.';return}
+ const provider=connectedBnbProvider||await getEvmProvider();if(!provider){status.textContent='اربط محفظة Binance Web3 أولاً.';return}
  if(!window.confirm('ستُفتح محفظتك لمراجعة معاملة إنشاء Pair على BNB Mainnet. هل تريد المتابعة؟'))return;
  button.disabled=true;
  try{
