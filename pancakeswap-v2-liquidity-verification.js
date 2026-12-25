@@ -63,11 +63,12 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
     throw Object.assign(new Error("requested BNB block is outside the canonical RPC head"), { status: 400 });
   }
   const blockHex = rpcQuantity(requestedHeight);
-  if (requestedHeight !== latestHeight) {
-    const pinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
-    if (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== blockHex.toLowerCase()) {
-      throw Object.assign(new Error("requested BNB block is unavailable"), { status: 503 });
-    }
+  const pinnedBlock = blockNumber === undefined || blockNumber === null || blockNumber === ""
+    ? null : await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (blockNumber !== undefined && blockNumber !== null && blockNumber !== "" &&
+      (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() ||
+       !/^0x[0-9a-f]{64}$/i.test(pinnedBlock.hash || ""))) {
+    throw Object.assign(new Error("requested BNB block is unavailable or has no canonical hash"), { status: 503 });
   }
   // Verify both owner-designated BTC representations against one explicitly pinned BNB Mainnet block.
   const [factoryCode, ...tokenCodes] = await Promise.all([
@@ -176,7 +177,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   }
   const externalPoolLiquidityVerified = pairs.some(pair => pair.liquidityVerified === true);
   return {
-    network: "bnb-mainnet", chainId: 56, blockNumber, tokens: tokenStatuses,
+    network: "bnb-mainnet", chainId: 56, blockNumber, blockHash: pinnedBlock?.hash || null, tokens: tokenStatuses,
     tokenContractCodePresent: tokenStatuses.every(token => token.contractCodePresent),
     dex: "PancakeSwap V2", factory: FACTORY,
     pairs, externalPoolLiquidityVerified,
