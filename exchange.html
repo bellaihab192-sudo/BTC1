@@ -566,10 +566,11 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     let liquidity = null;
     const bridgeAsset = [inputSymbol, outputSymbol].find(symbol => symbol === "BTC" || symbol === "BTCB");
     if (bridgeAsset) {
-      const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
+      const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity?blockNumber=" + encodeURIComponent(data.blockNumber), { cache: "no-store" });
       liquidity = await liquidityResponse.json();
       const assetStatus = (liquidity.assets || []).find(item => item.symbol === bridgeAsset);
       if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.network !== "bnb-mainnet" ||
+          String(liquidity.blockNumber) !== String(data.blockNumber) || String(liquidity.blockHash || "").toLowerCase() !== String(data.blockHash || "").toLowerCase() ||
           !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
         throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
