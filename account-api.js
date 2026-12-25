@@ -213,9 +213,10 @@ export async function handleAccountRequest(req) {
         if (!challenges[0]) return { error: "wallet login challenge expired or already used", status: 409 };
         const links = await tx`
           SELECT u.id, u.email, u.created_at
-            FROM wallet_links w JOIN app_users u ON u.id=w.user_id
-           WHERE w.chain_key='btc-native' AND w.address=${address}
-             AND w.verified_at IS NOT NULL AND u.status='active'
+            FROM native_btc_deposit_addresses a
+            JOIN app_users u ON u.id=a.user_id
+           WHERE a.network_id='btc-mainnet-v10' AND a.address=${address}
+             AND a.status='active' AND u.status='active'
            LIMIT 1
         `;
         if (!links[0]) return { error: "هذه المحفظة غير مرتبطة بحساب موجود. سجّل الدخول إلى حسابك الحالي مرة واحدة ثم اربط المحفظة؛ لن يتم إنشاء حساب جديد.", status: 404 };
@@ -271,23 +272,25 @@ export async function handleAccountRequest(req) {
         `;
         if (!challenges[0]) return { error: "wallet link challenge expired or already used", status: 409 };
         const existing = await tx`
-          SELECT user_id FROM wallet_links
-           WHERE chain_key='btc-native' AND address=${address} FOR UPDATE
+          SELECT user_id FROM native_btc_deposit_addresses
+           WHERE network_id='btc-mainnet-v10' AND address=${address} FOR UPDATE
         `;
         if (existing[0] && existing[0].user_id !== user.id) {
           return { error: "هذه المحفظة مرتبطة بحساب آخر.", status: 409 };
         }
         if (!existing[0]) {
           await tx`
-            INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
-            VALUES (${crypto.randomUUID()},${user.id},'btc-native',${address},now(),'ed25519-challenge')
-          `;
-        } else {
-          await tx`
-            UPDATE wallet_links SET verified_at=now(),verification_method='ed25519-challenge'
-             WHERE chain_key='btc-native' AND address=${address} AND user_id=${user.id}
+            INSERT INTO native_btc_deposit_addresses(user_id,network_id,address)
+            VALUES (${user.id},'btc-mainnet-v10',${address})
           `;
         }
+        await tx`
+          INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
+          VALUES (${crypto.randomUUID()},${user.id},'btc-native',${address},now(),'ed25519-challenge')
+          ON CONFLICT (chain_key,address) DO UPDATE
+            SET verified_at=now(),verification_method='ed25519-challenge'
+            WHERE wallet_links.user_id=EXCLUDED.user_id
+        `;
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
         return { linked: true, address };
       });
