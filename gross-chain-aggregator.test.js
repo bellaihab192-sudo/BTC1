@@ -119,9 +119,9 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes).toHaveLength(1);
     expect(result.routes[0].path).toEqual(["BTC", "BTCB"]);
     expect(result.routes[0].tokenPath).toEqual([TOKEN, BTCB]);
-    expect(result.routes[0].pairAddress).toBe(CONFIGURED_PAIR);
+    expect(result.routes[0].pairAddress).toBeNull();
     expect(result.executionEnabled).toBe(false);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(1);
   });
 
   test("excludes BTC/WBNB quote when Factory Pair differs from configured Pair", async () => {
