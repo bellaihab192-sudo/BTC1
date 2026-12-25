@@ -10,6 +10,7 @@ import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
+import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -288,6 +289,23 @@ Bun.serve({
         }
         if (url.pathname === "/api/v1/exchange/bnb/infinity-status" && req.method === "GET") {
           return Response.json(await getCachedBnbInfinityStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          try {
+            const prepared = await preparePancakeV2CreatePair({
+              tokenA:body?.tokenA, tokenB:body?.tokenB, from:body?.walletAddress,
+              rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined
+            });
+            return Response.json(prepared,{headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "Pair transaction preparation failed",error?.status || 400);
+          }
         }
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-link-status" && req.method === "GET") {
           const [external, internalPools] = await Promise.all([
