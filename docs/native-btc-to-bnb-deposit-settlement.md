@@ -26,3 +26,8 @@
 
 ## Database
 Migrations 021 and 022 create the BNB asset catalogue, per-user native deposit address registry, cross-chain order ledger, settlement job/audit tables, and one-time address proof challenges. The migration runner and PostgreSQL CI apply both migrations. These tables are accounting and workflow records; they do not themselves hold or transfer funds.
+
+
+## Read-only BNB inventory verifier
+
+Run `bun run verify:bnb-inventory` only after configuring `BNB_MAINNET_RPC_URL`, `DATABASE_URL`, and `BNB_PAYOUT_INVENTORY_HOLDER_ADDRESS` with the actual funded BNB Mainnet custody holder. The verifier pins all `eth_getCode`, `eth_call`, and balance reads to one canonical head block after checking `eth_chainId == 56`. It checks the configured BTC/BTCB/WBNB/USDT token addresses, bytecode, `symbol()`, `decimals()`, ERC-20 `balanceOf(holder)`, and native BNB `eth_getBalance(holder)`. It writes the observed contract and inventory verification state to `bnb_mainnet_assets`; zero balances remain inventory-pending. It never signs, broadcasts, locks, swaps, or transfers. Do not configure the native BTC reserve wallet here unless that exact address is also the actual BNB Mainnet payout holder.

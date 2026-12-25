@@ -34,6 +34,7 @@ on:
       - "server.js"
       - "exchange.html"
       - "account-api.js"
+      - "scripts/verify-bnb-mainnet-inventory.js"
       - "exchange-service.test.js"
       - "exchange-service.integration.test.js"
       - "exchange-service.js"
