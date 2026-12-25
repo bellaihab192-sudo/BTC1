@@ -136,7 +136,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <p class="muted">الزوج الموجود: <code>0xf0245493f058725c44e05515ce85d89467572093</code>. أدخل الحد الأقصى من BTC وWBNB المراد إيداعهما. سيحسب Router الكمية المتوافقة مع نسبة الاحتياطي الحالية، وتُعرض الموافقات منفصلة في محفظتك. لا يتم الإيداع إلا بعد توقيعك.</p>
   <label for="liquidityBtcAmount">كمية BTC الرسمية (الحد الأقصى)</label>
   <input id="liquidityBtcAmount" inputmode="decimal" placeholder="كمية BTC">
-  <label for="liquidityWbnbAmount">كمية WBNB (الحد الأقصى)</label>
+  <label for="liquidityWbnbAmount">كمية BNB (سيحوّلها Router تلقائياً إلى WBNB)</label>
   <input id="liquidityWbnbAmount" inputmode="decimal" placeholder="كمية WBNB">
   <label for="liquiditySlippage">هامش تغير النسبة</label>
   <select id="liquiditySlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
@@ -716,7 +716,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
 </script>
 
 <script type="module">
-import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
   const prepare = $("prepareLiquidity"), execute = $("executeLiquidity"), status = $("liquidityStatus");
@@ -795,9 +795,9 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
         call(p,BTC,"0x70a08231"+addressArg(account)),call(p,WBNB,"0x70a08231"+addressArg(account))
       ]);
       if(BigInt(btcBal)<desiredBtc)throw new Error("رصيد BTC في المحفظة أقل من الكمية المطلوبة.");
-      if(BigInt(wbnbBal)<desiredWbnb)throw new Error("رصيد WBNB في المحفظة أقل من الكمية المطلوبة. يجب أن تمتلك WBNB؛ وجود BNB وحده لا يكفي لهذا الزوج.");
+      if(BigInt(wbnbBal)<desiredWbnb)throw new Error("رصيد BNB في المحفظة أقل من الكمية المطلوبة.");
       prepared={p,account,desiredBtc,desiredWbnb,usedBtc,usedWbnb,minBtc,minWbnb,btcDecimals,at:Date.now()};
-      status.textContent="تم التحقق من زوج BTC/WBNB عند الاحتياطي الحالي. الكمية المستخدمة المتوقعة: "+formatTokenAmount(usedBtc,btcDecimals)+" BTC و"+formatTokenAmount(usedWbnb,18)+" WBNB. الحد الأدنى: "+formatTokenAmount(minBtc,btcDecimals)+" BTC و"+formatTokenAmount(minWbnb,18)+" WBNB. سيُطلب إذن منفصل لكل توكن عند الحاجة؛ لا توجد معاملة موقعة حتى الآن.";
+      status.textContent="تم التحقق من زوج BTC/WBNB عند الاحتياطي الحالي. الكمية المستخدمة المتوقعة: "+formatTokenAmount(usedBtc,btcDecimals)+" BTC و"+formatTokenAmount(usedWbnb,18)+" BNB (يُلف تلقائياً إلى WBNB). الحد الأدنى: "+formatTokenAmount(minBtc,btcDecimals)+" BTC و"+formatTokenAmount(minWbnb,18)+" WBNB. سيُطلب إذن منفصل لكل توكن عند الحاجة؛ لا توجد معاملة موقعة حتى الآن.";
       execute.disabled=false;
     } catch(e){status.textContent="تعذر تجهيز إيداع السيولة: "+e.message+" · لم يتم إرسال معاملة.";}
     finally{prepare.disabled=false;}
@@ -808,10 +808,7 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
       if(!plan||Date.now()-plan.at>60000)throw new Error("انتهت صلاحية تجهيز الإيداع؛ أعد الفحص.");
       const p=plan.p,account=plan.account;
       if(await p.request({method:"eth_chainId"})!=="0x38")throw new Error("تغيرت الشبكة؛ أعد ربط المحفظة.");
-      const approvals=[
-        {token:BTC,amount:plan.desiredBtc,label:"BTC"},
-        {token:WBNB,amount:plan.desiredWbnb,label:"WBNB"}
-      ];
+      const approvals=[{token:BTC,amount:plan.desiredBtc,label:"BTC"}];
       for(const item of approvals){
         const allowance=BigInt(await call(p,item.token,"0xdd62ed3e"+addressArg(account)+addressArg(ROUTER)));
         if(allowance<item.amount){
@@ -822,16 +819,14 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
         }
       }
       const deadline=Math.floor(Date.now()/1000)+300;
-      const data=encodeAddLiquidity({
-        tokenA:BTC,tokenB:WBNB,amountADesired:plan.desiredBtc,amountBDesired:plan.desiredWbnb,
-        amountAMin:plan.minBtc,amountBMin:plan.minWbnb,recipient:account,deadline
-      });
-      status.textContent="جارٍ محاكاة إضافة السيولة واحتساب الغاز قبل طلب التوقيع النهائي…";
-      await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value:"0x0"},"latest"]});
-      const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value:"0x0"}]});
+      const data=encodeAddLiquidityETH({token:BTC,amountTokenDesired:plan.desiredBtc,amountTokenMin:plan.minBtc,amountETHMin:plan.minWbnb,recipient:account,deadline});
+      const value="0x"+plan.desiredWbnb.toString(16);
+      status.textContent="جارٍ محاكاة إضافة السيولة مع تحويل BNB إلى WBNB داخل Router واحتساب الغاز…";
+      await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value},"latest"]});
+      const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value}]});
       status.textContent="اجتازت المحاكاة. راجع BTC وWBNB والحد الأدنى والغاز في محفظتك، ثم وافق لإضافة السيولة.";
       if((await p.request({method:"eth_accounts"}))?.[0]?.toLowerCase()!==account.toLowerCase())throw new Error("تغير الحساب النشط؛ أوقفنا الإرسال وأعد الفحص.");
-      const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value:"0x0",gas}]});
+      const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value,gas}]});
       prepared=null;
       status.textContent="أُرسلت معاملة إضافة السيولة: "+hash+" · ننتظر تأكيد BNB Mainnet…";
       const receipt=await waitReceipt(p,hash,"إضافة السيولة");
