@@ -82,30 +82,31 @@ export function assertCrossVenueLiquidityLinked(status) {
  * Native Bitcoin Mainnet reserve linkage is deliberately not a prerequisite
  * for trading assets that already exist and are funded on BNB Mainnet.
  */
-export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut, btcToken }) {
+export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut, btcToken, btcbToken }) {
   if (!route || !Array.isArray(route.tokenPath) || route.tokenPath.length !== 2) {
     fail("only a directly verified PancakeSwap V2 pair is enabled");
   }
   if (!liquidity || liquidity.chainId !== 56 || !Array.isArray(liquidity.pairs)) {
     fail("BNB Mainnet liquidity snapshot is unavailable");
   }
-  const btc = address(btcToken, "BTC token");
+  const bridgeAssets = [address(btcToken, "BTC token"), address(btcbToken, "BTCB token")];
   const input = address(tokenIn, "input token");
   const output = address(tokenOut, "output token");
   const path = route.tokenPath.map((item, index) => address(item, "route token " + index));
   if (path[0] !== input || path[1] !== output) fail("quoted route does not match selected token pair");
-  if (input !== btc && output !== btc) {
-    fail("this execution panel currently supports only directly verified BTC pairs");
+  if (!bridgeAssets.includes(input) && !bridgeAssets.includes(output)) {
+    fail("this execution panel supports directly verified BTC or BTCB pairs only");
   }
-  const quoteToken = input === btc ? output : input;
   const pair = liquidity.pairs.find(item =>
-    String(item.token || "").toLowerCase() === btc &&
-    String(item.quoteToken || "").toLowerCase() === quoteToken
+    String(item.token || "").toLowerCase() === input &&
+    String(item.quoteToken || "").toLowerCase() === output ||
+    String(item.token || "").toLowerCase() === output &&
+    String(item.quoteToken || "").toLowerCase() === input
   );
   if (!pair || pair.pairContractVerified !== true || pair.liquidityVerified !== true ||
       pair.tradingEligible !== true || pair.reservesPositive !== true ||
       pair.balancesCoverReserves !== true) {
-    fail("the exact BTC pair has no verified two-sided PancakeSwap liquidity");
+    fail("the exact BTC/BTCB pair has no verified two-sided PancakeSwap liquidity");
   }
   return pair;
 }
