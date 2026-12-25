@@ -48,15 +48,28 @@ async function makeRpc(url, fetchImpl = fetch) {
   };
 }
 
-export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, fetchImpl = fetch } = {}) {
+export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, blockNumber, fetchImpl = fetch } = {}) {
   const rpc = await makeRpc(rpcUrl, fetchImpl);
-  const [chainId, blockHex] = await Promise.all([
+  const [chainId, latestBlockHex] = await Promise.all([
     rpc("eth_chainId"), rpc("eth_blockNumber")
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) {
     throw Object.assign(new Error("RPC is not connected to BNB Mainnet (chainId 56)"), { status: 503 });
   }
-  // Verify both owner-designated BTC representations against the same pinned BNB Mainnet block.
+  const latestHeight = BigInt(latestBlockHex);
+  const requestedHeight = blockNumber === undefined || blockNumber === null || blockNumber === ""
+    ? latestHeight : BigInt(blockNumber);
+  if (requestedHeight < 0n || requestedHeight > latestHeight) {
+    throw Object.assign(new Error("requested BNB block is outside the canonical RPC head"), { status: 400 });
+  }
+  const blockHex = rpcQuantity(requestedHeight);
+  if (requestedHeight !== latestHeight) {
+    const pinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+    if (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== blockHex.toLowerCase()) {
+      throw Object.assign(new Error("requested BNB block is unavailable"), { status: 503 });
+    }
+  }
+  // Verify both owner-designated BTC representations against one explicitly pinned BNB Mainnet block.
   const [factoryCode, ...tokenCodes] = await Promise.all([
     rpc("eth_getCode", [FACTORY, blockHex]),
     ...TOKENS.map(token => rpc("eth_getCode", [token.address, blockHex]))
