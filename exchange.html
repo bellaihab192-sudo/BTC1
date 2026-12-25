@@ -130,6 +130,20 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="configuredPancakePairStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ قراءة الزوج المعتمد واحتياطياته على BNB Mainnet…</div>
   <div class="muted" style="font-size:11px;margin-top:8px">تُفحص سيولة BTC وBTCB كلٌ على حدة من أرصدة PancakeSwap الفعلية. تداول BTC الرسمي يتطلب أيضاً إثبات ربطه واحتياطيه على Mainnet؛ أما BTCB فيُعرض وفق سيولته الفعلية على BNB فقط.</div>
 </section>
+
+<section class="panel" id="pancakeLiquidityPanel" style="margin-top:14px">
+  <h2>إضافة السيولة إلى زوج BTC/WBNB الموجود — PancakeSwap V2</h2>
+  <p class="muted">الزوج الموجود: <code>0xf0245493f058725c44e05515ce85d89467572093</code>. أدخل الحد الأقصى من BTC وWBNB المراد إيداعهما. سيحسب Router الكمية المتوافقة مع نسبة الاحتياطي الحالية، وتُعرض الموافقات منفصلة في محفظتك. لا يتم الإيداع إلا بعد توقيعك.</p>
+  <label for="liquidityBtcAmount">كمية BTC الرسمية (الحد الأقصى)</label>
+  <input id="liquidityBtcAmount" inputmode="decimal" placeholder="كمية BTC">
+  <label for="liquidityWbnbAmount">كمية WBNB (الحد الأقصى)</label>
+  <input id="liquidityWbnbAmount" inputmode="decimal" placeholder="كمية WBNB">
+  <label for="liquiditySlippage">هامش تغير النسبة</label>
+  <select id="liquiditySlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
+  <button type="button" class="tab active" id="prepareLiquidity">فحص الرصيد والزوج وتجهيز الإيداع</button>
+  <button type="button" class="tradebtn" id="executeLiquidity" disabled>إضافة السيولة من محفظتي</button>
+  <div id="liquidityStatus" class="notice" role="status" aria-live="polite">أدخل الكميتين واربط محفظة BNB أولاً. لا توجد معاملة مجهزة.</div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -700,4 +714,131 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   }catch(error){target.textContent="تعذر قراءة حالة Pair المعتمد: "+error.message+" · لا يتم عرض سيولة تقديرية ولا تفعيل التداول."; }
 })();
 </script>
+
+<script type="module">
+import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+(() => {
+  const $ = id => document.getElementById(id);
+  const prepare = $("prepareLiquidity"), execute = $("executeLiquidity"), status = $("liquidityStatus");
+  const btcInput = $("liquidityBtcAmount"), wbnbInput = $("liquidityWbnbAmount"), slippageInput = $("liquiditySlippage");
+  if (!prepare || !execute || !status || !btcInput || !wbnbInput || !slippageInput) return;
+  const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
+  const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+  const PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
+  const ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+  let prepared = null;
+  const word = value => BigInt(value).toString(16).padStart(64,"0");
+  const addressArg = address => address.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+  async function provider() {
+    if (window.__bnbEvmProvider?.request) return window.__bnbEvmProvider;
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await new Promise(resolve => setTimeout(resolve,250));
+    const list = [...(window.ethereum?.providers || []),window.BinanceChain,window.trustwallet?.ethereum,window.ethereum].filter((p,i,a)=>p?.request&&a.indexOf(p)===i);
+    for (const p of list) { try { await p.request({method:"eth_chainId"}); return p; } catch {} }
+    throw new Error("لم يتم العثور على محفظة Web3. افتح الموقع داخل MetaMask أو Trust Wallet أو Binance Web3 Wallet ثم اضغط ربط محفظة BNB.");
+  }
+  async function call(p,to,data) { return p.request({method:"eth_call",params:[{to,data},"latest"]}); }
+  async function waitReceipt(p,hash,label) {
+    for(let i=0;i<60;i++){const r=await p.request({method:"eth_getTransactionReceipt",params:[hash]});if(r){if(r.status!=="0x1")throw new Error(label+" فشلت: "+hash);return r;}await new Promise(resolve=>setTimeout(resolve,2000));}
+    throw new Error("لم يصل تأكيد "+label+" خلال المهلة: "+hash);
+  }
+  async function readPair(p) {
+    const [code,t0,t1,reserves] = await Promise.all([
+      p.request({method:"eth_getCode",params:[PAIR,"latest"]}),
+      call(p,PAIR,"0x0dfe1681"), call(p,PAIR,"0xd21220a7"), call(p,PAIR,"0x0902f1ac")
+    ]);
+    if(!code||code==="0x")throw new Error("عقد Pair المحدد غير منشور على BNB Mainnet.");
+    const token0="0x"+t0.slice(-40).toLowerCase(), token1="0x"+t1.slice(-40).toLowerCase();
+    if(!([token0,token1].includes(BTC.toLowerCase())&&[token0,token1].includes(WBNB.toLowerCase())&&token0!==token1))
+      throw new Error("هوية Pair لا تطابق BTC الرسمي/WBNB؛ أوقفنا الإيداع.");
+    const parts=reserves.slice(2).match(/.{64}/g)||[];
+    if(parts.length<3)throw new Error("تعذر قراءة احتياطيات Pair.");
+    const r0=BigInt("0x"+parts[0]),r1=BigInt("0x"+parts[1]);
+    return {token0,token1,reserveBtc:token0===BTC.toLowerCase()?r0:r1,reserveWbnb:token0===WBNB.toLowerCase()?r0:r1};
+  }
+  async function prepareDeposit() {
+    prepared=null;execute.disabled=true;prepare.disabled=true;
+    try {
+      const p=await provider();
+      if(await p.request({method:"eth_chainId"})!=="0x38")throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56).");
+      const accounts=await p.request({method:"eth_accounts"}),account=accounts?.[0];
+      if(!account||account.toLowerCase()!==String(window.__bnbConnectedAccount||"").toLowerCase()||window.__pancakeV2RouterVerified!==true)
+        throw new Error("اربط محفظة BNB وتحقق من عقد BTC الرسمي وPancakeSwap V2 Router أولاً.");
+      const btcDecimals=window.__btcTokenDecimals;
+      if(!Number.isInteger(btcDecimals)||btcDecimals<0||btcDecimals>18)throw new Error("لم يتم التحقق من دقة عقد BTC الرسمي.");
+      const desiredBtc=parseTokenAmount(btcInput.value.trim(),btcDecimals),desiredWbnb=parseTokenAmount(wbnbInput.value.trim(),18);
+      const [routerCode,btcCode,wbnbCode,pair]=await Promise.all([
+        p.request({method:"eth_getCode",params:[ROUTER,"latest"]}),
+        p.request({method:"eth_getCode",params:[BTC,"latest"]}),
+        p.request({method:"eth_getCode",params:[WBNB,"latest"]}),
+        readPair(p)
+      ]);
+      if(!routerCode||routerCode==="0x"||!btcCode||btcCode==="0x"||!wbnbCode||wbnbCode==="0x")throw new Error("تعذر إثبات كود Router أو أحد عقدي التوكن.");
+      let usedBtc=desiredBtc,usedWbnb=desiredWbnb;
+      if(pair.reserveBtc>0n&&pair.reserveWbnb>0n){
+        const optimalWbnb=desiredBtc*pair.reserveWbnb/pair.reserveBtc;
+        if(optimalWbnb<=desiredWbnb){usedWbnb=optimalWbnb;}
+        else {usedBtc=desiredWbnb*pair.reserveBtc/pair.reserveWbnb;}
+      } else if(pair.reserveBtc!==0n||pair.reserveWbnb!==0n) {
+        throw new Error("احتياطيات Pair غير متسقة؛ لا يمكن حساب نسبة الإيداع بأمان.");
+      }
+      if(usedBtc<=0n||usedWbnb<=0n)throw new Error("الكمية المتوافقة مع نسبة الزوج أقل من أصغر وحدة.");
+      const bps=Number(slippageInput.value);
+      const minBtc=usedBtc*BigInt(10000-bps)/10000n, minWbnb=usedWbnb*BigInt(10000-bps)/10000n;
+      if(minBtc<=0n||minWbnb<=0n)throw new Error("الحد الأدنى بعد الانزلاق يساوي صفراً.");
+      const [btcBal,wbnbBal]=await Promise.all([
+        call(p,BTC,"0x70a08231"+addressArg(account)),call(p,WBNB,"0x70a08231"+addressArg(account))
+      ]);
+      if(BigInt(btcBal)<desiredBtc)throw new Error("رصيد BTC في المحفظة أقل من الكمية المطلوبة.");
+      if(BigInt(wbnbBal)<desiredWbnb)throw new Error("رصيد WBNB في المحفظة أقل من الكمية المطلوبة. يجب أن تمتلك WBNB؛ وجود BNB وحده لا يكفي لهذا الزوج.");
+      prepared={p,account,desiredBtc,desiredWbnb,usedBtc,usedWbnb,minBtc,minWbnb,btcDecimals,at:Date.now()};
+      status.textContent="تم التحقق من زوج BTC/WBNB عند الاحتياطي الحالي. الكمية المستخدمة المتوقعة: "+formatTokenAmount(usedBtc,btcDecimals)+" BTC و"+formatTokenAmount(usedWbnb,18)+" WBNB. الحد الأدنى: "+formatTokenAmount(minBtc,btcDecimals)+" BTC و"+formatTokenAmount(minWbnb,18)+" WBNB. سيُطلب إذن منفصل لكل توكن عند الحاجة؛ لا توجد معاملة موقعة حتى الآن.";
+      execute.disabled=false;
+    } catch(e){status.textContent="تعذر تجهيز إيداع السيولة: "+e.message+" · لم يتم إرسال معاملة.";}
+    finally{prepare.disabled=false;}
+  }
+  async function executeDeposit() {
+    const plan=prepared;execute.disabled=true;prepare.disabled=true;
+    try {
+      if(!plan||Date.now()-plan.at>60000)throw new Error("انتهت صلاحية تجهيز الإيداع؛ أعد الفحص.");
+      const p=plan.p,account=plan.account;
+      if(await p.request({method:"eth_chainId"})!=="0x38")throw new Error("تغيرت الشبكة؛ أعد ربط المحفظة.");
+      const approvals=[
+        {token:BTC,amount:plan.desiredBtc,label:"BTC"},
+        {token:WBNB,amount:plan.desiredWbnb,label:"WBNB"}
+      ];
+      for(const item of approvals){
+        const allowance=BigInt(await call(p,item.token,"0xdd62ed3e"+addressArg(account)+addressArg(ROUTER)));
+        if(allowance<item.amount){
+          status.textContent="موافقة "+item.label+": راجع نافذة محفظتك ووافق فقط إذا كانت الكمية صحيحة.";
+          const tx=await p.request({method:"eth_sendTransaction",params:[{from:account,to:item.token,data:encodeApprove(ROUTER,item.amount),value:"0x0"}]});
+          status.textContent="تم إرسال موافقة "+item.label+" "+tx+"؛ ننتظر التأكيد.";
+          await waitReceipt(p,tx,"موافقة "+item.label);
+        }
+      }
+      const deadline=Math.floor(Date.now()/1000)+300;
+      const data=encodeAddLiquidity({
+        tokenA:BTC,tokenB:WBNB,amountADesired:plan.desiredBtc,amountBDesired:plan.desiredWbnb,
+        amountAMin:plan.minBtc,amountBMin:plan.minWbnb,recipient:account,deadline
+      });
+      status.textContent="جارٍ محاكاة إضافة السيولة واحتساب الغاز قبل طلب التوقيع النهائي…";
+      await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value:"0x0"},"latest"]});
+      const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value:"0x0"}]});
+      status.textContent="اجتازت المحاكاة. راجع BTC وWBNB والحد الأدنى والغاز في محفظتك، ثم وافق لإضافة السيولة.";
+      const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value:"0x0",gas}]});
+      status.textContent="أُرسلت معاملة إضافة السيولة: "+hash+" · ننتظر تأكيد BNB Mainnet…";
+      const receipt=await waitReceipt(p,hash,"إضافة السيولة");
+      const after=await readPair(p);
+      if(after.reserveBtc<=0n||after.reserveWbnb<=0n)throw new Error("المعاملة تأكدت لكن قراءة الاحتياطيات لم تثبت وجود رصيد موجب؛ TX: "+hash);
+      status.textContent="تم تأكيد إضافة السيولة إلى BTC/WBNB. TX: "+hash+" · block "+BigInt(receipt.blockNumber).toString()+" · احتياطي BTC: "+formatTokenAmount(after.reserveBtc,plan.btcDecimals)+" · احتياطي WBNB: "+formatTokenAmount(after.reserveWbnb,18);
+      prepared=null;
+    }catch(e){status.textContent="لم تكتمل إضافة السيولة: "+e.message;}
+    finally{prepare.disabled=false;execute.disabled=!prepared;}
+  }
+  prepare.addEventListener("click",prepareDeposit);
+  execute.addEventListener("click",executeDeposit);
+  for(const field of [btcInput,wbnbInput,slippageInput])field.addEventListener("input",()=>{prepared=null;execute.disabled=true;});
+})();
+</script>
+
 </body></html>
