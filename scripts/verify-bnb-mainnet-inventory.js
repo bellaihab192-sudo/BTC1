@@ -5,7 +5,7 @@ const HOLDER = (Bun.env.BNB_PAYOUT_INVENTORY_HOLDER_ADDRESS || "").trim();
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const ZERO = "0x0000000000000000000000000000000000000000";
 const ASSETS = [
-  { symbol: "BTC", address: "0x5542ba9116f2888615be7be1f082d712896ef047", decimals: 8, mode: "erc20" },
+  { symbol: "BTC", address: "0x5542ba9116f2888615be7be1f082d712896ef047", decimals: 18, mode: "erc20" },
   { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", decimals: 18, mode: "erc20" },
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18, mode: "erc20" },
   { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18, mode: "erc20" },
