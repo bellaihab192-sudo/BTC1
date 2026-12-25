@@ -5,12 +5,8 @@ const SELECTOR = Object.freeze({
   factory: "0xc45a0155", token0: "0x0dfe1681", token1: "0xd21220a7",
   reserves: "0x0902f1ac", balanceOf: "0x70a08231", decimals: "0x313ce567"
 });
-const APPROVED_TOKENS = new Set([
-  "0x5542ba9116f2888615be7be1f082d712896ef047",
-  "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c",
-  "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
-  "0x55d398326f99059ff775485246999027b3197955"
-]);
+const OFFICIAL_BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
+const BTCB = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
 function fail(message, status = 503) { throw Object.assign(new Error(message), { status }); }
 function decodeWord(hex, index = 0) {
   const part = hex.slice(2 + index * 64, 2 + (index + 1) * 64);
@@ -71,7 +67,8 @@ export async function readConfiguredPancakeV2Pair({
   const factory = decodeAddress(factoryData);
   const token0 = decodeAddress(token0Data);
   const token1 = decodeAddress(token1Data);
-  if (factory !== FACTORY || token0 === token1 || !APPROVED_TOKENS.has(token0) || !APPROVED_TOKENS.has(token1)) {
+  const expectedTokens = new Set([OFFICIAL_BTC, BTCB]);
+  if (factory !== FACTORY || token0 === token1 || !expectedTokens.has(token0) || !expectedTokens.has(token1)) {
     return { network: "bnb-mainnet", chainId: 56, blockNumber: block.toString(), pair,
       pairExists: true, pairContractVerified: false, factory, token0, token1,
       liquidityVerified: false, tradingEnabled: false,
@@ -101,16 +98,16 @@ export async function readConfiguredPancakeV2Pair({
   const decimals0 = Number(decodeWord(decimals0Data));
   const decimals1 = Number(decodeWord(decimals1Data));
   const reservesPositive = reserve0 > 0n && reserve1 > 0n;
-  const balancesCoverReserves = balance0 >= reserve0 && balance1 >= reserve1;
-  const liquidityVerified = reservesPositive && balancesCoverReserves;
+  const balancesMatchReserves = balance0 === reserve0 && balance1 === reserve1;
+  const liquidityVerified = reservesPositive && balancesMatchReserves;
   return {
     network: "bnb-mainnet", chainId: 56, dex: "PancakeSwap V2", factory, pair,
     pairExists: true, pairContractVerified: true, token0, token1, decimals0, decimals1,
     reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
     pairBalance0Raw: balance0.toString(), pairBalance1Raw: balance1.toString(),
-    reservesPositive, balancesCoverReserves, liquidityVerified,
+    reservesPositive, balancesMatchReserves, liquidityVerified,
     tradingEnabled: false, blockNumber: block.toString(),
     reason: liquidityVerified ? "On-chain reserves and token balances verified; execution remains separately gated"
-      : "Pair exists but positive, reconciled reserves have not been proven"
+      : "Pair exists but reserves are empty or actual token balances differ from recorded reserves"
   };
 }
