@@ -71,9 +71,13 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   for (let tokenIndex = 0; tokenIndex < TOKENS.length; tokenIndex++) {
     const token = TOKENS[tokenIndex];
     const tokenCode = tokenCodes[tokenIndex];
+    // Include the direct BTC/BTCB pool in addition to BTC and BTCB quote routes.
+    const tokenQuoteAssets = token.symbol === "BTC"
+      ? [...QUOTE_ASSETS, TOKENS.find(candidate => candidate.symbol === "BTCB")]
+      : QUOTE_ASSETS;
     if (!tokenCode || tokenCode === "0x") {
       tokenStatuses.push({ symbol: token.symbol, address: token.address, contractCodePresent: false });
-      for (const quote of QUOTE_ASSETS) pairs.push({
+      for (const quote of tokenQuoteAssets) pairs.push({
         tokenSymbol: token.symbol, token: token.address, quoteAsset: quote.symbol,
         quoteToken: quote.address, pair: null, pairExists: false, liquidityVerified: false,
         reason: "token contract code missing at pinned block"
@@ -87,7 +91,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
     }
     tokenStatuses.push({ symbol: token.symbol, address: token.address, contractCodePresent: true, decimals: tokenDecimals });
 
-    for (const quote of QUOTE_ASSETS) {
+    for (const quote of tokenQuoteAssets) {
       const pairData = await rpc("eth_call", [{
         to: FACTORY, data: SELECTOR.getPair + addressArg(token.address) + addressArg(quote.address)
       }, blockHex]);
