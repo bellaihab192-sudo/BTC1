@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { handleAccountRequest, verifyNativeDepositAddressProof } from "./account-api.js";
+import { handleAccountRequest, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
 
 describe("account API routing", () => {
   test("does not intercept unrelated paths", async () => {
@@ -51,5 +51,37 @@ describe("native BTC deposit address ownership proof", () => {
     const proof = await makeProof();
     expect(await verifyNativeDepositAddressProof({ ...proof, signatureHex: "00".repeat(64) })).toBe(false);
     expect(await verifyNativeDepositAddressProof({ ...proof, nonce: "invalid" })).toBe(false);
+  });
+});
+
+
+describe("native BTC wallet account login proof", () => {
+  async function makeWalletProof() {
+    const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const address = "btc" + Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
+    const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    const message = "BTC-WALLET-LOGIN-V1|" + address + "|" + nonce;
+    const signatureHex = Buffer.from(await crypto.subtle.sign(
+      { name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(message)
+    )).toString("hex");
+    return { address, nonce, publicKeyHex: Buffer.from(publicKey).toString("hex"), signatureHex };
+  }
+
+  test("accepts a signature for the exact imported wallet address and one-time nonce", async () => {
+    const proof = await makeWalletProof();
+    expect(await verifyWalletLoginProof(proof)).toBe(true);
+  });
+
+  test("rejects a modified nonce or address", async () => {
+    const proof = await makeWalletProof();
+    expect(await verifyWalletLoginProof({ ...proof, nonce: proof.nonce + "x" })).toBe(false);
+    expect(await verifyWalletLoginProof({ ...proof, address: "btc" + "0".repeat(64) })).toBe(false);
+  });
+
+  test("rejects malformed public keys and signatures", async () => {
+    const proof = await makeWalletProof();
+    expect(await verifyWalletLoginProof({ ...proof, publicKeyHex: "zz" })).toBe(false);
+    expect(await verifyWalletLoginProof({ ...proof, signatureHex: "00".repeat(64) })).toBe(false);
   });
 });
