@@ -34,11 +34,20 @@ export function normalizeNativeAmmSnapshot({ poolsSnapshot, reservesSnapshot, bt
     fail("native AMM response is missing pool or reserve arrays");
   }
   const pools = poolsSnapshot.pools.map(pool => {
-    if (!pool || typeof pool.pool_id !== "string" || !pool.pool_id ||
+    if (!pool || typeof pool.pool_id !== "string" || !/^[a-zA-Z0-9_:-]{1,96}$/.test(pool.pool_id) ||
         typeof pool.asset0 !== "string" || typeof pool.asset1 !== "string" ||
-        pool.asset0 >= pool.asset1) fail("invalid native AMM pool registration");
+        !/^[a-z0-9:._-]{3,96}$/.test(pool.asset0) ||
+        !/^[a-z0-9:._-]{3,96}$/.test(pool.asset1) ||
+        pool.asset0 >= pool.asset1 ||
+        !Number.isSafeInteger(Number(pool.fee_bps)) || Number(pool.fee_bps) < 0 || Number(pool.fee_bps) >= 10000 ||
+        !Number.isSafeInteger(Number(pool.created_at_height)) || Number(pool.created_at_height) < 0) {
+      fail("invalid native AMM pool registration");
+    }
     return pool;
   });
+  if (new Set(pools.map(pool => pool.pool_id)).size !== pools.length) {
+    fail("duplicate pool IDs in canonical registry response");
+  }
   const reserves = reservesSnapshot.reserves.map(view => ({
     poolId: view.pool_id, asset0: view.asset0, asset1: view.asset1,
     reserve0BaseUnits: safeBaseUnits(view.reserve0_base_units, "reserve0"),
@@ -47,8 +56,12 @@ export function normalizeNativeAmmSnapshot({ poolsSnapshot, reservesSnapshot, bt
     lpSupplyBaseUnits: safeBaseUnits(view.lp_supply_base_units, "LP supply"),
     lpUtxoCount: Number(view.lp_utxo_count)
   }));
+  if (reserves.length !== pools.length ||
+      new Set(reserves.map(view => view.poolId)).size !== reserves.length) {
+    fail("reserve snapshot is incomplete or contains duplicate pool IDs");
+  }
   for (const view of reserves) {
-    if (!Number.isSafeInteger(view.utxoCount) || view.utxoCount < 0 ||
+    if (!view.poolId || !Number.isSafeInteger(view.utxoCount) || view.utxoCount < 0 ||
         !Number.isSafeInteger(view.lpUtxoCount) || view.lpUtxoCount < 0) {
       fail("invalid native AMM reserve counters");
     }
