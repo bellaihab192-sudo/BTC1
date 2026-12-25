@@ -282,8 +282,6 @@ Bun.serve({
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare" && req.method === "POST") {
           const origin = req.headers.get("origin");
           if (!origin || new URL(origin).origin !== url.origin) return fail("same-origin request required",403);
-          const auth = await authenticateAccountRequest(req);
-          if (auth.error) return fail(auth.error,auth.status || 401);
           if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
             return fail("application/json required",415);
           }
