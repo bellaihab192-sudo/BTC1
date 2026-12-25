@@ -25,7 +25,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
       .rejects.toThrow("BNB Mainnet");
   });
 
-  test("checks BTC/WBNB, BTC/USDT, BTCB/WBNB and BTCB/USDT independently", async () => {
+  test("checks BTC/WBNB, BTC/USDT, BTC/BTCB, BTCB/WBNB, BTCB/USDT and BTCB/BTC independently", async () => {
     const fetchImpl = mockRpc({
       "eth_chainId:": "0x38",
       "eth_blockNumber:": "0x123456",
@@ -38,7 +38,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     expect(status.assets[0].address).toBe("0x5542ba9116f2888615be7be1f082d712896ef047");
     expect(status.assets[1].address.toLowerCase()).toBe("0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c");
     expect(status.pairs.map(pair => pair.asset + "/" + pair.quoteAsset)).toEqual([
-      "BTC/WBNB", "BTC/USDT", "BTCB/WBNB", "BTCB/USDT"
+      "BTC/WBNB", "BTC/USDT", "BTC/BTCB", "BTCB/WBNB", "BTCB/USDT", "BTCB/BTC"
     ]);
     expect(status.pairs.every(pair => pair.pairExists === false && pair.liquidityVerified === false)).toBe(true);
     expect(status.officialBtcPoolsVerified).toBe(false);
@@ -47,7 +47,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     expect(status.tradingEnabled).toBe(false);
     const pairLookups = fetchImpl.calls.filter(call => call.method === "eth_call" &&
       call.params[0].data.startsWith("0xe6a43905"));
-    expect(pairLookups).toHaveLength(4);
+    expect(pairLookups).toHaveLength(6);
     const codeChecks = fetchImpl.calls.filter(call => call.method === "eth_getCode");
     expect(codeChecks).toHaveLength(3);
     expect(codeChecks.every(call => call.params[1] === "0x123456")).toBe(true);
@@ -73,7 +73,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     expect(status.assets[0].contractCodePresent).toBe(false);
     expect(status.assets[1].contractCodePresent).toBe(true);
     expect(status.pairs.filter(pair => pair.asset === "BTC").every(pair => !pair.liquidityVerified)).toBe(true);
-    expect(status.pairs.filter(pair => pair.asset === "BTCB")).toHaveLength(2);
+    expect(status.pairs.filter(pair => pair.asset === "BTCB")).toHaveLength(3);
     expect(status.officialBtcPoolsVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
