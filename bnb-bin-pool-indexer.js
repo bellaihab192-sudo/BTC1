@@ -104,7 +104,7 @@ async function rpc(method, params, endpoint = RPC_URL) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     signal: AbortSignal.timeout(12000)
   });
-  if (!response.ok) throw new Error("BNB RPC returned HTTP " + response.status);
+  if (!response.ok) throw new Error("BNB RPC " + method + " returned HTTP " + response.status);
   const payload = await response.json();
   if (payload?.error) {
     throw new Error("BNB RPC " + method + " error " + JSON.stringify(payload.error));
@@ -320,7 +320,9 @@ let workerStarted = false;
 let workerRunning = false;
 let workerPaused = false;
 let workerPauseReason = null;
-let workerBackoffMs = 30000;
+const INITIAL_RATE_LIMIT_BACKOFF_MS = 120000;
+const MAX_RATE_LIMIT_BACKOFF_MS = 30 * 60 * 1000;
+let workerBackoffMs = INITIAL_RATE_LIMIT_BACKOFF_MS;
 let workerNextAttemptAt = 0;
 
 export function isLogsRpcRateLimitedError(error) {
@@ -340,7 +342,7 @@ export function startBnbBinPoolIndexer() {
     workerRunning = true;
     try {
       const result = await advanceBnbBinPoolIndex();
-      workerBackoffMs = 30000;
+      workerBackoffMs = INITIAL_RATE_LIMIT_BACKOFF_MS;
       workerNextAttemptAt = 0;
       console.log("BNB Mainnet BTC Bin history indexer batch:", {
         nextBlock: result.nextBlock,
@@ -357,7 +359,7 @@ export function startBnbBinPoolIndexer() {
           retryInMs: workerBackoffMs,
           message
         });
-        workerBackoffMs = Math.min(workerBackoffMs * 2, 5 * 60 * 1000);
+        workerBackoffMs = Math.min(workerBackoffMs * 2, MAX_RATE_LIMIT_BACKOFF_MS);
       } else if (isPermanentLogsRpcError(error)) {
         workerPaused = true;
         workerPauseReason = message;
