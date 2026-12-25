@@ -51,6 +51,26 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
     }] };
     expect(assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC, btcbToken: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c" }).liquidityVerified).toBe(true);
   });
+  test("allows a verified BTC/BTCB pair on BNB Mainnet", () => {
+    const btcb = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
+    const liquidity = { chainId: 56, pairs: [{
+      token: BTC, quoteToken: btcb, pairContractVerified: true,
+      liquidityVerified: true, tradingEligible: true,
+      reservesPositive: true, balancesCoverReserves: true
+    }] };
+    expect(assertPancakeV2PairTradable({ route: { tokenPath: [BTC, btcb] }, liquidity,
+      tokenIn: BTC, tokenOut: btcb, btcToken: BTC, btcbToken: btcb }).tradingEligible).toBe(true);
+  });
+  test("allows a verified BTCB/WBNB pair on BNB Mainnet", () => {
+    const btcb = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
+    const liquidity = { chainId: 56, pairs: [{
+      token: btcb, quoteToken: WBNB, pairContractVerified: true,
+      liquidityVerified: true, tradingEligible: true,
+      reservesPositive: true, balancesCoverReserves: true
+    }] };
+    expect(assertPancakeV2PairTradable({ route: { tokenPath: [btcb, WBNB] }, liquidity,
+      tokenIn: btcb, tokenOut: WBNB, btcToken: BTC, btcbToken: btcb }).tradingEligible).toBe(true);
+  });
   test("rejects an unverified or one-sided BNB pair", () => {
     const route = { tokenPath: [BTC, WBNB] };
     const liquidity = { chainId: 56, pairs: [{
