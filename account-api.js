@@ -81,6 +81,22 @@ export async function verifyNativeDepositAddressProof({ userId, nonce, address, 
   }
 }
 
+
+async function verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }) {
+  if (typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
+      typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
+      typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
+      typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
+  const publicKey = Buffer.from(publicKeyHex, "hex");
+  const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
+  if ("btc" + addressDigest !== address) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
+    const message = "BTC-WALLET-LOGIN-V1|" + address + "|" + nonce;
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(signatureHex, "hex"), new TextEncoder().encode(message));
+  } catch { return false; }
+}
+
 function setCookie(token, maxAge = SESSION_TTL_SECONDS) {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
@@ -158,6 +174,127 @@ export async function handleAccountRequest(req) {
   if (!client) return json({ error: "account service unavailable: DATABASE_URL is not configured" }, 503);
 
   try {
+
+    if (path === "/api/account/wallet-login/challenge" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      if (!/^btc[0-9a-f]{64}$/.test(address)) return json({ error: "valid native BTC wallet address required" }, 400);
+      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      await client`
+        INSERT INTO wallet_auth_challenges(address, nonce_hash, expires_at)
+        VALUES (${address}, ${await sha256(nonce)}, now() + interval '5 minutes')
+      `;
+      return json({ nonce, message: "BTC-WALLET-LOGIN-V1|" + address + "|" + nonce, expiresInSeconds: 300 });
+    }
+
+    if (path === "/api/account/wallet-login" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      const { nonce, public_key: publicKeyHex, signature: signatureHex } = body;
+      if (!(await verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }))) {
+        return json({ error: "invalid wallet ownership proof" }, 401);
+      }
+      const nonceHash = await sha256(nonce);
+      const result = await client.begin(async tx => {
+        const challenges = await tx`
+          SELECT id FROM wallet_auth_challenges
+           WHERE address=${address} AND nonce_hash=${nonceHash}
+             AND user_id IS NULL AND used_at IS NULL AND expires_at > now()
+           FOR UPDATE
+        `;
+        if (!challenges[0]) return { error: "wallet login challenge expired or already used", status: 409 };
+        const links = await tx`
+          SELECT u.id, u.email, u.created_at
+            FROM wallet_links w JOIN app_users u ON u.id=w.user_id
+           WHERE w.chain_key='btc-native' AND w.address=${address}
+             AND w.verified_at IS NOT NULL AND u.status='active'
+           LIMIT 1
+        `;
+        if (!links[0]) return { error: "هذه المحفظة غير مرتبطة بحساب موجود. سجّل الدخول إلى حسابك الحالي مرة واحدة ثم اربط المحفظة؛ لن يتم إنشاء حساب جديد.", status: 404 };
+        await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
+        return { user: links[0] };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      const tokenHash = await sha256(token);
+      await client`
+        INSERT INTO auth_sessions (id, user_id, token_hash, expires_at)
+        VALUES (${crypto.randomUUID()}, ${result.user.id}, ${tokenHash}, now() + interval '30 days')
+      `;
+      return json({ user: result.user, loginMethod: "native-wallet" }, 200, { "set-cookie": setCookie(token) });
+    }
+
+    if (path === "/api/account/wallet-link/challenge" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      if (!/^btc[0-9a-f]{64}$/.test(address)) return json({ error: "valid native BTC wallet address required" }, 400);
+      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      await client`
+        INSERT INTO wallet_auth_challenges(address, user_id, nonce_hash, expires_at)
+        VALUES (${address}, ${user.id}, ${await sha256(nonce)}, now() + interval '5 minutes')
+      `;
+      return json({ nonce, message: "BTC-WALLET-LOGIN-V1|" + address + "|" + nonce, expiresInSeconds: 300 });
+    }
+
+    if (path === "/api/account/wallet-link" && req.method === "POST") {
+      const origin = req.headers.get("origin");
+      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      const { nonce, public_key: publicKeyHex, signature: signatureHex } = body;
+      if (!(await verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }))) {
+        return json({ error: "invalid wallet ownership proof" }, 400);
+      }
+      const nonceHash = await sha256(nonce);
+      const result = await client.begin(async tx => {
+        const challenges = await tx`
+          SELECT id FROM wallet_auth_challenges
+           WHERE address=${address} AND user_id=${user.id} AND nonce_hash=${nonceHash}
+             AND used_at IS NULL AND expires_at > now()
+           FOR UPDATE
+        `;
+        if (!challenges[0]) return { error: "wallet link challenge expired or already used", status: 409 };
+        const existing = await tx`
+          SELECT user_id FROM wallet_links
+           WHERE chain_key='btc-native' AND address=${address} FOR UPDATE
+        `;
+        if (existing[0] && existing[0].user_id !== user.id) {
+          return { error: "هذه المحفظة مرتبطة بحساب آخر.", status: 409 };
+        }
+        if (!existing[0]) {
+          await tx`
+            INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
+            VALUES (${crypto.randomUUID()},${user.id},'btc-native',${address},now(),'ed25519-challenge')
+          `;
+        } else {
+          await tx`
+            UPDATE wallet_links SET verified_at=now(),verification_method='ed25519-challenge'
+             WHERE chain_key='btc-native' AND address=${address} AND user_id=${user.id}
+          `;
+        }
+        await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
+        return { linked: true, address };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json(result, 201);
+    }
+
     if (path === "/api/account/register" && req.method === "POST") {
       if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
       const body = await readJson(req);
