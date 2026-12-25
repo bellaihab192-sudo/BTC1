@@ -131,11 +131,11 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC والسيولة وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
   <div class="notice">عملة BTC الرسمية على BNB: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
-  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB الرسمي (Binance-Peg)</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
   <label for="pancakeSwapAmount">كمية الإدخال</label>
   <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
   <label for="pancakeSwapOutput">الحصول على</label>
-  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option></select>
+  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB الرسمي (Binance-Peg)</option></select>
   <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
   <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
@@ -505,11 +505,12 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
   const router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const tokens = {
     BTC: { address: btcToken, decimals: null },
+    BTCB: { address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", decimals: null },
     WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
     USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
   };
   let prepared = null;
-  const tokenDecimals = symbol => symbol === "BTC" ? window.__btcTokenDecimals : tokens[symbol].decimals;
+  const tokenDecimals = symbol => symbol === "BTC" ? window.__btcTokenDecimals : symbol === "BTCB" ? window.__btcbTokenDecimals : tokens[symbol].decimals;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const setStatus = message => { status.textContent = message; };
   async function walletRpc(method, params) {
@@ -553,8 +554,9 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
     if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
     const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
     const liquidity = await liquidityResponse.json();
-    if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
-      throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
+    if (!liquidityResponse.ok || liquidity.chainId !== 56 ||
+        !liquidity.tokens?.some(item => item.address?.toLowerCase() === btcToken.toLowerCase() && item.contractCodePresent === true)) {
+      throw new Error("تعذر إثبات عقد BTC من لقطة BNB Mainnet المستقلة.");
     }
     const verifiedPair = assertPancakeV2PairTradable({
       route, liquidity,
@@ -574,6 +576,10 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
       if ((inputSymbol === "BTC" || outputSymbol === "BTC") &&
           (!Number.isInteger(window.__btcTokenDecimals) || window.__btcTokenDecimals < 0 || window.__btcTokenDecimals > 18 || window.__pancakeV2RouterVerified !== true)) {
         throw new Error("اربط محفظة BNB وتحقق من عقد BTC الرسمي وRouter V2 أولاً.");
+      }
+      if ((inputSymbol === "BTCB" || outputSymbol === "BTCB") &&
+          (!Number.isInteger(window.__btcbTokenDecimals) || window.__btcbTokenDecimals < 0 || window.__btcbTokenDecimals > 18 || window.__pancakeV2RouterVerified !== true)) {
+        throw new Error("اربط محفظة BNB وتحقق من عقد BTCB الرسمي أولاً.");
       }
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56).");
       const amountBase = parseTokenAmount(amountInput.value.trim(), tokenDecimals(inputSymbol));
@@ -616,6 +622,16 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
         const symbolHex = symbolRaw.slice(-64).match(/.{2}/g) || [];
         const symbol = symbolHex.map(byte => String.fromCharCode(parseInt(byte, 16))).join("").replace(/\0+$/, "");
         if (symbol !== "BTC" || Number(BigInt(decimalsRaw)) !== window.__btcTokenDecimals) throw new Error("رمز العقد لم يعد يطابق بيانات BTC التي تم التحقق منها.");
+      }
+      if (prepared.input === "BTCB" || prepared.output === "BTCB") {
+        const btcbAddress = tokens.BTCB.address;
+        const [btcbCode, btcbDecimalsRaw] = await Promise.all([
+          walletRpc("eth_getCode", [btcbAddress, "latest"]),
+          walletRpc("eth_call", [{ to: btcbAddress, data: "0x313ce567" }, "latest"])
+        ]);
+        if (!btcbCode || btcbCode === "0x" || Number(BigInt(btcbDecimalsRaw)) !== window.__btcbTokenDecimals) {
+          throw new Error("تعذر إعادة التحقق من عقد BTCB ودقته على BNB Mainnet.");
+        }
       }
       const accountWord = account.toLowerCase().replace(/^0x/, "").padStart(64, "0");
       const routerWord = router.toLowerCase().slice(2).padStart(64, "0");
