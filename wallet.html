@@ -33,7 +33,15 @@
 <input id="pairTokenB" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" autocomplete="off">
 <div class="assetrow"><span>محفظة التوقيع المحددة</span><code>0x7E53aDF2E42C64ea88daee2C9b721Ab19d6c1Cf3</code></div>
 <div class="assetrow"><span>PancakeSwap V2 Factory</span><code>0xca143ce32fe78f1f7019d7d551a6402fc5350c73</code></div>
-<button id="connectBnbWallet" class="btn" type="button">ربط محفظة Binance Web3 على BNB Mainnet</button><p id="bnbConnectionStatus" class="status" role="status" aria-live="polite">لم يتم ربط محفظة BNB بعد.</p><button id="preparePair" class="btn secondary" type="button">فحص الزوج وتجهيز المعاملة إن كان مفقوداً</button>
+<label for="bnbWalletProvider">اختر المحفظة</label>
+<select id="bnbWalletProvider" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0">
+<option value="auto">اكتشاف المحفظة تلقائياً</option>
+<option value="metamask">MetaMask</option>
+<option value="trustwallet">Trust Wallet</option>
+<option value="binance">Binance Web3 Wallet</option>
+</select>
+<button id="connectBnbWallet" class="btn" type="button">Connect Wallet · ربط المحفظة</button>
+<p id="bnbConnectionStatus" class="status" role="status" aria-live="polite">غير متصلة · اختر MetaMask أو Trust Wallet أو Binance Web3 Wallet ثم اضغط Connect Wallet.</p><button id="preparePair" class="btn secondary" type="button">فحص الزوج وتجهيز المعاملة إن كان مفقوداً</button>
 <button id="signPair" class="btn" type="button" disabled>مراجعة المعاملة وتوقيعها في محفظة BNB</button>
 <p id="pairStatus" class="status" role="status" aria-live="polite">لم يتم فحص أي زوج بعد.</p>
 <pre id="pairTxPreview" class="addr hidden"></pre>
@@ -248,57 +256,82 @@ for(const id of ['pairTokenA','pairTokenB'])$(id).addEventListener('input',()=>{
  preparedPancakePairTx=null;$('signPair').disabled=true;
 });
 const announcedEvmProviders=[];
-window.addEventListener('eip6963:announceProvider',event=>{if(event.detail?.provider&&!announcedEvmProviders.some(item=>item.provider===event.detail.provider))announcedEvmProviders.push(event.detail)});
-async function getEvmProvider(){
+window.addEventListener('eip6963:announceProvider',event=>{
+ const detail=event.detail;
+ if(detail?.provider&&!announcedEvmProviders.some(item=>item.provider===detail.provider))announcedEvmProviders.push(detail);
+});
+function classifyEvmProvider(provider,name='',rdns=''){
+ const id=String(rdns||'').toLowerCase(),label=String(name||'').toLowerCase();
+ if(id.includes('metamask')||label.includes('metamask')||provider?.isMetaMask&&!provider?.isTrust) return 'metamask';
+ if(id.includes('trustwallet')||id.includes('trust.wallet')||label.includes('trust wallet')||provider?.isTrust) return 'trustwallet';
+ if(id.includes('binance')||label.includes('binance')||provider===window.BinanceChain) return 'binance';
+ return 'unknown';
+}
+async function getEvmProvider(preference='auto'){
  window.dispatchEvent(new Event('eip6963:requestProvider'));
- await new Promise(resolve=>setTimeout(resolve,700));
- const injected=window.ethereum?.providers||[];
- const tagged=[...announcedEvmProviders.map(item=>({provider:item.provider,name:item.info?.name||'',rdns:item.info?.rdns||''})),
-  ...injected.map(provider=>({provider,name:provider===window.BinanceChain?'Binance Wallet':'',rdns:''})),
+ await new Promise(resolve=>setTimeout(resolve,500));
+ const tagged=[
+  ...announcedEvmProviders.map(item=>({provider:item.provider,name:item.info?.name||'',rdns:item.info?.rdns||''})),
+  ...(window.ethereum?.providers||[]).map(provider=>({provider,name:provider===window.BinanceChain?'Binance Web3 Wallet':'',rdns:''})),
   {provider:window.ethereum,name:'',rdns:''},
   {provider:window.trustwallet?.ethereum,name:'Trust Wallet',rdns:'com.trustwallet.app'},
-  {provider:window.BinanceChain,name:'Binance Wallet',rdns:'com.binance.wallet'}];
- const score=x=>(String(x.rdns).toLowerCase().includes('binance')?100:0)+(String(x.name).toLowerCase().includes('binance')?50:0);
- tagged.sort((a,b)=>score(b)-score(a));
- const candidates=tagged.map(x=>x.provider).filter((provider,index,all)=>provider&&typeof provider.request==='function'&&all.indexOf(provider)===index);
- for(const provider of candidates){try{await provider.request({method:'eth_chainId'});return provider}catch{}}
- return null;
+  {provider:window.BinanceChain,name:'Binance Web3 Wallet',rdns:'com.binance.wallet'}
+ ];
+ const unique=tagged.filter((item,index,all)=>item.provider&&typeof item.provider.request==='function'&&all.findIndex(other=>other.provider===item.provider)===index)
+  .map(item=>({...item,kind:classifyEvmProvider(item.provider,item.name,item.rdns)}));
+ let selected=preference==='auto'?unique.filter(item=>item.kind!=='unknown'):unique.filter(item=>item.kind===preference);
+ if(preference==='auto'&&selected.length>1){
+  const preferred=selected.find(item=>item.kind==='metamask')||selected.find(item=>item.kind==='trustwallet')||selected.find(item=>item.kind==='binance');
+  if(preferred)selected=[preferred];
+ }
+ if(selected.length===0){
+  if(preference!=='auto')throw Error('لم يتم العثور على '+({metamask:'MetaMask',trustwallet:'Trust Wallet',binance:'Binance Web3 Wallet'}[preference]||'المحفظة المحددة')+'. افتح الموقع من متصفح DApps الخاص بالمحفظة أو ثبّت الإضافة.');
+  if(unique.length===1)selected=unique;
+  else throw Error('لم يتم اكتشاف محفظة متوافقة. افتح الموقع داخل متصفح MetaMask أو Trust Wallet أو Binance Web3 Wallet.');
+ }
+ const chosen=selected[0];
+ const names={metamask:'MetaMask',trustwallet:'Trust Wallet',binance:'Binance Web3 Wallet',unknown:'EVM Wallet'};
+ return {provider:chosen.provider,name:names[chosen.kind]||chosen.name||'EVM Wallet'};
 }
 $('connectBnbWallet').onclick=async()=>{
  const button=$('connectBnbWallet'),status=$('bnbConnectionStatus');button.disabled=true;
  try{
-  const provider=await getEvmProvider();
-  if(!provider)throw Error('لم يتم العثور على محفظة EVM. افتح الموقع من متصفح DApps داخل Binance Web3 Wallet.');
+  const selected=await getEvmProvider($('bnbWalletProvider').value);
+  const provider=selected.provider;
   const accounts=await provider.request({method:'eth_requestAccounts'});
   if(!accounts?.[0])throw Error('لم تمنح المحفظة إذن الوصول إلى الحساب.');
   await ensureBnbMainnet(provider);
   const chainId=await provider.request({method:'eth_chainId'});
-  if(BigInt(chainId)!==56n)throw Error('لم يتم تفعيل BNB Mainnet في المحفظة.');
+  if(BigInt(chainId)!==56n)throw Error('تعذر التحقق من BNB Smart Chain Mainnet (Chain ID 56).');
   connectedBnbProvider=provider;connectedBnbAccount=accounts[0];
   preparedPancakePairTx=null;$('signPair').disabled=true;
-  status.textContent='متصلة · '+connectedBnbAccount+' · BNB Mainnet (56).';
+  status.textContent='متصلة عبر '+selected.name+' · '+connectedBnbAccount+' · BNB Mainnet (Chain ID 56).';
   if(provider.on&&!provider.__btcWalletEventsBound){
    provider.on('accountsChanged',accountsNow=>{
     connectedBnbAccount=accountsNow?.[0]||null;preparedPancakePairTx=null;$('signPair').disabled=true;
-    status.textContent=connectedBnbAccount?'تغيّر الحساب · '+connectedBnbAccount+' · أعد فحص الزوج.':'تم فصل المحفظة.';
+    status.textContent=connectedBnbAccount?'تغيّر الحساب في '+selected.name+' · '+connectedBnbAccount+' · أعد فحص الزوج.':'تم فصل المحفظة.';
    });
    provider.on('chainChanged',chainNow=>{
     preparedPancakePairTx=null;$('signPair').disabled=true;
-    status.textContent=String(chainNow).toLowerCase()==='0x38'?'المحفظة على BNB Mainnet (56). أعد فحص الزوج.':'الشبكة تغيّرت؛ اختر BNB Mainnet (56).';
+    if(String(chainNow).toLowerCase()==='0x38')status.textContent='المحفظة متصلة على BNB Mainnet (56). أعد فحص الزوج.';
+    else{connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='تم تغيير الشبكة؛ التداول والتوقيع معطلان حتى العودة إلى BNB Mainnet (56).';}
+   });
+   provider.on('disconnect',()=>{
+    connectedBnbProvider=null;connectedBnbAccount=null;preparedPancakePairTx=null;$('signPair').disabled=true;
+    status.textContent='تم فصل المحفظة.';
    });
    provider.__btcWalletEventsBound=true;
   }
- }catch(error){connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='فشل ربط محفظة BNB: '+(error?.message||error);}
+ }catch(error){connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='فشل ربط المحفظة: '+(error?.message||error);}
  finally{button.disabled=false;}
 };
-
 async function ensureBnbMainnet(provider){
  let chainId=await provider.request({method:'eth_chainId'});
  if(BigInt(chainId)===56n)return chainId;
  try{
   await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
  }catch(error){
-  if(error?.code!==4902)throw new Error('تعذر تحويل محفظة Binance إلى BNB Mainnet: '+(error?.message||error));
+  if(error?.code!==4902)throw new Error('تعذر تحويل المحفظة إلى BNB Mainnet: '+(error?.message||error));
   await provider.request({method:'wallet_addEthereumChain',params:[{chainId:'0x38',chainName:'BNB Smart Chain Mainnet',nativeCurrency:{name:'BNB',symbol:'BNB',decimals:18},rpcUrls:['https://bsc-dataseed.binance.org/'],blockExplorerUrls:['https://bscscan.com/']}]});
   await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
  }
@@ -311,7 +344,7 @@ $('preparePair').onclick=async()=>{
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
  try{
   const provider=connectedBnbProvider;
-  if(!provider||!connectedBnbAccount)throw Error('اضغط «ربط محفظة Binance Web3» أولاً ووافق على الاتصال.');
+  if(!provider||!connectedBnbAccount)throw Error('اضغط «Connect Wallet» أولاً ووافق على الاتصال.');
   const accounts=await provider.request({method:'eth_accounts'}),walletAddress=accounts?.[0];
   if(!walletAddress)throw Error('انقطع اتصال المحفظة؛ أعد ربطها.');
   if(walletAddress.toLowerCase()!==connectedBnbAccount.toLowerCase())throw Error('تغيّر الحساب المتصل؛ أعد ربط المحفظة.');
