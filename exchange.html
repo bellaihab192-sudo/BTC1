@@ -127,6 +127,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
   <button type="button" class="tradebtn" id="pancakeSwapExecuteButton" disabled>تنفيذ التبديل من المحفظة</button>
   <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
+  <div id="configuredPancakePairStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ قراءة الزوج المعتمد واحتياطياته على BNB Mainnet…</div>
   <div class="muted" style="font-size:11px;margin-top:8px">تُفحص سيولة BTC وBTCB كلٌ على حدة من أرصدة PancakeSwap الفعلية. تداول BTC الرسمي يتطلب أيضاً إثبات ربطه واحتياطيه على Mainnet؛ أما BTCB فيُعرض وفق سيولته الفعلية على BNB فقط.</div>
 </section>
 </main>
@@ -704,4 +705,18 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
 })();
 </script>
 
+<script>
+(async()=>{
+  const target=document.getElementById("configuredPancakePairStatus");
+  if(!target)return;
+  try{
+    const response=await fetch("/api/v1/exchange/bnb/pancakeswap-v2-pair-status",{cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"تعذر التحقق من الزوج");
+    const short=value=>String(value ?? "—");
+    const state=data.liquidityVerified===true?"السيولة مثبتة بالأرصدة الفعلية":"الزوج موجود لكن السيولة غير مثبتة";
+    target.textContent="Pair: "+short(data.pair)+" · "+state+" · token0: "+short(data.token0)+" · token1: "+short(data.token1)+" · reserve0: "+short(data.reserve0Raw)+" · reserve1: "+short(data.reserve1Raw)+" · block: "+short(data.blockNumber)+" · التداول: متوقف حتى اكتمال بوابات التنفيذ."; 
+  }catch(error){target.textContent="تعذر قراءة حالة Pair المعتمد: "+error.message+" · لا يتم عرض سيولة تقديرية ولا تفعيل التداول."; }
+})();
+</script>
 </body></html>
