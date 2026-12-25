@@ -10,7 +10,7 @@ function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
 function quoteResult(values) {
   return "0x" + word(32) + word(values.length) + values.map(word).join("");
 }
-function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0 } = {}) {
+function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
@@ -19,7 +19,7 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     else if (req.method === "eth_blockNumber") result = "0x123";
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
     else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
-      result = "0x" + CONFIGURED_PAIR.slice(2).toLowerCase().padStart(64, "0");
+      result = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
     }
     else if (req.method === "eth_call") {
       const routeIndex = calls.filter(call => call.method === "eth_call" && call.params[0].to.toLowerCase() === ROUTER.toLowerCase()).length;
@@ -109,6 +109,19 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes[0].pairAddress).toBe(CONFIGURED_PAIR);
     expect(result.executionEnabled).toBe(false);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
+  });
+
+  test("excludes BTC/BTCB quote when Factory Pair differs from configured Pair", async () => {
+    const otherPair = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+    const { fetchImpl } = mockRpc({ pairAddress: otherPair });
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "100000000", tokenInSymbol: "BTC", tokenOutSymbol: "BTCB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(0);
+    expect(result.failedRoutes).toHaveLength(1);
+    expect(result.failedRoutes[0].reason).toContain("does not match the configured Pair");
+    expect(result.tradingEnabled).toBe(false);
   });
 
   test("quotes BTCB-to-USDT directly and through WBNB when pools exist", async () => {
