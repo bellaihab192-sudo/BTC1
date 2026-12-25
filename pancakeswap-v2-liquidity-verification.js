@@ -66,8 +66,9 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   }));
 
   for (const asset of assetStatuses) {
+    const quoteAssets = [...QUOTE_ASSETS, asset.symbol === "BTC" ? ASSETS.find(item => item.symbol === "BTCB") : ASSETS.find(item => item.symbol === "BTC")];
     if (!asset.contractCodePresent) {
-      for (const quote of QUOTE_ASSETS) asset.pairs.push({
+      for (const quote of quoteAssets) asset.pairs.push({
         quoteAsset: quote.symbol, quoteToken: quote.address, pair: null,
         pairExists: false, pairContractVerified: false, liquidityVerified: false,
         error: "asset contract has no code at pinned block"
@@ -79,7 +80,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
     if (!Number.isInteger(assetDecimals) || assetDecimals < 0 || assetDecimals > 36) {
       throw new Error("Invalid " + asset.symbol + " decimals response");
     }
-    for (const quote of QUOTE_ASSETS) {
+    for (const quote of quoteAssets) {
       const pairData = await rpc("eth_call", [{
         to: FACTORY, data: SELECTOR.getPair + addressArg(asset.address) + addressArg(quote.address)
       }, blockHex]);
