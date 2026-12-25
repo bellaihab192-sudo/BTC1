@@ -247,7 +247,7 @@ $('pairPreset').onchange=()=>{
 for(const id of ['pairTokenA','pairTokenB'])$(id).addEventListener('input',()=>{
  preparedPancakePairTx=null;$('signPair').disabled=true;
 });
-function getEvmProvider(){return window.ethereum||window.trustwallet?.ethereum||null}
+function getEvmProvider(){return window.ethereum||window.trustwallet?.ethereum||window.BinanceChain||null}
 $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
