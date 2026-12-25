@@ -6,7 +6,7 @@ const SELECTOR = Object.freeze({
   reserves: "0x0902f1ac", balanceOf: "0x70a08231", decimals: "0x313ce567"
 });
 const OFFICIAL_BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
-const BTCB = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
+const WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
 function fail(message, status = 503) { throw Object.assign(new Error(message), { status }); }
 function decodeWord(hex, index = 0) {
   const part = hex.slice(2 + index * 64, 2 + (index + 1) * 64);
@@ -67,12 +67,12 @@ export async function readConfiguredPancakeV2Pair({
   const factory = decodeAddress(factoryData);
   const token0 = decodeAddress(token0Data);
   const token1 = decodeAddress(token1Data);
-  const expectedTokens = new Set([OFFICIAL_BTC, BTCB]);
+  const expectedTokens = new Set([OFFICIAL_BTC, WBNB]);
   if (factory !== FACTORY || token0 === token1 || !expectedTokens.has(token0) || !expectedTokens.has(token1)) {
     return { network: "bnb-mainnet", chainId: 56, blockNumber: block.toString(), pair,
       pairExists: true, pairContractVerified: false, factory, token0, token1,
       liquidityVerified: false, tradingEnabled: false,
-      reason: "Pair factory or token identities do not match the approved PancakeSwap V2 assets" };
+      reason: "Pair factory or token identities do not match the configured BTC/WBNB assets" };
   }
   const [factoryPairData, code0, code1, decimals0Data, decimals1Data] = await Promise.all([
     rpc("eth_call", [{ to: FACTORY, data: "0xe6a43905" + addressArg(token0) + addressArg(token1) }, blockHex]),
