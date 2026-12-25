@@ -280,8 +280,7 @@ Bun.serve({
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare" && req.method === "POST") {
-          const origin = req.headers.get("origin");
-          if (!origin || new URL(origin).origin !== url.origin) return fail("same-origin request required",403);
+          // Read-only RPC preparation only: this endpoint never signs or broadcasts.
           if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
             return fail("application/json required",415);
           }
