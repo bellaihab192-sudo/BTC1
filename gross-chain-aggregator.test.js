@@ -15,6 +15,7 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     let result;
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
+    else if (req.method === "eth_getBlockByNumber") result = { number: req.params[0], hash: "0x" + "a".repeat(64) };
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
     else if (req.method === "eth_call") {
       const routeIndex = calls.filter(call => call.method === "eth_call").length;
@@ -31,6 +32,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
     expect(result.chainId).toBe(56);
+    expect(result.blockHash).toBe("0x" + "a".repeat(64));
     expect(result.routes).toHaveLength(6);
     expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
     expect(result.bestRoute).not.toBeNull();
@@ -42,6 +44,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === BTCB && call.params[1] === "0x123")).toBe(true);
+    expect(calls.filter(call => call.method === "eth_getBlockByNumber")).toHaveLength(1);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(6);
     const ethCalls = calls.filter(call => call.method === "eth_call");
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
