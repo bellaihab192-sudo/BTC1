@@ -376,7 +376,7 @@ Bun.serve({
             network: "bnb-smart-chain-mainnet",
             chainId: 56,
             blockNumber: external.blockNumber,
-            officialBtcToken: external.token,
+            officialBtcToken: external.assets.find(asset => asset.role === "official-btc")?.address || null,
             internalAmmPools: internalPools.filter(pool => pool.asset0Id === "btc-native" || pool.asset1Id === "btc-native"),
             pairs,
             crossVenueLiquidityLinked: false,
