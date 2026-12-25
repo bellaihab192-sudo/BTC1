@@ -573,7 +573,10 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
           !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
         throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
-      if (bridgeAsset === "BTC") {
+      const directBtcBtcbSwap = new Set([inputSymbol, outputSymbol]).size === 2 &&
+        ((inputSymbol === "BTC" && outputSymbol === "BTCB") || (inputSymbol === "BTCB" && outputSymbol === "BTC")) &&
+        route.path.length === 2;
+      if (bridgeAsset === "BTC" && !directBtcBtcbSwap) {
         const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
         const linkStatus = await linkResponse.json();
         if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
