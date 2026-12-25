@@ -247,12 +247,21 @@ $('pairPreset').onchange=()=>{
 for(const id of ['pairTokenA','pairTokenB'])$(id).addEventListener('input',()=>{
  preparedPancakePairTx=null;$('signPair').disabled=true;
 });
-function getEvmProvider(){return window.ethereum||window.trustwallet?.ethereum||window.BinanceChain||null}
+const announcedEvmProviders=[];
+window.addEventListener('eip6963:announceProvider',event=>{if(event.detail?.provider&&!announcedEvmProviders.some(item=>item.provider===event.detail.provider))announcedEvmProviders.push(event.detail)});
+async function getEvmProvider(){
+ window.dispatchEvent(new Event('eip6963:requestProvider'));
+ await new Promise(resolve=>setTimeout(resolve,250));
+ const injected=window.ethereum?.providers||[];
+ const candidates=[...announcedEvmProviders.sort((a,b)=>String(a.info?.rdns||'').includes('binance')?-1:String(b.info?.rdns||'').includes('binance')?1:0).map(item=>item.provider),window.BinanceChain,...injected,window.trustwallet?.ethereum,window.ethereum].filter((provider,index,all)=>provider&&typeof provider.request==='function'&&all.indexOf(provider)===index);
+ for(const provider of candidates){try{await provider.request({method:'eth_chainId'});return provider}catch{}}
+ return null;
+}
 $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
  try{
-  const provider=getEvmProvider();if(!provider)throw Error('لم يتم العثور على محفظة EVM متوافقة.');
+  const provider=await getEvmProvider();if(!provider)throw Error('لم يتم العثور على محفظة EVM متوافقة.');
   const accounts=await provider.request({method:'eth_requestAccounts'}),walletAddress=accounts?.[0];
   if(!walletAddress)throw Error('لم يتم اختيار عنوان محفظة.');
   if(walletAddress.toLowerCase()!==EXPECTED_BNB_SIGNER.toLowerCase())throw Error('اتصل بمحفظة BNB المحددة للاحتياطي: '+EXPECTED_BNB_SIGNER);
@@ -277,7 +286,7 @@ $('preparePair').onclick=async()=>{
 $('signPair').onclick=async()=>{
  const button=$('signPair'),status=$('pairStatus'),tx=preparedPancakePairTx;
  if(!tx){status.textContent='جهّز المعاملة أولاً.';return}
- const provider=getEvmProvider();if(!provider){status.textContent='المحفظة غير متاحة.';return}
+ const provider=await getEvmProvider();if(!provider){status.textContent='المحفظة غير متاحة.';return}
  if(!window.confirm('ستُفتح محفظتك لمراجعة معاملة إنشاء Pair على BNB Mainnet. هل تريد المتابعة؟'))return;
  button.disabled=true;
  try{
