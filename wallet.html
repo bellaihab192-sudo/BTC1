@@ -244,6 +244,9 @@ $('pairPreset').onchange=()=>{
  preparedPancakePairTx=null;$('signPair').disabled=true;
  $('pairStatus').textContent='تم اختيار الزوج. افحصه لمعرفة ما إذا كان موجوداً.';
 };
+for(const id of ['pairTokenA','pairTokenB'])$(id).addEventListener('input',()=>{
+ preparedPancakePairTx=null;$('signPair').disabled=true;
+});
 function getEvmProvider(){return window.ethereum||window.trustwallet?.ethereum||null}
 $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
