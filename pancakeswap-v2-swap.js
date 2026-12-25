@@ -76,3 +76,23 @@ export function assertCrossVenueLiquidityLinked(status) {
   }
   return true;
 }
+
+export function encodeAddLiquidity({ tokenA, tokenB, amountADesired, amountBDesired, amountAMin, amountBMin, recipient, deadline }) {
+  const a = address(tokenA, "tokenA");
+  const b = address(tokenB, "tokenB");
+  if (a === b) fail("liquidity tokens must be different");
+  const desiredA = BigInt(amountADesired), desiredB = BigInt(amountBDesired);
+  const minA = BigInt(amountAMin), minB = BigInt(amountBMin);
+  if (desiredA <= 0n || desiredB <= 0n || minA < 0n || minB < 0n || minA > desiredA || minB > desiredB) fail("invalid liquidity amounts");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("liquidity deadline must be in the future");
+  return "0xe8e33700" +
+    addressWord(a) +
+    addressWord(b) +
+    word(desiredA) +
+    word(desiredB) +
+    word(minA) +
+    word(minB) +
+    addressWord(recipient) +
+    word(deadlineValue);
+}
