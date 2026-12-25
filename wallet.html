@@ -97,7 +97,7 @@ async function refreshAccount(){
  try{
   const r=await fetch('/api/account/me',{cache:'no-store',credentials:'same-origin'}),d=await r.json();
   accountAuthenticated=!!(r.ok&&d.user&&d.user.id);
-  $('accountStatus').textContent=accountAuthenticated?'تم تسجيل الدخول: '+d.user.email+' · الإرسال الخارجي مفوض لهذه الجلسة.':'سجّل الدخول أو أنشئ حساباً قبل بث معاملة Bitcoin Mainnet.';
+  $('accountStatus').textContent=accountAuthenticated?'تم تسجيل الدخول بجلسة محفظة آمنة.':'أنشئ محفظة أو استعد محفظة لتسجيل الدخول قبل بث معاملة Bitcoin Mainnet.';
  }catch(e){accountAuthenticated=false;$('accountStatus').textContent='تعذر التحقق من الحساب: '+e.message}
  $('accountStatus').textContent=accountAuthenticated
   ? 'تم تسجيل الدخول بجلسة محفظة آمنة.'
