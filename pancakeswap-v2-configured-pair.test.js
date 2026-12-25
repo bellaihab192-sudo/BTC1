@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readConfiguredPancakeV2Pair, CONFIGURED_PANCAKESWAP_V2_PAIR } from "./pancakeswap-v2-configured-pair.js";
 
 const TOKEN0 = "0x5542ba9116f2888615be7be1f082d712896ef047";
-const TOKEN1 = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
+const TOKEN1 = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
 const FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
 const addressWord = value => value.slice(2).toLowerCase().padStart(64, "0");
 const uintWord = value => BigInt(value).toString(16).padStart(64, "0");
