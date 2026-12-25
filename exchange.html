@@ -435,6 +435,15 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       window.__bnbConnectedAccount = accounts[0];
       const token = await verifyBtcToken(window.ethereum);
       window.__btcTokenDecimals = token.decimals;
+      const btcbAddress = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
+      const [btcbCode, btcbDecimalsRaw] = await Promise.all([
+        window.ethereum.request({method:"eth_getCode",params:[btcbAddress,"latest"]}),
+        window.ethereum.request({method:"eth_call",params:[{to:btcbAddress,data:"0x313ce567"},"latest"]})
+      ]);
+      if (!btcbCode || btcbCode === "0x") throw new Error("عقد BTCB الرسمي غير منشور على BNB Mainnet.");
+      const btcbDecimals = Number(BigInt(btcbDecimalsRaw));
+      if (!Number.isInteger(btcbDecimals) || btcbDecimals < 0 || btcbDecimals > 18) throw new Error("دقة BTCB غير صالحة.");
+      window.__btcbTokenDecimals = btcbDecimals;
       const fmtUnits = value => {
         const base = 10n ** BigInt(token.decimals);
         const whole = value / base;
@@ -453,6 +462,9 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const resetConnection = message => {
       button.textContent = "ربط محفظة BNB";
       window.__bnbConnectedAccount = "";
+      window.__btcTokenDecimals = null;
+      window.__btcbTokenDecimals = null;
+      window.__pancakeV2RouterVerified = false;
       set(message + " أعد ربط المحفظة للتحقق من الحساب والشبكة مجدداً.");
     };
     window.ethereum.on("accountsChanged", accounts => {
