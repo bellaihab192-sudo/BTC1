@@ -419,7 +419,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if (!code || code === "0x" || !v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقود PancakeSwap المعتمدة على BNB Mainnet؛ أوقفنا الربط.");
       window.__pancakeV2RouterVerified = true;
       window.__bnbConnectedAccount = accounts[0];
-      const token = await verifyBtcToken(window.ethereum);
+      const token = await verifyBtcToken(provider);
       window.__btcTokenDecimals = token.decimals;
       const fmtUnits = value => {
         const base = 10n ** BigInt(token.decimals);
