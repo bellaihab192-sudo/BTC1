@@ -153,6 +153,12 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   const btcbPoolsVerified = assetStatuses
     .filter(asset => asset.role === "external-btcb")
     .some(asset => asset.pairs.some(pair => pair.liquidityVerified === true));
+  // Refuse a mixed snapshot if a same-height BNB reorg occurred during reserve reads.
+  const finalPinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!finalPinnedBlock || String(finalPinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() ||
+      String(finalPinnedBlock.hash || "").toLowerCase() !== blockHash.toLowerCase()) {
+    throw Object.assign(new Error("Canonical BNB liquidity block changed during verification; retry the snapshot"), { status: 503 });
+  }
   return {
     network: "bnb-mainnet", chainId: 56, blockNumber, blockHash,
     dex: "PancakeSwap V2", factory: FACTORY,
