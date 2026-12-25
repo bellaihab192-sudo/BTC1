@@ -574,7 +574,7 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
       route, liquidity,
       tokenIn: tokens[inputSymbol].address,
       tokenOut: tokens[outputSymbol].address,
-      btcToken
+      btcToken, btcbToken: tokens.BTCB.address
     });
     return { data, route, liquidity, verifiedPair };
   }
