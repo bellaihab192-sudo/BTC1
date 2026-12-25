@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -42,12 +42,27 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
     expect(() => encodeExactInputSwap({ amountIn: 1n, amountOutMin: 1n, path: [BTC, BTC], recipient: ACCOUNT, deadline })).toThrow("cyclic");
     expect(() => encodeExactInputSwap({ amountIn: 1n, amountOutMin: 1n, path: [BTC, WBNB], recipient: ACCOUNT, deadline: 1 })).toThrow("future");
   });
-  test("requires a verified native-chain to BNB bridge link", () => {
-    expect(() => assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: false, pairs: [] }))
-      .toThrow("native Mainnet BTC reserve is not linked");
-    expect(() => assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: true, pairs: [{ mappingVerified: false, settlementVerified: false }] }))
-      .toThrow("asset mapping and bridge settlement");
-    expect(assertCrossVenueLiquidityLinked({ chainId: 56, crossVenueLiquidityLinked: true, pairs: [{ mappingVerified: true, settlementVerified: true }] })).toBe(true);
+  test("allows a directly funded BNB BTC/WBNB pair without requiring native-chain bridge linkage", () => {
+    const route = { tokenPath: [BTC, WBNB] };
+    const liquidity = { chainId: 56, pairs: [{
+      token: BTC, quoteToken: WBNB, pairContractVerified: true,
+      liquidityVerified: true, tradingEligible: true,
+      reservesPositive: true, balancesCoverReserves: true
+    }] };
+    expect(assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC }).liquidityVerified).toBe(true);
+  });
+  test("rejects an unverified or one-sided BNB pair", () => {
+    const route = { tokenPath: [BTC, WBNB] };
+    const liquidity = { chainId: 56, pairs: [{
+      token: BTC, quoteToken: WBNB, pairContractVerified: true,
+      liquidityVerified: false, tradingEligible: false,
+      reservesPositive: false, balancesCoverReserves: true
+    }] };
+    expect(() => assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC })).toThrow("verified two-sided");
+  });
+  test("rejects routes that are not a directly verified BTC pair", () => {
+    const route = { tokenPath: [BTC, WBNB, "0x55d398326f99059ff775485246999027b3197955"] };
+    expect(() => assertPancakeV2PairTradable({ route, liquidity: { chainId: 56, pairs: [] }, tokenIn: BTC, tokenOut: "0x55d398326f99059ff775485246999027b3197955", btcToken: BTC })).toThrow("directly verified");
   });
   test("formats base units without Number conversion", () => {
     expect(formatTokenAmount("123456789", 8)).toBe("1.23456789");
