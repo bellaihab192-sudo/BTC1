@@ -535,17 +535,19 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       item.tokenPath[item.tokenPath.length - 1].toLowerCase() === outputAddress
     );
     if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
-    const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
-    const liquidity = await liquidityResponse.json();
-    if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
-      throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
-    }
-    const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
-    const linkStatus = await linkResponse.json();
-    if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
-    assertCrossVenueLiquidityLinked(linkStatus);
+    let liquidity = null;
     if (inputSymbol === "BTC" || outputSymbol === "BTC") {
+      const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
+      liquidity = await liquidityResponse.json();
+      if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
+        throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
+      }
+      const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
+      const linkStatus = await linkResponse.json();
+      if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
+      assertCrossVenueLiquidityLinked(linkStatus);
       const btcIndex = route.path.indexOf("BTC");
+      if (btcIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على BTC الرسمي.");
       const adjacentQuote = route.path[btcIndex === 0 ? 1 : btcIndex - 1];
       const pair = (liquidity.pairs || []).find(item => item.quoteAsset === adjacentQuote);
       if (pair?.liquidityVerified !== true) {
