@@ -491,6 +491,19 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
+  const swapAnnouncedProviders = [];
+  window.addEventListener("eip6963:announceProvider", event => {
+    if (event.detail?.provider && !swapAnnouncedProviders.some(item => item.provider === event.detail.provider)) swapAnnouncedProviders.push(event.detail);
+  });
+  async function getEvmProvider() {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const injected = window.ethereum?.providers || [];
+    const announced = [...swapAnnouncedProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
+    const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
+    for (const provider of candidates) { try { await provider.request({method:"eth_chainId"}); return provider; } catch {} }
+    return null;
+  }
   const quoteButton = $("pancakeSwapQuoteButton");
   const executeButton = $("pancakeSwapExecuteButton");
   const amountInput = $("pancakeSwapAmount");
