@@ -558,15 +558,14 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
     const route = (data.routes || []).find(item =>
       item.provider === "PancakeSwap V2" &&
       Array.isArray(item.tokenPath) &&
-      item.tokenPath.length >= 2 &&
-      item.tokenPath.length <= 3 &&
+      item.tokenPath.length === 2 &&
       item.tokenPath[0].toLowerCase() === inputAddress &&
       item.tokenPath[item.tokenPath.length - 1].toLowerCase() === outputAddress
     );
     if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
-    const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
+    const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity?blockNumber=" + encodeURIComponent(data.blockNumber), { cache: "no-store" });
     const liquidity = await liquidityResponse.json();
-    if (!liquidityResponse.ok || liquidity.chainId !== 56 ||
+    if (!liquidityResponse.ok || liquidity.chainId !== 56 || String(liquidity.blockNumber) !== String(data.blockNumber) ||
         !liquidity.tokens?.some(item => item.address?.toLowerCase() === btcToken.toLowerCase() && item.contractCodePresent === true)) {
       throw new Error("تعذر إثبات عقد BTC من لقطة BNB Mainnet المستقلة.");
     }
