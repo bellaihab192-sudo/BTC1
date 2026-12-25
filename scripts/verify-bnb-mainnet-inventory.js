@@ -35,15 +35,37 @@ async function main() {
   if (endpoint.protocol !== "https:") throw new Error("HTTPS BNB Mainnet RPC is required");
   let rpcId = 0;
   async function rpc(method, params) {
-    const response = await fetch(endpoint, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
-      signal: AbortSignal.timeout(12000)
-    });
-    if (!response.ok) throw new Error("BNB RPC HTTP " + response.status + " for " + method);
-    const payload = await response.json();
-    if (payload.error || payload.result === undefined) throw new Error("BNB RPC " + method + " failed");
-    return payload.result;
+    const maxAttempts = 6;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (response.status === 429 || response.status >= 500) {
+          const retryAfter = Number(response.headers.get("retry-after"));
+          const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(retryAfter * 1000, 60000)
+            : Math.min(1000 * (2 ** attempt), 30000);
+          if (attempt === maxAttempts - 1) {
+            throw new Error("BNB RPC HTTP " + response.status + " for " + method + " after " + maxAttempts + " attempts");
+          }
+          await new Promise(resolve => setTimeout(resolve, delayMs));
+          continue;
+        }
+        if (!response.ok) throw new Error("BNB RPC HTTP " + response.status + " for " + method);
+        const payload = await response.json();
+        if (payload.error || payload.result === undefined) throw new Error("BNB RPC " + method + " failed");
+        return payload.result;
+      } catch (error) {
+        if (attempt === maxAttempts - 1 || !/(fetch failed|timeout|ECONNRESET|ECONNREFUSED|EAI_AGAIN)/i.test(error?.message || "")) {
+          throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, Math.min(1000 * (2 ** attempt), 30000)));
+      }
+    }
+    throw new Error("BNB RPC " + method + " exhausted retries");
   }
   if ((await rpc("eth_chainId", [])).toLowerCase() !== "0x38") throw new Error("RPC is not BNB Mainnet chain ID 56");
   const block = quantity(await rpc("eth_blockNumber", []), "block number");
@@ -58,15 +80,14 @@ async function main() {
       if (asset.mode === "erc20") {
         const code = await rpc("eth_getCode", [asset.address, blockTag]);
         if (typeof code !== "string" || !/^0x[0-9a-f]+$/i.test(code) || code === "0x") throw new Error(asset.symbol + " has no contract bytecode");
-        const calls = await Promise.all([
-          rpc("eth_call", [{ to: asset.address, data: "0x95d89b41" }, blockTag]),
-          rpc("eth_call", [{ to: asset.address, data: "0x313ce567" }, blockTag]),
-          rpc("eth_call", [{ to: asset.address, data: "0x70a08231" + HOLDER.slice(2).toLowerCase().padStart(64, "0") }, blockTag])
-        ]);
-        const symbol = decodeSymbol(calls[0]);
-        const decimals = Number(quantity(calls[1], "decimals"));
+        // Keep calls sequential: bursty parallel eth_call requests can trigger provider HTTP 429 limits.
+        const symbolCall = await rpc("eth_call", [{ to: asset.address, data: "0x95d89b41" }, blockTag]);
+        const decimalsCall = await rpc("eth_call", [{ to: asset.address, data: "0x313ce567" }, blockTag]);
+        const balanceCall = await rpc("eth_call", [{ to: asset.address, data: "0x70a08231" + HOLDER.slice(2).toLowerCase().padStart(64, "0") }, blockTag]);
+        const symbol = decodeSymbol(symbolCall);
+        const decimals = Number(quantity(decimalsCall, "decimals"));
         if (symbol !== asset.symbol || decimals !== asset.decimals) throw new Error(asset.symbol + " metadata mismatch: " + symbol + "/" + decimals);
-        balance = quantity(calls[2], asset.symbol + " balance");
+        balance = quantity(balanceCall, asset.symbol + " balance");
       }
       const inventoryVerified = balance > 0n;
       const params = [asset.symbol, block.toString(), inventoryVerified ? "verified" : "pending",
