@@ -84,6 +84,18 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <div class="metric"><small>آخر سعر سوقي موثّق</small><strong id="lastPrice">—</strong></div>
 <div class="metric"><small>حجم 24 ساعة</small><strong id="volume">—</strong></div>
 </section>
+<section class="panel" id="nativeMainnetBtcBtcbPanel" style="margin:14px 0">
+  <h2>مجمع BTC / BTCB على Bitcoin Mainnet الرسمية</h2>
+  <p class="muted">هذه بيانات قراءة فقط من حالة UTXO المعتمدة في عقدة الشبكة الرسمية، وليست احتياطي PancakeSwap أو BNB Chain.</p>
+  <div id="nativeBtcBtcbStatus" class="notice" role="status" aria-live="polite">جارٍ قراءة تسجيل المجمع والاحتياطيات الفعلية من عقدة Mainnet…</div>
+  <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px">
+    <div class="notice"><b>احتياطي BTC</b><div id="nativeBtcReserve">—</div></div>
+    <div class="notice"><b>احتياطي BTCB</b><div id="nativeBtcbReserve">—</div></div>
+    <div class="notice"><b>إجمالي LP</b><div id="nativeBtcBtcbLp">—</div></div>
+    <div class="notice"><b>ارتفاع الكتلة</b><div id="nativeBtcBtcbHeight">—</div></div>
+  </div>
+  <p class="muted" id="nativeBtcBtcbWarning" style="font-size:11px;margin-top:8px">لن يُقبل إيداع أو تبديل قبل التحقق من معرّف أصل BTCB وربط الجسر والنهائية. ظهور المجمع لا يعني أن التداول مفعّل.</p>
+</section>
 <div class="layout">
 <div class="left">
 <section class="panel"><div class="tabs"><button class="tab active">السوق</button><button class="tab">1د</button><button class="tab">15د</button><button class="tab">1س</button><button class="tab">4س</button><button class="tab">1ي</button></div><div class="chart" id="chart">لا توجد بيانات شموع سوقية موثقة بعد.<br>سيظهر الرسم البياني بعد توصيل مزود بيانات التداول الفعلية.</div><div style="margin-top:16px"><h2>سجل آخر الصفقات المنفذة</h2><div style="overflow:auto"><table class="table"><thead><tr><th>الزوج</th><th>السعر</th><th>الكمية</th><th>رسوم المشتري</th><th>رسوم البائع</th><th>الوقت</th></tr></thead><tbody id="trades"><tr><td colspan="6" class="empty">لا توجد صفقات منفذة مسجلة.</td></tr></tbody></table></div><p class="muted" style="font-size:11px">الرسوم المعروضة هي القيم المسجلة في دفتر الصفقات. لا يتم افتراض نسبة رسوم أو خصمها دون إعداد معتمد.</p></div></section>
@@ -663,4 +675,44 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
 })();
 </script>
 
+<script type="module">
+(() => {
+  const el = id => document.getElementById(id);
+  const status = el("nativeBtcBtcbStatus");
+  const fmt = value => {
+    if (value == null) return "—";
+    try { return BigInt(value).toLocaleString("en-US") + " base units"; }
+    catch { return "غير متاح"; }
+  };
+  async function refreshNativePool() {
+    try {
+      const response = await fetch("/api/v1/amm/native-mainnet-btc-btcb", {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر قراءة بيانات Mainnet");
+      el("nativeBtcBtcbHeight").textContent = String(data.height);
+      if (data.pair) {
+        el("nativeBtcReserve").textContent = fmt(data.pair.nativeBtcReserveBaseUnits);
+        el("nativeBtcbReserve").textContent = fmt(data.pair.counterAssetReserveBaseUnits);
+        el("nativeBtcBtcbLp").textContent = fmt(data.pair.lpSupplyBaseUnits);
+        status.textContent = data.pairStatus === "funded_both_sides"
+          ? "المجمع مسجل وممول على الجانبين وفق UTXO canonical."
+          : data.pairStatus === "waiting_counter_asset"
+            ? "المجمع مسجل، لكن تمويل أحد الجانبين فقط؛ لا يمكن اعتباره جاهزاً للتبديل."
+            : "المجمع مسجل دون احتياطي قابل للصرف.";
+      } else {
+        status.textContent = data.pairStatus === "asset_id_not_configured"
+          ? "لم يتم ضبط معرّف أصل BTCB الأصلي على Mainnet؛ لن نخمنه أو نعرض زوجاً غير مثبت."
+          : "لم يُعثر على تسجيل مطابق تماماً لزوج btc:native / BTCB.";
+      }
+      el("nativeBtcBtcbWarning").textContent = data.warning +
+        " · swapsEnabled=false · liquidityDepositsEnabled=false · bridgeBackingVerified=false";
+    } catch (error) {
+      status.textContent = "تعذر التحقق من الاحتياطيات الحية: " + error.message;
+      el("nativeBtcBtcbWarning").textContent = "لا تعرض الصفحة أي قيمة مخزنة مؤقتاً كأنها احتياطي حالي. أعد المحاولة عند توفر عقدة Mainnet.";
+    }
+  }
+  refreshNativePool();
+  window.addEventListener("focus", refreshNativePool);
+})();
+</script>
 </body></html>
