@@ -52,6 +52,7 @@ DO $$
 BEGIN
   IF to_regclass('public.app_users') IS NULL
      OR to_regclass('public.auth_sessions') IS NULL
+     OR to_regclass('public.wallet_auth_challenges') IS NULL
      OR to_regclass('public.ledger_journals') IS NULL
      OR to_regclass('public.ledger_postings') IS NULL
      OR to_regclass('public.ledger_accounts') IS NULL
