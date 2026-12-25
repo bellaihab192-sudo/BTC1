@@ -27,6 +27,28 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     })).rejects.toThrow("BNB Mainnet");
   });
 
+  test("uses the requested quote block for all pair and reserve reads", async () => {
+    const pinned = "0x123455";
+    const fetchImpl = mockRpc({
+      "eth_chainId:": "0x38",
+      "eth_blockNumber:": "0x123456",
+      "eth_getBlockByNumber:": request => ({ number: request.params[0] }),
+      "eth_getCode:": "0x60016000",
+      "eth_call:0xe6a43905": "0x" + "0".repeat(64),
+      "eth_call:0x313ce567": "0x" + word(18)
+    });
+    const status = await readPancakeV2LiquidityStatus({
+      rpcUrl: "https://rpc.example", blockNumber: 1193045, fetchImpl
+    });
+    expect(status.blockNumber).toBe(1193045);
+    const reads = fetchImpl.calls.filter(call =>
+      call.method === "eth_getCode" || call.method === "eth_call"
+    );
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(call => call.params[1] === pinned)).toBe(true);
+    expect(fetchImpl.calls.some(call => call.method === "eth_getBlockByNumber" && call.params[0] === pinned)).toBe(true);
+  });
+
   test("reports no external liquidity when no PancakeSwap V2 pairs exist", async () => {
     const fetchImpl = mockRpc({
       "eth_chainId:": "0x38",
