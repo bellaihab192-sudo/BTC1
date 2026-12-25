@@ -127,8 +127,8 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
 </section>
 <section class="panel" id="pancakeSwapExecutionPanel" style="margin-top:14px">
-  <h2>تبديل BTC الرسمي على PancakeSwap V2 — BNB Mainnet</h2>
-  <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC والسيولة وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
+  <h2>تنفيذ التبديل عبر PancakeSwap V2 — BNB Mainnet</h2>
+  <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC أو BTCB والسيولة الفعلية وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
   <div class="notice">عملة BTC الرسمية على BNB: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
   <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB الرسمي (Binance-Peg)</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
@@ -141,7 +141,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
   <button type="button" class="tradebtn" id="pancakeSwapExecuteButton" disabled>تنفيذ التبديل من المحفظة</button>
   <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
-  <div class="muted" style="font-size:11px;margin-top:8px">هذه الصفقة تبدّل رمز BTC الموجود على BNB فقط. ربط احتياطي BTC الأصلي على سلسلتنا يتطلب جسر Mainnet منشوراً ومدققاً وإثبات حيازة وتسوية؛ لا يتم احتساب الاحتياطي الداخلي تلقائياً كسيولة BNB.</div>
+  <div class="muted" style="font-size:11px;margin-top:8px">تنفّذ هذه الصفقة على BNB Mainnet فقط، وتشمل BTC وBTCB وWBNB وUSDT. لا تُحتسب احتياطيات Bitcoin Mainnet ضمن سيولة PancakeSwap؛ يجب إثبات رصيد كل زوج على BNB نفسها قبل تفعيل التنفيذ.</div>
 </section>
 </main>
 <script>
