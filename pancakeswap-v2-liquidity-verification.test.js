@@ -114,7 +114,7 @@ const BTCB_TOKEN = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
 const DIRECT_PAIR = "0x1111111111111111111111111111111111111111";
 const ZERO_ADDRESS = "0x" + "0".repeat(40);
 function addressWordTest(address) { return "0x" + address.slice(2).toLowerCase().padStart(64, "0"); }
-function directPairRpc({ shortfall = false } = {}) {
+function directPairRpc({ shortfall = false, oneSided = false } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const request = JSON.parse(init.body);
@@ -134,11 +134,11 @@ function directPairRpc({ shortfall = false } = {}) {
     } else if (request.method === "eth_call" && data === "0x313ce567") result = "0x" + word(18);
     else if (request.method === "eth_call" && data === "0x0dfe1681") result = addressWordTest(BTC_TOKEN);
     else if (request.method === "eth_call" && data === "0xd21220a7") result = addressWordTest(BTCB_TOKEN);
-    else if (request.method === "eth_call" && data === "0x0902f1ac") result = "0x" + word(1000) + word(2000) + word(123456);
+    else if (request.method === "eth_call" && data === "0x0902f1ac") result = "0x" + word(1000) + word(oneSided ? 0 : 2000) + word(123456);
     else if (request.method === "eth_call" && data.startsWith("0x70a08231")) {
       const account = "0x" + data.slice(-40);
       result = "0x" + word(account.toLowerCase() === DIRECT_PAIR.toLowerCase()
-        ? (shortfall && request.params[0].to.toLowerCase() === BTCB_TOKEN.toLowerCase() ? 1999 : 2000)
+        ? (oneSided && request.params[0].to.toLowerCase() === BTCB_TOKEN.toLowerCase() ? 0 : shortfall && request.params[0].to.toLowerCase() === BTCB_TOKEN.toLowerCase() ? 1999 : 2000)
         : 1000);
     } else throw new Error("unexpected RPC call " + request.method + " " + data);
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
@@ -171,4 +171,30 @@ describe("PancakeSwap direct BTC/BTCB pair proof", () => {
     expect(pair.liquidityVerified).toBe(false);
     expect(status.externalPoolLiquidityVerified).toBe(false);
   });
+
+  test("keeps a one-sided pair catalogued while marking it as waiting for the counter-asset", async () => {
+    const fetchImpl = directPairRpc({ oneSided: true });
+    const status = await readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", fetchImpl });
+    const pair = status.pairs.find(item => item.tokenSymbol === "BTC" && item.quoteAsset === "BTCB");
+    expect(pair.pairExists).toBe(true);
+    expect(pair.pairContractVerified).toBe(true);
+    expect(pair.tokenSideFunded).toBe(true);
+    expect(pair.quoteSideFunded).toBe(false);
+    expect(pair.pairFundingStatus).toBe("waiting_counter_asset");
+    expect(pair.liquidityVerified).toBe(false);
+    expect(pair.tradingEligible).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
+  });
+
+  test("retains both token balances and reports reserve mismatch without promoting it to liquidity", async () => {
+    const fetchImpl = directPairRpc({ shortfall: true });
+    const status = await readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", fetchImpl });
+    const pair = status.pairs.find(item => item.tokenSymbol === "BTC" && item.quoteAsset === "BTCB");
+    expect(pair.tokenSideFunded).toBe(true);
+    expect(pair.quoteSideFunded).toBe(true);
+    expect(pair.pairFundingStatus).toBe("balance_reserve_mismatch");
+    expect(pair.liquidityVerified).toBe(false);
+    expect(pair.tradingEligible).toBe(false);
+  });
+
 });
