@@ -255,7 +255,21 @@ $('signPair').onclick=async()=>{
   const {chainId:ignoredChainId,...walletTx}=tx;
   const txHash=await provider.request({method:'eth_sendTransaction',params:[walletTx]});
   preparedPancakePairTx=null;button.disabled=true;
-  status.textContent='أرسلت المحفظة المعاملة بعد موافقتك. TX: '+txHash+' · انتظر التأكيد ثم أعد فحص Pair.';
+  status.textContent='تم إرسال المعاملة من محفظتك. ننتظر تأكيد BNB Mainnet… TX: '+txHash;
+  let receipt=null;
+  for(let attempt=0;attempt<60;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   receipt=await provider.request({method:'eth_getTransactionReceipt',params:[txHash]});
+   if(receipt)break;
+  }
+  if(!receipt){status.textContent='المعاملة ما زالت بانتظار التأكيد. TX: '+txHash+' · لم نعلن إنشاء Pair بعد.';return}
+  if(String(receipt.status).toLowerCase()!=='0x1')throw Error('فشلت معاملة إنشاء Pair على BNB Mainnet. TX: '+txHash);
+  const tokenA=$('pairTokenA').value.trim().toLowerCase().replace(/^0x/,'').padStart(64,'0');
+  const tokenB=$('pairTokenB').value.trim().toLowerCase().replace(/^0x/,'').padStart(64,'0');
+  const pairResult=await provider.request({method:'eth_call',params:[{to:'0xca143ce32fe78f1f7019d7d551a6402fc5350c73',data:'0xe6a43905'+tokenA+tokenB},'latest']});
+  const pairAddress='0x'+String(pairResult).slice(-40);
+  if(!/^0x[0-9a-f]{40}$/i.test(pairAddress)||/^0x0{40}$/i.test(pairAddress))throw Error('تم تأكيد المعاملة لكن لم يُرجع Factory عنوان Pair صالحاً. TX: '+txHash);
+  status.textContent='تم تأكيد إنشاء Pair على PancakeSwap V2 · Pair: '+pairAddress+' · TX: '+txHash+' · ارتفاع الكتلة: '+BigInt(receipt.blockNumber).toString();
  }catch(e){status.textContent='لم يتم الإرسال: '+e.message;button.disabled=false}
 };
 refreshAccount().then(()=>refreshBitcoinMainnet());
