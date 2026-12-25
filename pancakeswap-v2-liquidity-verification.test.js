@@ -10,6 +10,7 @@ function mockRpc(results = {}) {
     const key = request.method + ":" + (data ? data.slice(0, 10) : "");
     const result = typeof results[key] === "function" ? results[key](request) :
       Object.hasOwn(results, key) ? results[key] :
+      request.method === "eth_getBlockByNumber" ? { number: request.params[0], hash: "0x" + "a".repeat(64) } :
       request.method === "eth_getCode" ? "0x60016000" :
       request.method === "eth_call" && data === "0x313ce567" ? "0x" + "12".padStart(64, "0") : undefined;
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
@@ -34,6 +35,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     const status = await readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", fetchImpl });
     expect(status.chainId).toBe(56);
     expect(status.blockNumber).toBe(0x123456);
+    expect(status.blockHash).toBe("0x" + "a".repeat(64));
     expect(status.assets.map(asset => asset.symbol)).toEqual(["BTC", "BTCB"]);
     expect(status.assets[0].address).toBe("0x5542ba9116f2888615be7be1f082d712896ef047");
     expect(status.assets[1].address.toLowerCase()).toBe("0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c");
@@ -51,6 +53,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     const codeChecks = fetchImpl.calls.filter(call => call.method === "eth_getCode");
     expect(codeChecks).toHaveLength(3);
     expect(codeChecks.every(call => call.params[1] === "0x123456")).toBe(true);
+    expect(fetchImpl.calls.filter(call => call.method === "eth_call").every(call => call.params[1] === "0x123456")).toBe(true);
   });
 
   test("fails closed if the official BTC contract is absent while BTCB remains separately inspectable", async () => {
@@ -59,6 +62,7 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
       let result;
       if (request.method === "eth_chainId") result = "0x38";
       else if (request.method === "eth_blockNumber") result = "0x123456";
+      else if (request.method === "eth_getBlockByNumber") result = { number: request.params[0], hash: "0x" + "b".repeat(64) };
       else if (request.method === "eth_getCode") {
         result = request.params[0].toLowerCase() === "0x5542ba9116f2888615be7be1f082d712896ef047"
           ? "0x" : "0x6001";
@@ -78,12 +82,25 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     expect(status.tradingEnabled).toBe(false);
   });
 
+  test("reads every reserve at the caller-requested quote block", async () => {
+    const fetchImpl = mockRpc({
+      "eth_chainId:": "0x38",
+      "eth_blockNumber:": "0x123456",
+      "eth_call:0xe6a43905": "0x" + "0".repeat(64)
+    });
+    const status = await readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", blockNumber: "1193046", fetchImpl });
+    expect(status.blockNumber).toBe(0x123456);
+    expect(status.blockHash).toBe("0x" + "a".repeat(64));
+    expect(fetchImpl.calls.filter(call => call.method === "eth_getCode").every(call => call.params[1] === "0x123456")).toBe(true);
+  });
+
   test("rejects a missing PancakeSwap factory at the pinned block", async () => {
     const fetchImpl = async (_url, init) => {
       const request = JSON.parse(init.body);
       let result;
       if (request.method === "eth_chainId") result = "0x38";
       else if (request.method === "eth_blockNumber") result = "0x123456";
+      else if (request.method === "eth_getBlockByNumber") result = { number: request.params[0], hash: "0x" + "c".repeat(64) };
       else if (request.method === "eth_getCode") result =
         request.params[0].toLowerCase() === "0xca143ce32fe78f1f7019d7d551a6402fc5350c73" ? "0x" : "0x6001";
       else throw new Error("unexpected RPC method");
