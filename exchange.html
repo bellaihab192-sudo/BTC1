@@ -113,21 +113,21 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
 </section>
 <section class="panel" id="pancakeSwapExecutionPanel" style="margin-top:14px">
-  <h2>تبديل BTC الرسمي على PancakeSwap V2 — BNB Mainnet</h2>
+  <h2>تبديل BTC وBTCB على PancakeSwap V2 — BNB Mainnet</h2>
   <p class="muted">ينفّذ التبديل من محفظتك مباشرة عبر PancakeSwap V2 بعد التحقق من زوج BTC والسيولة وعرض السعر. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
-  <div class="notice">عملة BTC الرسمية على BNB: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
+  <div class="notice">BTC الرسمي: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · BTCB: <code>0x7130d2a12b9bcbfae4f2634d864A1Ee1Ce3Ead9c</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
-  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
   <label for="pancakeSwapAmount">كمية الإدخال</label>
   <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
   <label for="pancakeSwapOutput">الحصول على</label>
-  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option></select>
+  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option></select>
   <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
   <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
   <button type="button" class="tradebtn" id="pancakeSwapExecuteButton" disabled>تنفيذ التبديل من المحفظة</button>
   <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
-  <div class="muted" style="font-size:11px;margin-top:8px">هذه الصفقة تبدّل رمز BTC الموجود على BNB فقط. ربط احتياطي BTC الأصلي على سلسلتنا يتطلب جسر Mainnet منشوراً ومدققاً وإثبات حيازة وتسوية؛ لا يتم احتساب الاحتياطي الداخلي تلقائياً كسيولة BNB.</div>
+  <div class="muted" style="font-size:11px;margin-top:8px">تُفحص سيولة BTC وBTCB كلٌ على حدة من أرصدة PancakeSwap الفعلية. تداول BTC الرسمي يتطلب أيضاً إثبات ربطه واحتياطيه على Mainnet؛ أما BTCB فيُعرض وفق سيولته الفعلية على BNB فقط.</div>
 </section>
 </main>
 <script>
@@ -489,8 +489,9 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   const router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const tokens = {
     BTC: { address: btcToken, decimals: null },
+    BTCB: { address: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c", decimals: 18 },
     WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
-    USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
+    USDT: { address: "0x55d398326d99059fF775485246999027B3197955", decimals: 18 }
   };
   let prepared = null;
   const tokenDecimals = symbol => symbol === "BTC" ? window.__btcTokenDecimals : tokens[symbol].decimals;
@@ -536,22 +537,27 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     );
     if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
     let liquidity = null;
-    if (inputSymbol === "BTC" || outputSymbol === "BTC") {
+    const bridgeAsset = [inputSymbol, outputSymbol].find(symbol => symbol === "BTC" || symbol === "BTCB");
+    if (bridgeAsset) {
       const liquidityResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-liquidity", { cache: "no-store" });
       liquidity = await liquidityResponse.json();
-      if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
-        throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
+      const assetStatus = (liquidity.assets || []).find(item => item.symbol === bridgeAsset);
+      if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.network !== "bnb-mainnet" ||
+          !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
+        throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
-      const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
-      const linkStatus = await linkResponse.json();
-      if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
-      assertCrossVenueLiquidityLinked(linkStatus);
-      const btcIndex = route.path.indexOf("BTC");
-      if (btcIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على BTC الرسمي.");
-      const adjacentQuote = route.path[btcIndex === 0 ? 1 : btcIndex - 1];
-      const pair = (liquidity.pairs || []).find(item => item.quoteAsset === adjacentQuote);
-      if (pair?.liquidityVerified !== true) {
-        throw new Error("احتياطي زوج BTC/" + adjacentQuote + " غير مثبت على BNB Mainnet؛ أوقفنا التداول.");
+      if (bridgeAsset === "BTC") {
+        const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
+        const linkStatus = await linkResponse.json();
+        if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
+        assertCrossVenueLiquidityLinked(linkStatus);
+      }
+      const assetIndex = route.path.indexOf(bridgeAsset);
+      if (assetIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على " + bridgeAsset + ".");
+      const adjacentQuote = route.path[assetIndex === 0 ? 1 : assetIndex - 1];
+      const pair = (liquidity.pairs || []).find(item => item.asset === bridgeAsset && item.quoteAsset === adjacentQuote);
+      if (pair?.liquidityVerified !== true || pair.assetDecimals !== tokens[bridgeAsset].decimals) {
+        throw new Error("سيولة زوج " + bridgeAsset + "/" + adjacentQuote + " غير مثبتة فعلياً على BNB Mainnet؛ أوقفنا التداول.");
       }
     }
     return { data, route, liquidity };
@@ -567,6 +573,9 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
           (!Number.isInteger(window.__btcTokenDecimals) || window.__btcTokenDecimals < 0 || window.__btcTokenDecimals > 18 || window.__pancakeV2RouterVerified !== true)) {
         throw new Error("اربط محفظة BNB وتحقق من عقد BTC الرسمي وRouter V2 أولاً.");
       }
+      if ((inputSymbol === "BTCB" || outputSymbol === "BTCB") && window.__pancakeV2RouterVerified !== true) {
+        throw new Error("اربط محفظة BNB وتحقق من Router V2 أولاً.");
+      }
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("حوّل المحفظة إلى BNB Smart Chain Mainnet (56).");
       const amountBase = parseTokenAmount(amountInput.value.trim(), tokenDecimals(inputSymbol));
       setStatus("جارٍ التحقق من زوج التداول والسيولة الفعلية وطلب عرض سعر من PancakeSwap…");
@@ -574,7 +583,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       const slippageBps = Number(slippageSelect.value);
       const minOut = minAmountOut(route.amountOutBaseUnits, slippageBps);
       prepared = { amountBase, input: inputSymbol, output: outputSymbol, route, minOut, slippageBps, at: Date.now(), blockNumber: data.blockNumber };
-      setStatus("تم التحقق من السيولة وربط الاحتياطي الأصلي لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
+      setStatus("تم التحقق من مسار وسيولة PancakeSwap " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
         " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokenDecimals(outputSymbol)) + " " + outputSymbol +
         " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokenDecimals(outputSymbol)) + " " + outputSymbol +
         " · العرض صالح 30 ثانية. التنفيذ يتطلب موافقتك في المحفظة.");
