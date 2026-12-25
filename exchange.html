@@ -556,8 +556,9 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       if (assetIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على " + bridgeAsset + ".");
       const adjacentQuote = route.path[assetIndex === 0 ? 1 : assetIndex - 1];
       const pair = (liquidity.pairs || []).find(item => item.asset === bridgeAsset && item.quoteAsset === adjacentQuote);
-      if (pair?.liquidityVerified !== true || pair.assetDecimals !== tokens[bridgeAsset].decimals) {
-        throw new Error("سيولة زوج " + bridgeAsset + "/" + adjacentQuote + " غير مثبتة فعلياً على BNB Mainnet؛ أوقفنا التداول.");
+      const expectedAssetDecimals = tokenDecimals(bridgeAsset);
+      if (pair?.liquidityVerified !== true || pair.assetDecimals !== expectedAssetDecimals) {
+        throw new Error("سيولة زوج " + bridgeAsset + "/" + adjacentQuote + " غير مثبتة فعلياً على BNB Mainnet أو دقة الرمز غير مطابقة؛ أوقفنا التداول.");
       }
     }
     return { data, route, liquidity };
@@ -604,11 +605,15 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       if (!account) throw new Error("لم يتم اختيار حساب في المحفظة.");
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("المحفظة ليست على BNB Mainnet.");
       const inputToken = tokens[prepared.input];
-      const [tokenCode, routerCode] = await Promise.all([
+      const outputToken = tokens[prepared.output];
+      const [inputCode, outputCode, routerCode] = await Promise.all([
         walletRpc("eth_getCode", [inputToken.address, "latest"]),
+        walletRpc("eth_getCode", [outputToken.address, "latest"]),
         walletRpc("eth_getCode", [router, "latest"])
       ]);
-      if (!tokenCode || tokenCode === "0x" || !routerCode || routerCode === "0x") throw new Error("عقد الإدخال أو PancakeSwap V2 Router غير منشور على BNB Mainnet.");
+      if (!inputCode || inputCode === "0x" || !outputCode || outputCode === "0x" || !routerCode || routerCode === "0x") {
+        throw new Error("عقد الإدخال أو الإخراج أو PancakeSwap V2 Router غير منشور على BNB Mainnet.");
+      }
       if (prepared.input === "BTC" || prepared.output === "BTC") {
         const [symbolRaw, decimalsRaw] = await Promise.all([
           walletRpc("eth_call", [{ to: btcToken, data: "0x95d89b41" }, "latest"]),
