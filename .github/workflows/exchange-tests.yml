@@ -15,6 +15,7 @@ on:
       - "migrations/019_bnb_bin_pool_historical_index.sql"
       - "migrations/021_native_btc_to_bnb_deposit_settlement.sql"
       - "migrations/022_native_btc_deposit_address_proofs.sql"
+      - "migrations/023_bnb_official_btc_token_precision.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
       - "native-btc-deposit-observer.js"
@@ -164,6 +165,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/022_native_btc_deposit_address_proofs.sql
+      - name: Apply verified BNB BTC token precision correction
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/023_bnb_official_btc_token_precision.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
