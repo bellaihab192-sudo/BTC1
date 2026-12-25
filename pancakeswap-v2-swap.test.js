@@ -49,7 +49,7 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
       liquidityVerified: true, tradingEligible: true,
       reservesPositive: true, balancesCoverReserves: true
     }] };
-    expect(assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC }).liquidityVerified).toBe(true);
+    expect(assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC, btcbToken: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c" }).liquidityVerified).toBe(true);
   });
   test("rejects an unverified or one-sided BNB pair", () => {
     const route = { tokenPath: [BTC, WBNB] };
@@ -58,11 +58,11 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
       liquidityVerified: false, tradingEligible: false,
       reservesPositive: false, balancesCoverReserves: true
     }] };
-    expect(() => assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC })).toThrow("verified two-sided");
+    expect(() => assertPancakeV2PairTradable({ route, liquidity, tokenIn: BTC, tokenOut: WBNB, btcToken: BTC, btcbToken: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c" })).toThrow("verified two-sided");
   });
   test("rejects routes that are not a directly verified BTC pair", () => {
     const route = { tokenPath: [BTC, WBNB, "0x55d398326f99059ff775485246999027b3197955"] };
-    expect(() => assertPancakeV2PairTradable({ route, liquidity: { chainId: 56, pairs: [] }, tokenIn: BTC, tokenOut: "0x55d398326f99059ff775485246999027b3197955", btcToken: BTC })).toThrow("directly verified");
+    expect(() => assertPancakeV2PairTradable({ route, liquidity: { chainId: 56, pairs: [] }, tokenIn: BTC, tokenOut: "0x55d398326f99059ff775485246999027b3197955", btcToken: BTC, btcbToken: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c" })).toThrow("directly verified");
   });
   test("formats base units without Number conversion", () => {
     expect(formatTokenAmount("123456789", 8)).toBe("1.23456789");
