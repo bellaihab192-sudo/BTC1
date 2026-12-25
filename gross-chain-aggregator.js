@@ -162,6 +162,12 @@ export async function getGrossChainPancakeQuotes({
     const x = BigInt(a.amountOutBaseUnits), y = BigInt(b.amountOutBaseUnits);
     return x === y ? 0 : x > y ? -1 : 1;
   });
+  // Detect a same-height reorg while the pinned-number reads were in flight.
+  const finalPinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!finalPinnedBlock || String(finalPinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() ||
+      String(finalPinnedBlock.hash || "").toLowerCase() !== blockHash.toLowerCase()) {
+    fail("Canonical BNB quote block changed during quote discovery; retry the quote");
+  }
   return {
     aggregator: "Gross Chain Aggregator",
     network: "bnb-smart-chain-mainnet",
