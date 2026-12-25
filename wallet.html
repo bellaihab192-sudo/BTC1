@@ -97,7 +97,7 @@ async function loginWithImportedWallet(){
   const r=await fetch('/api/account/wallet-login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(proof)});
   const d=await r.json();
   if(!r.ok){
-   if(r.status===404){$('setupStatus').textContent=d.error+' إذا كان لديك حساب سابق، سجّل الدخول إليه ثم اضغط «ربط المحفظة بالحساب الحالي». لا تضغط «إنشاء حساب».';return false}
+   if(r.status===404){await refreshAccount();$('setupStatus').textContent=d.error+' إذا كان لديك حساب سابق، سجّل الدخول إليه ثم اضغط «ربط المحفظة بالحساب الحالي». لا تضغط «إنشاء حساب».';return false}
    throw Error(d.error||'تعذر تسجيل الدخول بالمحفظة');
   }
   walletLinkedToAccount=true;$('setupStatus').textContent='تم تسجيل الدخول إلى حسابك المرتبط بالمحفظة.';
