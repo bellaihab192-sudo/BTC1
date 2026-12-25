@@ -82,7 +82,7 @@ export async function verifyNativeDepositAddressProof({ userId, nonce, address, 
 }
 
 
-async function verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }) {
+export async function verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }) {
   if (typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
       typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
       typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
