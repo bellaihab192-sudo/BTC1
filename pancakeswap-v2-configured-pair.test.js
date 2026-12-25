@@ -20,7 +20,7 @@ function mockRpc({ reserve0 = 100n, reserve1 = 200n, balance0 = reserve0, balanc
     else if (req.method === "eth_call" && data.startsWith("0xe6a43905")) result = "0x" + addressWord(CONFIGURED_PANCAKESWAP_V2_PAIR);
     else if (req.method === "eth_call" && data === "0x313ce567") result = "0x" + uintWord(18);
     else if (req.method === "eth_call" && data.startsWith("0x70a08231")) {
-      const is0 = data.slice(-40).toLowerCase() === CONFIGURED_PANCAKESWAP_V2_PAIR.slice(2).toLowerCase();
+      const is0 = String(req.params[0].to).toLowerCase() === TOKEN0;
       result = "0x" + uintWord(is0 ? balance0 : balance1);
     }
     return Response.json({ jsonrpc: "2.0", id: req.id, result });
