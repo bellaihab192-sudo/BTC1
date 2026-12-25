@@ -10,6 +10,7 @@ import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
+import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 const PORT = Number(Bun.env.PORT || 3000);
@@ -278,6 +279,30 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare" && req.method === "POST") {
+          const origin = req.headers.get("origin");
+          if (!origin || new URL(origin).origin !== url.origin) return fail("same-origin request required",403);
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status || 401);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+            return fail("application/json required",415);
+          }
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON"); }
+          try {
+            const prepared = await preparePancakeV2CreatePair({
+              tokenA: payload?.tokenA,
+              tokenB: payload?.tokenB,
+              from: payload?.walletAddress,
+              rpcUrl: Bun.env.BNB_MAINNET_RPC_URL || undefined
+            });
+            return Response.json(prepared,{headers:noStore});
+          } catch (error) {
+            return fail(error.message || "could not prepare PancakeSwap Pair transaction",error.status || 400);
+          }
+        }
         if (url.pathname === "/api/v1/exchange/bridge/quote" && req.method === "POST") {
           if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
             return fail("application/json required",415);
