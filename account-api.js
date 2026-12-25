@@ -284,13 +284,6 @@ export async function handleAccountRequest(req) {
             VALUES (${user.id},'btc-mainnet-v10',${address})
           `;
         }
-        await tx`
-          INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
-          VALUES (${crypto.randomUUID()},${user.id},'btc-native',${address},now(),'ed25519-challenge')
-          ON CONFLICT (chain_key,address) DO UPDATE
-            SET verified_at=now(),verification_method='ed25519-challenge'
-            WHERE wallet_links.user_id=EXCLUDED.user_id
-        `;
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
         return { linked: true, address };
       });
