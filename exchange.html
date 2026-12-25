@@ -137,7 +137,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <label for="liquidityBtcAmount">كمية BTC الرسمية (الحد الأقصى)</label>
   <input id="liquidityBtcAmount" inputmode="decimal" placeholder="كمية BTC">
   <label for="liquidityWbnbAmount">كمية BNB (سيحوّلها Router تلقائياً إلى WBNB)</label>
-  <input id="liquidityWbnbAmount" inputmode="decimal" placeholder="كمية WBNB">
+  <input id="liquidityWbnbAmount" inputmode="decimal" placeholder="كمية BNB">
   <label for="liquiditySlippage">هامش تغير النسبة</label>
   <select id="liquiditySlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="prepareLiquidity">فحص الرصيد والزوج وتجهيز الإيداع</button>
@@ -791,13 +791,13 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
       const bps=Number(slippageInput.value);
       const minBtc=usedBtc*BigInt(10000-bps)/10000n, minWbnb=usedWbnb*BigInt(10000-bps)/10000n;
       if(minBtc<=0n||minWbnb<=0n)throw new Error("الحد الأدنى بعد الانزلاق يساوي صفراً.");
-      const [btcBal,wbnbBal]=await Promise.all([
-        call(p,BTC,"0x70a08231"+addressArg(account)),call(p,WBNB,"0x70a08231"+addressArg(account))
+      const [btcBal,bnbBal]=await Promise.all([
+        call(p,BTC,"0x70a08231"+addressArg(account)),p.request({method:"eth_getBalance",params:[account,"latest"]})
       ]);
       if(BigInt(btcBal)<desiredBtc)throw new Error("رصيد BTC في المحفظة أقل من الكمية المطلوبة.");
-      if(BigInt(wbnbBal)<desiredWbnb)throw new Error("رصيد BNB في المحفظة أقل من الكمية المطلوبة.");
+      if(BigInt(bnbBal)<desiredWbnb)throw new Error("رصيد BNB في المحفظة أقل من الكمية المطلوبة، قبل احتساب رسوم الغاز.");
       prepared={p,account,desiredBtc,desiredWbnb,usedBtc,usedWbnb,minBtc,minWbnb,btcDecimals,at:Date.now()};
-      status.textContent="تم التحقق من زوج BTC/WBNB عند الاحتياطي الحالي. الكمية المستخدمة المتوقعة: "+formatTokenAmount(usedBtc,btcDecimals)+" BTC و"+formatTokenAmount(usedWbnb,18)+" BNB (يُلف تلقائياً إلى WBNB). الحد الأدنى: "+formatTokenAmount(minBtc,btcDecimals)+" BTC و"+formatTokenAmount(minWbnb,18)+" WBNB. سيُطلب إذن منفصل لكل توكن عند الحاجة؛ لا توجد معاملة موقعة حتى الآن.";
+      status.textContent="تم التحقق من زوج BTC/WBNB عند الاحتياطي الحالي. الكمية المستخدمة المتوقعة: "+formatTokenAmount(usedBtc,btcDecimals)+" BTC و"+formatTokenAmount(usedWbnb,18)+" BNB (يُلف تلقائياً إلى WBNB). الحد الأدنى: "+formatTokenAmount(minBtc,btcDecimals)+" BTC و"+formatTokenAmount(minWbnb,18)+" BNB. سيُطلب إذن BTC فقط عند الحاجة؛ لا توجد معاملة موقعة حتى الآن.";
       execute.disabled=false;
     } catch(e){status.textContent="تعذر تجهيز إيداع السيولة: "+e.message+" · لم يتم إرسال معاملة.";}
     finally{prepare.disabled=false;}
@@ -824,7 +824,7 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
       status.textContent="جارٍ محاكاة إضافة السيولة مع تحويل BNB إلى WBNB داخل Router واحتساب الغاز…";
       await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value},"latest"]});
       const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value}]});
-      status.textContent="اجتازت المحاكاة. راجع BTC وWBNB والحد الأدنى والغاز في محفظتك، ثم وافق لإضافة السيولة.";
+      status.textContent="اجتازت المحاكاة. راجع BTC وBNB والحد الأدنى والغاز في محفظتك، ثم وافق لإضافة السيولة.";
       if((await p.request({method:"eth_accounts"}))?.[0]?.toLowerCase()!==account.toLowerCase())throw new Error("تغير الحساب النشط؛ أوقفنا الإرسال وأعد الفحص.");
       const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value,gas}]});
       prepared=null;
