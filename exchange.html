@@ -116,6 +116,8 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <h2>تبديل BTC وBTCB وWBNB وUSDT على PancakeSwap V2 — BNB Mainnet</h2>
   <p class="muted">يستخدم Aggregator مسارات BTC وBTCB وWBNB وUSDT. الزوج الموجود المعتمد هنا هو BTC/WBNB؛ لا يُستخدم BTC/BTCB بدلاً منه. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
   <div class="notice">BTC الرسمي: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · BTCB: <code>0x7130d2a12b9bcbfae4f2634d864A1Ee1Ce3Ead9c</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
+  <button type="button" class="tab active" id="convertBtcToBtcbButton" style="margin:10px 0">تحويل BTC إلى BTCB عبر PancakeSwap</button>
+  <p class="muted" style="font-size:11px">هذا تبديل بين توكنين وليس تغليفاً تلقائياً 1:1. سيُفحص وجود مجمع BTC/BTCB واحتياطياته الفعلية أولاً؛ لن تُرسل معاملة إلا بعد عرض السعر وموافقتك من المحفظة.</p>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
   <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
   <label for="pancakeSwapAmount">كمية الإدخال</label>
@@ -571,7 +573,10 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
           !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
         throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
-      if (bridgeAsset === "BTC") {
+      const directBtcBtcbSwap = new Set([inputSymbol, outputSymbol]).size === 2 &&
+        ((inputSymbol === "BTC" && outputSymbol === "BTCB") || (inputSymbol === "BTCB" && outputSymbol === "BTC")) &&
+        route.path.length === 2;
+      if (bridgeAsset === "BTC" && !directBtcBtcbSwap) {
         const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
         const linkStatus = await linkResponse.json();
         if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
@@ -691,6 +696,16 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       executeButton.disabled = !prepared;
     }
   }
+  const convertBtcToBtcbButton = $("convertBtcToBtcbButton");
+  if (convertBtcToBtcbButton) convertBtcToBtcbButton.addEventListener("click", async () => {
+    prepared = null;
+    executeButton.disabled = true;
+    inputSelect.value = "BTC";
+    outputSelect.value = "BTCB";
+    if (!amountInput.value.trim()) amountInput.value = "1";
+    setStatus("تم اختيار تحويل BTC إلى BTCB. نفحص الآن عقدي التوكن ومجمع PancakeSwap والسيولة الفعلية…");
+    await prepareQuote();
+  });
   quoteButton.addEventListener("click", prepareQuote);
   executeButton.addEventListener("click", executeSwap);
   for (const control of [inputSelect, outputSelect, amountInput, slippageSelect]) {
