@@ -62,7 +62,7 @@ END;
 $migration$;
 
 INSERT INTO bnb_mainnet_assets(symbol, token_address, decimals, payout_mode) VALUES
- ('BTC','0x5542ba9116f2888615be7be1f082d712896ef047',8,'erc20'),
+ ('BTC','0x5542ba9116f2888615be7be1f082d712896ef047',18,'erc20'),
  ('BTCB','0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c',18,'erc20'),
  ('WBNB','0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',18,'erc20'),
  ('BNB','0x0000000000000000000000000000000000000000',18,'native'),
