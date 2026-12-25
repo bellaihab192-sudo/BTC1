@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readConfiguredPancakeV2Pair, CONFIGURED_PANCAKESWAP_V2_PAIR } from "./pancakeswap-v2-configured-pair.js";
 
 const TOKEN0 = "0x5542ba9116f2888615be7be1f082d712896ef047";
-const TOKEN1 = "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c";
+const TOKEN1 = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
 const FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
 const addressWord = value => value.slice(2).toLowerCase().padStart(64, "0");
 const uintWord = value => BigInt(value).toString(16).padStart(64, "0");
@@ -27,7 +27,7 @@ function mockRpc({ reserve0 = 100n, reserve1 = 200n, balance0 = reserve0, balanc
   };
 }
 describe("configured PancakeSwap V2 Pair verification", () => {
-  test("verifies factory, approved token identities, reserves and actual balances at one block", async () => {
+  test("verifies factory, BTC/WBNB token identities, reserves and actual balances at one block", async () => {
     const status = await readConfiguredPancakeV2Pair({ rpcUrl: "https://rpc.example", fetchImpl: mockRpc() });
     expect(status.pair).toBe(CONFIGURED_PANCAKESWAP_V2_PAIR);
     expect(status.pairContractVerified).toBe(true);

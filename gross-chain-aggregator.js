@@ -3,7 +3,7 @@ const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const BTCB_TOKEN = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
 const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const V2_FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
-const CONFIGURED_BTC_BTCB_PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
+const CONFIGURED_BTC_WBNB_PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
 const GET_PAIR = "0xe6a43905";
 const QUOTE_TOKENS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
@@ -124,15 +124,15 @@ export async function getGrossChainPancakeQuotes({
       let pairAddress = null;
       if (route.symbols.length === 2 &&
           new Set(route.symbols).size === 2 &&
-          route.symbols.includes("BTC") && route.symbols.includes("BTCB")) {
+          route.symbols.includes("BTC") && route.symbols.includes("WBNB")) {
         const pairData = await rpc("eth_call", [{
           to: V2_FACTORY,
           data: GET_PAIR + route.addresses[0].slice(2).toLowerCase().padStart(64, "0") +
             route.addresses[1].slice(2).toLowerCase().padStart(64, "0")
         }, blockHex]);
         pairAddress = "0x" + word(pairData).toString(16).padStart(40, "0").slice(-40);
-        if (pairAddress.toLowerCase() !== CONFIGURED_BTC_BTCB_PAIR) {
-          throw new Error("Factory BTC/BTCB Pair does not match the configured Pair address");
+        if (pairAddress.toLowerCase() !== CONFIGURED_BTC_WBNB_PAIR) {
+          throw new Error("Factory BTC/WBNB Pair does not match the configured Pair address");
         }
       }
       const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
