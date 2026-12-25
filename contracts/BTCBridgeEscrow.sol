@@ -32,6 +32,8 @@ contract BTCBridgeEscrow {
     event PausedStateChanged(bool paused);
 
     uint256 private constant MAX_RESERVE_AGE = 1 hours;
+    /// @notice Hard cap for all bridge liabilities: 2,000,000 BTC, denominated in satoshis.
+    uint256 public constant MAX_BRIDGE_ALLOCATION_SATS = 200_000_000_000_000;
     bytes32 private constant RESERVE_TYPEHASH = keccak256(
         "Reserve(bytes32 sourceChainId,bytes32 blockHash,uint64 height,uint256 totalSats,uint256 spendableSats,uint64 observedAt,uint64 nonce)"
     );
@@ -160,7 +162,10 @@ contract BTCBridgeEscrow {
         _requireFreshReserve();
         bytes32 outpoint = keccak256(abi.encodePacked(txid, vout));
         if (processedOutpoints[outpoint]) revert AlreadyProcessed();
-        if (height > reserveHeight || outstandingSats + satoshis > verifiedSpendableSats) revert ReserveLimitExceeded();
+        // The reserve snapshot may report a larger network reserve, but this bridge
+        // instance must never release more than the explicitly allocated 2,000,000 BTC.
+        if (height > reserveHeight || satoshis > MAX_BRIDGE_ALLOCATION_SATS - outstandingSats ||
+            outstandingSats + satoshis > verifiedSpendableSats) revert ReserveLimitExceeded();
 
         bytes32 structHash = keccak256(abi.encode(
             DEPOSIT_TYPEHASH, sourceChainId, txid, vout, blockHash, height, satoshis, recipient, expiry
