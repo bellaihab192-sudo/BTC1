@@ -489,7 +489,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 </script>
 
 <script type="module">
-import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
   const quoteButton = $("pancakeSwapQuoteButton");
@@ -556,19 +556,13 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     if (!liquidityResponse.ok || liquidity.chainId !== 56 || liquidity.token?.toLowerCase() !== btcToken.toLowerCase()) {
       throw new Error("تعذر إثبات عقد BTC والسيولة من BNB Mainnet.");
     }
-    const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
-    const linkStatus = await linkResponse.json();
-    if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
-    assertCrossVenueLiquidityLinked(linkStatus);
-    if (inputSymbol === "BTC" || outputSymbol === "BTC") {
-      const btcIndex = route.path.indexOf("BTC");
-      const adjacentQuote = route.path[btcIndex === 0 ? 1 : btcIndex - 1];
-      const pair = (liquidity.pairs || []).find(item => item.quoteAsset === adjacentQuote);
-      if (pair?.liquidityVerified !== true) {
-        throw new Error("احتياطي زوج BTC/" + adjacentQuote + " غير مثبت على BNB Mainnet؛ أوقفنا التداول.");
-      }
-    }
-    return { data, route, liquidity };
+    const verifiedPair = assertPancakeV2PairTradable({
+      route, liquidity,
+      tokenIn: tokens[inputSymbol].address,
+      tokenOut: tokens[outputSymbol].address,
+      btcToken
+    });
+    return { data, route, liquidity, verifiedPair };
   }
   async function prepareQuote() {
     prepared = null;
@@ -588,7 +582,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
       const slippageBps = Number(slippageSelect.value);
       const minOut = minAmountOut(route.amountOutBaseUnits, slippageBps);
       prepared = { amountBase, input: inputSymbol, output: outputSymbol, route, minOut, slippageBps, at: Date.now(), blockNumber: data.blockNumber };
-      setStatus("تم التحقق من السيولة وربط الاحتياطي الأصلي لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
+      setStatus("تم التحقق من زوج PancakeSwap وسيولته الفعلية على BNB Mainnet لمسار " + route.path.join(" → ") + " عند الكتلة " + data.blockNumber +
         " · الناتج المتوقع: " + formatTokenAmount(route.amountOutBaseUnits, tokenDecimals(outputSymbol)) + " " + outputSymbol +
         " · الحد الأدنى بعد الانزلاق " + (slippageBps / 100) + "%: " + formatTokenAmount(minOut, tokenDecimals(outputSymbol)) + " " + outputSymbol +
         " · العرض صالح 30 ثانية. التنفيذ يتطلب موافقتك في المحفظة.");
