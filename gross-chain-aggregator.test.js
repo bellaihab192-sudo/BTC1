@@ -97,6 +97,19 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes.every(route => route.path[0] === "USDT" && route.path.at(-1) === "BTC")).toBe(true);
     expect(result.routes.some(route => route.path.join("/") === "USDT/WBNB/BTC")).toBe(true);
   });
+  test("binds BTC/WBNB quotes to the configured existing Factory Pair", async () => {
+    const { fetchImpl, calls } = mockRpc();
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "100000000", tokenInSymbol: "BTC", tokenOutSymbol: "WBNB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(1);
+    expect(result.routes[0].path).toEqual(["BTC", "WBNB"]);
+    expect(result.routes[0].pairAddress).toBe(CONFIGURED_PAIR);
+    expect(result.tradingEnabled).toBe(false);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
+  });
+
   test("quotes the official BTC-to-BTCB route directly on BNB Mainnet", async () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({
@@ -111,11 +124,11 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
   });
 
-  test("excludes BTC/BTCB quote when Factory Pair differs from configured Pair", async () => {
+  test("excludes BTC/WBNB quote when Factory Pair differs from configured Pair", async () => {
     const otherPair = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
     const { fetchImpl } = mockRpc({ pairAddress: otherPair });
     const result = await getGrossChainPancakeQuotes({
-      amountInBaseUnits: "100000000", tokenInSymbol: "BTC", tokenOutSymbol: "BTCB",
+      amountInBaseUnits: "100000000", tokenInSymbol: "BTC", tokenOutSymbol: "WBNB",
       rpcUrl: "https://rpc.example", fetchImpl
     });
     expect(result.routes).toHaveLength(0);
