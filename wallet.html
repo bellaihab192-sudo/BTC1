@@ -228,7 +228,6 @@ $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
  try{
-  if(!accountAuthenticated)throw Error('سجّل الدخول إلى حساب الموقع أولاً.');
   const provider=getEvmProvider();if(!provider)throw Error('لم يتم العثور على محفظة EVM متوافقة.');
   const accounts=await provider.request({method:'eth_requestAccounts'}),walletAddress=accounts?.[0];
   if(!walletAddress)throw Error('لم يتم اختيار عنوان محفظة.');
