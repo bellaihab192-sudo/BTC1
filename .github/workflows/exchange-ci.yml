@@ -18,6 +18,8 @@ on:
       - "pancakeswap-v2-pair-creation.test.js"
       - "gross-chain-aggregator.js"
       - "gross-chain-aggregator.test.js"
+      - "native-mainnet-btc-btcb-pool.js"
+      - "native-mainnet-btc-btcb-pool.test.js"
       - "contracts/**"
       - "test/**"
       - "foundry.toml"
@@ -39,7 +41,7 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js
+          bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js native-mainnet-btc-btcb-pool.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -53,6 +55,7 @@ jobs:
           bun build ./pancakeswap-v2-liquidity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./pancakeswap-v2-pair-creation.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./native-mainnet-btc-btcb-pool.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./native-btc-deposit-observer.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./native-btc-deposit-observer-worker.js --target=bun --outdir=/tmp/exchange-ci
 
