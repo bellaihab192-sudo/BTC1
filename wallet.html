@@ -231,7 +231,7 @@ async function accountAction(path){
  try{
   const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
   const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر إتمام طلب الحساب');
-  $('accountPassword').value='';await refreshAccount();await refreshBitcoinMainnet();
+  $('accountPassword').value='';await refreshAccount();if(path==='/api/account/login'&&keyPair&&address)await linkImportedWallet();await refreshBitcoinMainnet();
  }catch(e){$('accountStatus').textContent=e.message}
 }
 $('accountLogin').onclick=()=>accountAction('/api/account/login');
