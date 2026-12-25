@@ -257,6 +257,20 @@ async function getEvmProvider(){
  for(const provider of candidates){try{await provider.request({method:'eth_chainId'});return provider}catch{}}
  return null;
 }
+async function ensureBnbMainnet(provider){
+ let chainId=await provider.request({method:'eth_chainId'});
+ if(BigInt(chainId)===56n)return chainId;
+ try{
+  await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
+ }catch(error){
+  if(error?.code!==4902)throw new Error('تعذر تحويل محفظة Binance إلى BNB Mainnet: '+(error?.message||error));
+  await provider.request({method:'wallet_addEthereumChain',params:[{chainId:'0x38',chainName:'BNB Smart Chain Mainnet',nativeCurrency:{name:'BNB',symbol:'BNB',decimals:18},rpcUrls:['https://bsc-dataseed.binance.org/'],blockExplorerUrls:['https://bscscan.com/']}]});
+  await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
+ }
+ chainId=await provider.request({method:'eth_chainId'});
+ if(BigInt(chainId)!==56n)throw new Error('المحفظة لم تنتقل إلى BNB Mainnet؛ Chain ID الحالي: '+chainId);
+ return chainId;
+}
 $('preparePair').onclick=async()=>{
  const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
  prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
@@ -265,8 +279,9 @@ $('preparePair').onclick=async()=>{
   const accounts=await provider.request({method:'eth_requestAccounts'}),walletAddress=accounts?.[0];
   if(!walletAddress)throw Error('لم يتم اختيار عنوان محفظة.');
   if(walletAddress.toLowerCase()!==EXPECTED_BNB_SIGNER.toLowerCase())throw Error('اتصل بمحفظة BNB المحددة للاحتياطي: '+EXPECTED_BNB_SIGNER);
-  const chainId=await provider.request({method:'eth_chainId'});
-  if(String(chainId).toLowerCase()!=='0x38')throw Error('حوّل المحفظة إلى BNB Smart Chain Mainnet (56).');
+  await ensureBnbMainnet(provider);
+  const verifiedChainId=await provider.request({method:'eth_chainId'});
+  if(BigInt(verifiedChainId)!==56n)throw Error('تعذر التحقق من BNB Mainnet بعد طلب التحويل.');
   const response=await fetch('/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({tokenA:$('pairTokenA').value.trim(),tokenB:$('pairTokenB').value.trim(),walletAddress})});
   const result=await response.json();if(!response.ok)throw Error(result.error||'تعذر تجهيز المعاملة.');
   if(result.alreadyExists&&result.existingPair){
@@ -290,7 +305,7 @@ $('signPair').onclick=async()=>{
  if(!window.confirm('ستُفتح محفظتك لمراجعة معاملة إنشاء Pair على BNB Mainnet. هل تريد المتابعة؟'))return;
  button.disabled=true;
  try{
-  if(String(await provider.request({method:'eth_chainId'})).toLowerCase()!=='0x38')throw Error('المحفظة لم تعد على BNB Mainnet.');
+  await ensureBnbMainnet(provider);
   const accounts=await provider.request({method:'eth_accounts'});
   if(!accounts?.[0]||accounts[0].toLowerCase()!==tx.from.toLowerCase())throw Error('عنوان المحفظة تغيّر؛ أعد تجهيز المعاملة.');
   const {chainId:ignoredChainId,...walletTx}=tx;
