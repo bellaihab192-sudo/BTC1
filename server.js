@@ -14,6 +14,7 @@ import { readConfiguredPancakeV2Pair } from "./pancakeswap-v2-configured-pair.js
 import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
+import { getNativeMainnetBtcBtcbPool } from "./native-mainnet-btc-btcb-pool.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -400,6 +401,14 @@ Bun.serve({
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/amm/native-mainnet-btc-btcb" && req.method === "GET") {
+          try {
+            return Response.json(await getNativeMainnetBtcBtcbPool(), {headers:noStore});
+          } catch (error) {
+            return Response.json({error:error.message || "native Mainnet AMM snapshot unavailable", verified:false},
+              {status:error.status || 503,headers:noStore});
+          }
         }
         if (url.pathname === "/api/v1/exchange/native-reserve-status" && req.method === "GET") {
           return Response.json(await getNativeNetworkReserveStatus(),{headers:noStore});
