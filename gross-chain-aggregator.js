@@ -80,6 +80,9 @@ export async function getGrossChainPancakeQuotes({
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   if (!btcbCode || btcbCode === "0x") fail("Configured BTCB token has no contract code on BNB Mainnet");
+  const pinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() || !/^0x[0-9a-f]{64}$/i.test(pinnedBlock.hash || "")) fail("Could not pin canonical BNB quote block");
+  const blockHash = pinnedBlock.hash;
   const blockNumber = quantity(blockHex).toString();
   const wbnb = QUOTE_TOKENS[0];
   const usdt = QUOTE_TOKENS[1];
@@ -148,7 +151,8 @@ export async function getGrossChainPancakeQuotes({
         amountInBaseUnits: amounts[0],
         amountOutBaseUnits: amounts.at(-1),
         amountsBaseUnits: amounts,
-        blockNumber
+        blockNumber,
+        blockHash
       });
     } catch (error) {
       failedRoutes.push({ path: route.symbols, reason: error?.message || "Route quote failed" });
@@ -158,12 +162,19 @@ export async function getGrossChainPancakeQuotes({
     const x = BigInt(a.amountOutBaseUnits), y = BigInt(b.amountOutBaseUnits);
     return x === y ? 0 : x > y ? -1 : 1;
   });
+  // Detect a same-height reorg while the pinned-number reads were in flight.
+  const finalPinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!finalPinnedBlock || String(finalPinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() ||
+      String(finalPinnedBlock.hash || "").toLowerCase() !== blockHash.toLowerCase()) {
+    fail("Canonical BNB quote block changed during quote discovery; retry the quote");
+  }
   return {
     aggregator: "Gross Chain Aggregator",
     network: "bnb-smart-chain-mainnet",
     chainId: 56,
     source: "PancakeSwap V2 Router getAmountsOut",
     blockNumber,
+    blockHash,
     bestRoute: quotes[0] || null,
     routes: quotes,
     failedRoutes,

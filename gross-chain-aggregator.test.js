@@ -10,13 +10,18 @@ function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
 function quoteResult(values) {
   return "0x" + word(32) + word(values.length) + values.map(word).join("");
 }
-function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR } = {}) {
+function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR, reorgOnFinalBlock = false } = {}) {
   const calls = [];
+  let blockReadCount = 0;
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
     let result;
     if (req.method === "eth_chainId") result = chainId;
     else if (req.method === "eth_blockNumber") result = "0x123";
+    else if (req.method === "eth_getBlockByNumber") {
+      blockReadCount++;
+      result = { number: req.params[0], hash: "0x" + (reorgOnFinalBlock && blockReadCount > 1 ? "e" : "d").repeat(64) };
+    }
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
     else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
       result = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
@@ -36,8 +41,9 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     const { fetchImpl, calls } = mockRpc();
     const result = await getGrossChainPancakeQuotes({ amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl });
     expect(result.chainId).toBe(56);
+    expect(result.blockHash).toBe("0x" + "d".repeat(64));
     expect(result.routes).toHaveLength(6);
-    expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291")).toBe(true);
+    expect(result.routes.every(route => route.provider === "PancakeSwap V2" && route.blockNumber === "291" && route.blockHash === result.blockHash)).toBe(true);
     expect(result.bestRoute).not.toBeNull();
     expect(result.crossChainRoutesEnabled).toBe(false);
     expect(result.executionEnabled).toBe(false);
@@ -57,6 +63,12 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
       expect(calldata.slice(10 + 64, 10 + 128)).toBe(word(64));
       expect(["2", "3"]).toContain(BigInt("0x" + calldata.slice(10 + 128, 10 + 192)).toString());
     }
+  });
+  test("rejects quote results if the canonical block hash changes during discovery", async () => {
+    const { fetchImpl } = mockRpc({ reorgOnFinalBlock: true });
+    await expect(getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", rpcUrl: "https://rpc.example", fetchImpl
+    })).rejects.toThrow("Canonical BNB quote block changed");
   });
   test("keeps valid routes when one pool cannot return a quote", async () => {
     const { fetchImpl } = mockRpc({ failRouteIndex: 1 });

@@ -42,14 +42,25 @@ async function makeRpc(url, fetchImpl = fetch) {
   };
 }
 
-export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, fetchImpl = fetch } = {}) {
+export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL, blockNumber: requestedBlockNumber, fetchImpl = fetch } = {}) {
   const rpc = await makeRpc(rpcUrl, fetchImpl);
-  const [chainId, blockHex] = await Promise.all([rpc("eth_chainId"), rpc("eth_blockNumber")]);
+  const [chainId, latestBlockHex] = await Promise.all([rpc("eth_chainId"), rpc("eth_blockNumber")]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) {
     throw Object.assign(new Error("RPC is not connected to BNB Mainnet (chainId 56)"), { status: 503 });
   }
-  if (typeof blockHex !== "string" || !/^0x[0-9a-f]+$/i.test(blockHex)) throw new Error("Invalid BNB block number");
-  const blockNumber = Number(BigInt(blockHex));
+  if (typeof latestBlockHex !== "string" || !/^0x[0-9a-f]+$/i.test(latestBlockHex)) throw new Error("Invalid BNB block number");
+  const latestHeight = BigInt(latestBlockHex);
+  let targetHeight;
+  try { targetHeight = requestedBlockNumber === undefined || requestedBlockNumber === null || requestedBlockNumber === "" ? latestHeight : BigInt(requestedBlockNumber); }
+  catch { throw Object.assign(new Error("Invalid requested BNB block number"), { status: 400 }); }
+  if (targetHeight < 0n || targetHeight > latestHeight) throw Object.assign(new Error("Requested BNB block is outside the canonical RPC head"), { status: 400 });
+  const blockHex = "0x" + targetHeight.toString(16);
+  const pinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!pinnedBlock || String(pinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() || !/^0x[0-9a-f]{64}$/i.test(pinnedBlock.hash || "")) {
+    throw Object.assign(new Error("Requested BNB block is unavailable or has no canonical hash"), { status: 503 });
+  }
+  const blockHash = pinnedBlock.hash;
+  const blockNumber = Number(targetHeight);
   if (!Number.isSafeInteger(blockNumber)) throw new Error("BNB block number exceeds safe integer range");
 
   // Pin every read to one block so pair metadata, reserves and balances are comparable.
@@ -142,8 +153,14 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   const btcbPoolsVerified = assetStatuses
     .filter(asset => asset.role === "external-btcb")
     .some(asset => asset.pairs.some(pair => pair.liquidityVerified === true));
+  // Refuse a mixed snapshot if a same-height BNB reorg occurred during reserve reads.
+  const finalPinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!finalPinnedBlock || String(finalPinnedBlock.number).toLowerCase() !== blockHex.toLowerCase() ||
+      String(finalPinnedBlock.hash || "").toLowerCase() !== blockHash.toLowerCase()) {
+    throw Object.assign(new Error("Canonical BNB liquidity block changed during verification; retry the snapshot"), { status: 503 });
+  }
   return {
-    network: "bnb-mainnet", chainId: 56, blockNumber,
+    network: "bnb-mainnet", chainId: 56, blockNumber, blockHash,
     dex: "PancakeSwap V2", factory: FACTORY,
     assets: assetStatuses.map(({ symbol, address, role, contractCodePresent }) =>
       ({ symbol, address, role, contractCodePresent })),
