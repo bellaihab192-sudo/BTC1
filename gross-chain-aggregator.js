@@ -78,6 +78,10 @@ export async function getGrossChainPancakeQuotes({
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   if (!btcbCode || btcbCode === "0x") fail("Configured BTCB token has no contract code on BNB Mainnet");
   const blockNumber = quantity(blockHex).toString();
+  const block = await rpc("eth_getBlockByNumber", [blockHex, false]);
+  if (!block || String(block.number).toLowerCase() !== String(blockHex).toLowerCase() ||
+      !/^0x[0-9a-f]{64}$/i.test(block.hash || "")) fail("could not pin the canonical BNB quote block");
+  const blockHash = block.hash;
   const wbnb = QUOTE_TOKENS[0];
   const usdt = QUOTE_TOKENS[1];
   const assets = {
@@ -146,6 +150,7 @@ export async function getGrossChainPancakeQuotes({
     chainId: 56,
     source: "PancakeSwap V2 Router getAmountsOut",
     blockNumber,
+    blockHash,
     bestRoute: quotes[0] || null,
     routes: quotes,
     failedRoutes,
