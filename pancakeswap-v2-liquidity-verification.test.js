@@ -95,6 +95,21 @@ describe("PancakeSwap V2 BTC/BTCB read-only liquidity verification", () => {
     expect(fetchImpl.calls.filter(call => call.method === "eth_call").every(call => call.params[1] === "0x123455")).toBe(true);
   });
 
+  test("rejects liquidity snapshots if the canonical block hash changes during reserve reads", async () => {
+    let blockReads = 0;
+    const fetchImpl = mockRpc({
+      "eth_chainId:": "0x38",
+      "eth_blockNumber:": "0x123456",
+      "eth_getBlockByNumber:": request => ({
+        number: request.params[0],
+        hash: "0x" + (++blockReads > 1 ? "b" : "a").repeat(64)
+      }),
+      "eth_call:0xe6a43905": "0x" + "0".repeat(64)
+    });
+    await expect(readPancakeV2LiquidityStatus({ rpcUrl: "https://rpc.example", fetchImpl }))
+      .rejects.toThrow("Canonical BNB liquidity block changed");
+  });
+
   test("rejects a missing PancakeSwap factory at the pinned block", async () => {
     const fetchImpl = async (_url, init) => {
       const request = JSON.parse(init.body);
