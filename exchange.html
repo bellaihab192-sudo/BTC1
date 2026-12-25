@@ -13,7 +13,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 </style>
 </head>
 <body>
-<header><div class="nav"><a class="brand" href="/">₿ BTC EXCHANGE</a><nav class="navlinks"><a href="/">الرئيسية</a><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a></nav></div></header>
+<header><div class="nav"><a class="brand" href="/">₿ BTC EXCHANGE</a><nav class="navlinks"><a href="/">الرئيسية</a><a href="/explorer">المستكشف</a><a href="/wallet">المحفظة</a><a href="/swap">التبديل</a><a href="#bnbWalletPanel">ربط محفظة BNB</a></nav></div></header>
 <main>
 <div class="top"><div><div class="title">منصة التداول الفوري</div><div class="muted">BTC Mainnet · واجهة السوق</div></div><div class="status" id="engineStatus">محرك التداول: غير مفعّل — أوامر التداول متوقفة</div></div>
 <section class="panel" style="margin:14px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
@@ -96,7 +96,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
 <section class="panel" id="bnbWalletPanel" style="margin-top:14px">
   <h2>ربط محفظة BNB Chain — الشبكة الرئيسية</h2>
   <p class="muted">الاتصال يتم من محفظتك مباشرة. لن يطلب الموقع المفتاح الخاص ولن يرسل معاملة عند مجرد الربط.</p>
-  <div class="notice" style="margin:10px 0">PancakeSwap Infinity Universal Router (BNB Mainnet): <code>0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB</code> · Chain ID: 56. هذا العنوان فقط هو عنوان Router المعتمد في هذا التكامل.</div><div class="notice warning" style="margin:10px 0">تنبيه تحقق: العنوان <code>0xacA92E438df0B2401fF60A7E4337B687a2435DA</code> الذي ورد سابقاً لم يتم التحقق منه كعنوان Router ضمن وثائق PancakeSwap الرسمية. لن يُستخدم كـ Router أو تُمنح له صلاحيات قبل التحقق من هويته على BNB Mainnet.</div>
+  <div class="notice" style="margin:10px 0">PancakeSwap V2 Router على BNB Mainnet: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code> · Chain ID: 56. هذا هو Router المستخدم في مسارات التبديل والإيداع في هذه الصفحة.</div>
   <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
   <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
   <div id="bnbTokenServerStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px">جارٍ التحقق المستقل من عقد العملة عبر BNB Mainnet…</div>
@@ -295,7 +295,6 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const button = document.getElementById("connectBnbWallet");
   const status = document.getElementById("bnbWalletStatus");
   const chainId = "0x38";
-  const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
   const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
   const SESSION_KEY = "btc.bnb.wallet.session.v1";
@@ -367,14 +366,13 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   async function verifyConnection(provider, account) {
     const currentChain = await provider.request({method:"eth_chainId"});
     if (String(currentChain).toLowerCase() !== chainId) throw new Error("المحفظة متصلة، لكنها ليست على BNB Smart Chain Mainnet (56). بدّل الشبكة داخل المحفظة.");
-    const [code,v2Code] = await Promise.all([
-      provider.request({method:"eth_getCode",params:[router,"latest"]}),
-      provider.request({method:"eth_getCode",params:[v2Router,"latest"]})
-    ]);
-    if (!code || code === "0x" || !v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقود PancakeSwap المعتمدة على BNB Mainnet؛ أوقفنا الربط.");
-    window.__pancakeV2RouterVerified = true;
-    window.__bnbConnectedAccount = account;
+    window.__pancakeV2RouterVerified = false;
+    const v2Code = await provider.request({method:"eth_getCode",params:[v2Router,"latest"]});
+    if (!v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقد PancakeSwap V2 Router على BNB Mainnet؛ أوقفنا الربط.");
     const token = await verifyBtcToken(provider,account);
+    window.__pancakeV2RouterVerified = true;
+    window.__bnbEvmProvider = provider;
+    window.__bnbConnectedAccount = account;
     window.__btcTokenDecimals = token.decimals;
     const base=10n**BigInt(token.decimals),format=value=>{const whole=value/base,fraction=(value%base).toString().padStart(token.decimals,"0").replace(/0+$/,"");return whole.toString()+(fraction?"."+fraction:"");};
     set("المحفظة متصلة عبر "+activeProviderKind+" · "+account+" · BNB Chain Mainnet (56). الرمز "+token.name+" ("+token.symbol+") · decimals "+token.decimals+" · إجمالي المعروض "+format(token.totalSupply)+" · رصيد المحفظة "+format(token.walletBalance)+". الاتصال محفوظ حتى الفصل من المحفظة؛ التحقق قراءة فقط.");
@@ -386,7 +384,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     provider.on("accountsChanged", async accounts => {
       const account = accounts?.[0] || "";
       if (!account) {
-        activeAccount = ""; window.__bnbConnectedAccount = "";
+        activeAccount = ""; window.__bnbConnectedAccount = ""; window.__pancakeV2RouterVerified = false;
         set("المحفظة ما زالت معروفة، لكن الحساب غير متاح أو تم سحب الإذن. أعد فتح المحفظة للسماح بالوصول.");
         button.textContent = "إعادة الاتصال بالمحفظة";
         return;
@@ -403,7 +401,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if (activeAccount) try { await verifyConnection(provider,activeAccount); } catch(error) { set("تعذر إعادة التحقق بعد تغيير الشبكة: "+error.message); }
     });
     provider.on("disconnect", () => {
-      activeProvider=null; activeAccount=""; window.__bnbConnectedAccount="";
+      activeProvider=null; activeAccount=""; window.__bnbConnectedAccount=""; window.__bnbEvmProvider=null; window.__pancakeV2RouterVerified=false;
       clearSession(); button.textContent="ربط محفظة BNB";
       set("تم فصل المحفظة من مزوّد Web3؛ أعد ربطها عند الحاجة.");
     });
@@ -481,6 +479,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
   async function getEvmProvider() {
     window.dispatchEvent(new Event("eip6963:requestProvider"));
     await new Promise(resolve => setTimeout(resolve, 250));
+    if (window.__bnbEvmProvider && typeof window.__bnbEvmProvider.request === "function") return window.__bnbEvmProvider;
     const injected = window.ethereum?.providers || [];
     const announced = [...swapAnnouncedProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
     const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
