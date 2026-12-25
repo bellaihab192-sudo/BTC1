@@ -725,6 +725,7 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
   const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
   const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
   const PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
+  const FACTORY = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
   const ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   let prepared = null;
   const word = value => BigInt(value).toString(16).padStart(64,"0");
@@ -743,11 +744,15 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
     throw new Error("لم يصل تأكيد "+label+" خلال المهلة: "+hash);
   }
   async function readPair(p) {
-    const [code,t0,t1,reserves] = await Promise.all([
+    const pairLookup = "0xe6a43905"+addressArg(BTC)+addressArg(WBNB);
+    const [code,factoryCode,factoryPair,t0,t1,reserves] = await Promise.all([
       p.request({method:"eth_getCode",params:[PAIR,"latest"]}),
+      p.request({method:"eth_getCode",params:[FACTORY,"latest"]}),
+      call(p,FACTORY,pairLookup),
       call(p,PAIR,"0x0dfe1681"), call(p,PAIR,"0xd21220a7"), call(p,PAIR,"0x0902f1ac")
     ]);
-    if(!code||code==="0x")throw new Error("عقد Pair المحدد غير منشور على BNB Mainnet.");
+    if(!code||code==="0x"||!factoryCode||factoryCode==="0x")throw new Error("عقد Pair أو PancakeSwap V2 Factory غير منشور على BNB Mainnet.");
+    if(("0x"+factoryPair.slice(-40)).toLowerCase()!==PAIR.toLowerCase())throw new Error("PancakeSwap Factory لا يعيد عنوان Pair المحدد لزوج BTC/WBNB.");
     const token0="0x"+t0.slice(-40).toLowerCase(), token1="0x"+t1.slice(-40).toLowerCase();
     if(!([token0,token1].includes(BTC.toLowerCase())&&[token0,token1].includes(WBNB.toLowerCase())&&token0!==token1))
       throw new Error("هوية Pair لا تطابق BTC الرسمي/WBNB؛ أوقفنا الإيداع.");
@@ -825,7 +830,9 @@ import { encodeAddLiquidity, encodeApprove, formatTokenAmount, parseTokenAmount 
       await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value:"0x0"},"latest"]});
       const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value:"0x0"}]});
       status.textContent="اجتازت المحاكاة. راجع BTC وWBNB والحد الأدنى والغاز في محفظتك، ثم وافق لإضافة السيولة.";
+      if((await p.request({method:"eth_accounts"}))?.[0]?.toLowerCase()!==account.toLowerCase())throw new Error("تغير الحساب النشط؛ أوقفنا الإرسال وأعد الفحص.");
       const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value:"0x0",gas}]});
+      prepared=null;
       status.textContent="أُرسلت معاملة إضافة السيولة: "+hash+" · ننتظر تأكيد BNB Mainnet…";
       const receipt=await waitReceipt(p,hash,"إضافة السيولة");
       const after=await readPair(p);
