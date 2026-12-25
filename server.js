@@ -348,7 +348,7 @@ Bun.serve({
           },{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-liquidity" && req.method === "GET") {
-          return Response.json(await readPancakeV2LiquidityStatus(),{headers:noStore});
+          return Response.json(await readPancakeV2LiquidityStatus({blockNumber:url.searchParams.get("blockNumber") || undefined}),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/bin-index/status" && req.method === "GET") {
           return Response.json(await getBnbBinPoolIndexStatus(),{headers:noStore});
