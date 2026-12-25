@@ -713,7 +713,7 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
     const response=await fetch("/api/v1/exchange/bnb/pancakeswap-v2-pair-status",{cache:"no-store"});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||"تعذر التحقق من الزوج");
-    const short=value=>String(value||"—");
+    const short=value=>String(value ?? "—");
     const state=data.liquidityVerified===true?"السيولة مثبتة بالأرصدة الفعلية":"الزوج موجود لكن السيولة غير مثبتة";
     target.textContent="Pair: "+short(data.pair)+" · "+state+" · token0: "+short(data.token0)+" · token1: "+short(data.token1)+" · reserve0: "+short(data.reserve0Raw)+" · reserve1: "+short(data.reserve1Raw)+" · block: "+short(data.blockNumber)+" · التداول: متوقف حتى اكتمال بوابات التنفيذ."; 
   }catch(error){target.textContent="تعذر قراءة حالة Pair المعتمد: "+error.message+" · لا يتم عرض سيولة تقديرية ولا تفعيل التداول."; }
