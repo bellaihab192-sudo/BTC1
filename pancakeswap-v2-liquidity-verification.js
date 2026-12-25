@@ -127,8 +127,25 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
       const balanceToken = word(balanceTokenData);
       const balanceQuote = word(balanceQuoteData);
       const quoteDecimals = Number(word(quoteDecimalsData));
-      const reservesPositive = reserveToken > 0n && reserveQuote > 0n;
-      const balancesCoverReserves = balanceToken >= reserveToken && balanceQuote >= reserveQuote;
+      const tokenSideFunded = balanceToken > 0n;
+      const quoteSideFunded = balanceQuote > 0n;
+      const tokenReservePositive = reserveToken > 0n;
+      const quoteReservePositive = reserveQuote > 0n;
+      const reservesPositive = tokenReservePositive && quoteReservePositive;
+      const tokenBalanceCoversReserve = balanceToken >= reserveToken;
+      const quoteBalanceCoversReserve = balanceQuote >= reserveQuote;
+      const balancesCoverReserves = tokenBalanceCoversReserve && quoteBalanceCoversReserve;
+      const liquidityVerified = reservesPositive && balancesCoverReserves;
+      // A one-sided or underfunded pair remains catalogued; it is not tradable liquidity.
+      const pairFundingStatus = liquidityVerified
+        ? "fully_funded"
+        : tokenSideFunded && !quoteSideFunded
+          ? "waiting_counter_asset"
+          : quoteSideFunded && !tokenSideFunded
+            ? "waiting_counter_asset"
+            : tokenSideFunded && quoteSideFunded
+              ? "balance_reserve_mismatch"
+              : "empty";
       pairs.push({
         tokenSymbol: token.symbol, token: token.address,
         quoteAsset: quote.symbol, quoteToken: quote.address, pair, pairExists: true,
@@ -136,8 +153,10 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
         reserveTokenRaw: reserveToken.toString(), reserveQuoteRaw: reserveQuote.toString(),
         tokenDecimals, quoteDecimals,
         pairTokenBalanceRaw: balanceToken.toString(), pairQuoteBalanceRaw: balanceQuote.toString(),
-        reservesPositive, balancesCoverReserves,
-        liquidityVerified: reservesPositive && balancesCoverReserves,
+        tokenSideFunded, quoteSideFunded, tokenReservePositive, quoteReservePositive,
+        tokenBalanceCoversReserve, quoteBalanceCoversReserve,
+        reservesPositive, balancesCoverReserves, pairFundingStatus,
+        liquidityVerified, tradingEligible: liquidityVerified,
         blockNumber
       });
     }
