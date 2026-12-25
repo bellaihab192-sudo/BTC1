@@ -39,6 +39,20 @@ function clientKey(req) {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }
 
+// Railway terminates HTTPS before forwarding requests to Bun. Compare the
+// browser Origin with the externally visible host, not Bun's internal URL scheme.
+function isSameOriginRequest(req, requestUrl) {
+  const rawOrigin = req.headers.get("origin");
+  if (!rawOrigin) return false;
+  let origin;
+  try { origin = new URL(rawOrigin); } catch { return false; }
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const expectedHost = (forwardedHost || requestUrl.host || req.headers.get("host") || "").toLowerCase();
+  if (!expectedHost || origin.host.toLowerCase() !== expectedHost) return false;
+  if (origin.protocol === "https:") return true;
+  return requestUrl.hostname === "localhost" && origin.protocol === "http:";
+}
+
 async function readJson(req) {
   const type = (req.headers.get("content-type") || "").toLowerCase();
   if (!type.startsWith("application/json")) return { error: "application/json required" };
@@ -176,8 +190,7 @@ export async function handleAccountRequest(req) {
   try {
 
     if (path === "/api/account/wallet-login/challenge" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
       const body = await readJson(req);
       if (body.error) return json({ error: body.error }, 400);
@@ -192,8 +205,7 @@ export async function handleAccountRequest(req) {
     }
 
     if (path === "/api/account/wallet-login" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
       const body = await readJson(req);
       if (body.error) return json({ error: body.error }, 400);
@@ -252,8 +264,7 @@ export async function handleAccountRequest(req) {
     }
 
     if (path === "/api/account/wallet-link/challenge" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
       const body = await readJson(req);
@@ -269,8 +280,7 @@ export async function handleAccountRequest(req) {
     }
 
     if (path === "/api/account/wallet-link" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
       const body = await readJson(req);
@@ -313,52 +323,6 @@ export async function handleAccountRequest(req) {
       return json({ error: "Email authentication is disabled. Create or restore a native BTC wallet to sign in." }, 410);
     }
 
-    if (path === "/api/account/register" && req.method === "POST") {
-      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
-      const body = await readJson(req);
-      if (body.error) return json({ error: body.error }, 400);
-      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-      const password = typeof body.password === "string" ? body.password : "";
-      if (!EMAIL_RE.test(email) || email.length > 254) return json({ error: "valid email required" }, 400);
-      if (password.length < 12 || password.length > 256) return json({ error: "password must be 12–256 characters" }, 400);
-      const passwordHash = await Bun.password.hash(password);
-      const userId = crypto.randomUUID();
-      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-      const tokenHash = await sha256(token);
-      const sessionId = crypto.randomUUID();
-      const rows = await client.begin(async tx => {
-        const inserted = await tx`
-          INSERT INTO app_users (id, email, password_hash)
-          VALUES (${userId}, ${email}, ${passwordHash})
-          RETURNING id, email, created_at
-        `;
-        await tx`
-          INSERT INTO auth_sessions (id, user_id, token_hash, expires_at)
-          VALUES (${sessionId}, ${userId}, ${tokenHash}, now() + interval '30 days')
-        `;
-        return inserted;
-      });
-      return json({ user: rows[0] }, 201, { "set-cookie": setCookie(token) });
-    }
-
-    if (path === "/api/account/login" && req.method === "POST") {
-      if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
-      const body = await readJson(req);
-      if (body.error) return json({ error: body.error }, 400);
-      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-      const password = typeof body.password === "string" ? body.password : "";
-      if (!EMAIL_RE.test(email) || password.length > 256) return json({ error: "invalid email or password" }, 401);
-      const rows = await client`SELECT id, email, password_hash, created_at FROM app_users WHERE email = ${email} AND status = 'active' LIMIT 1`;
-      if (!rows[0] || !(await Bun.password.verify(password, rows[0].password_hash))) return json({ error: "invalid email or password" }, 401);
-      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-      const tokenHash = await sha256(token);
-      await client`
-        INSERT INTO auth_sessions (id, user_id, token_hash, expires_at)
-        VALUES (${crypto.randomUUID()}, ${rows[0].id}, ${tokenHash}, now() + interval '30 days')
-      `;
-      return json({ user: { id: rows[0].id, email: rows[0].email, created_at: rows[0].created_at } }, 200, { "set-cookie": setCookie(token) });
-    }
-
     if (path === "/api/account/me" && req.method === "GET") {
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
@@ -378,8 +342,7 @@ export async function handleAccountRequest(req) {
     }
 
     if (path === "/api/account/native-btc-deposit-addresses/challenge" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
       const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
@@ -392,8 +355,7 @@ export async function handleAccountRequest(req) {
     }
 
     if (path === "/api/account/native-btc-deposit-addresses/register" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
       const body = await readJson(req);
@@ -436,8 +398,7 @@ export async function handleAccountRequest(req) {
 
 
     if (path === "/api/account/cross-chain-deposits" && req.method === "POST") {
-      const origin = req.headers.get("origin");
-      if (!origin || new URL(origin).origin !== url.origin) return json({ error: "same-origin request required" }, 403);
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
       const body = await readJson(req);
