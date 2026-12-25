@@ -39,6 +39,16 @@ describe("native Mainnet BTC/BTCB reserve view", () => {
     input.poolsSnapshot.network_id = "testnet";
     expect(() => normalizeNativeAmmSnapshot({ ...input, btcBAssetId: "token:btcb" })).toThrow();
   });
+  test("rejects incomplete reserve snapshots instead of treating missing data as zero", () => {
+    const input = snapshots();
+    input.reservesSnapshot.reserves = [];
+    expect(() => normalizeNativeAmmSnapshot({ ...input, btcBAssetId: "token:btcb" })).toThrow();
+  });
+  test("rejects duplicate pool registrations", () => {
+    const input = snapshots();
+    input.poolsSnapshot.pools.push({ ...input.poolsSnapshot.pools[0] });
+    expect(() => normalizeNativeAmmSnapshot({ ...input, btcBAssetId: "token:btcb" })).toThrow();
+  });
   test("does not infer a pair from a different asset ID", () => {
     const result = normalizeNativeAmmSnapshot({ ...snapshots(), btcBAssetId: "token:other" });
     expect(result.pairStatus).toBe("pair_not_registered");
