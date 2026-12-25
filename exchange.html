@@ -298,19 +298,47 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const router = "0xd9C500DfF816a1Da21A48A732d3498Bf09dc9AEB";
   const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
+  const SESSION_KEY = "btc.bnb.wallet.session.v1";
   const announcedEvmProviders = [];
+  let activeProvider = null;
+  let activeProviderKind = "auto";
+  let activeAccount = "";
+  let listenersBound = new WeakSet();
+
   window.addEventListener("eip6963:announceProvider", event => {
     if (event.detail?.provider && !announcedEvmProviders.some(item => item.provider === event.detail.provider)) announcedEvmProviders.push(event.detail);
   });
-  const getEvmProvider = async () => {
-    window.dispatchEvent(new Event("eip6963:requestProvider"));
-    await new Promise(resolve => setTimeout(resolve, 250));
-    const injected = window.ethereum?.providers || [];
-    const announced = [...announcedEvmProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
-    const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
-    for (const provider of candidates) { try { await provider.request({method:"eth_chainId"}); return provider; } catch {} }
-    return null;
+  const classifyProvider = (provider, name = "", rdns = "") => {
+    const id = String(rdns).toLowerCase(), label = String(name).toLowerCase();
+    if (id.includes("metamask") || label.includes("metamask") || (provider?.isMetaMask && !provider?.isTrust)) return "metamask";
+    if (id.includes("trustwallet") || id.includes("trust.wallet") || label.includes("trust wallet") || provider?.isTrust) return "trustwallet";
+    if (id.includes("binance") || label.includes("binance") || provider === window.BinanceChain) return "binance";
+    return "unknown";
   };
+  const readSession = () => {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
+  };
+  const saveSession = (kind, account) => {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({kind, account: account.toLowerCase(), savedAt: Date.now()})); } catch {}
+  };
+  const clearSession = () => { try { localStorage.removeItem(SESSION_KEY); } catch {} };
+  const set = value => { status.textContent = value; };
+  async function getEvmProvider(preference = "auto") {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    const tagged = [
+      ...announcedEvmProviders.map(item => ({provider:item.provider,name:item.info?.name || "",rdns:item.info?.rdns || ""})),
+      ...(window.ethereum?.providers || []).map(provider => ({provider,name:provider === window.BinanceChain ? "Binance Web3 Wallet" : "",rdns:""})),
+      {provider:window.BinanceChain,name:"Binance Web3 Wallet",rdns:"com.binance.wallet"},
+      {provider:window.trustwallet?.ethereum,name:"Trust Wallet",rdns:"com.trustwallet.app"},
+      {provider:window.ethereum,name:"",rdns:""}
+    ];
+    const candidates = tagged.filter((item,index,all) => item.provider && typeof item.provider.request === "function" && all.findIndex(other => other.provider === item.provider) === index)
+      .map(item => ({...item,kind:classifyProvider(item.provider,item.name,item.rdns)}));
+    const matching = preference === "auto" ? candidates.filter(item => item.kind !== "unknown") : candidates.filter(item => item.kind === preference);
+    if (!matching.length) throw new Error("لم يتم العثور على المحفظة المرتبطة سابقاً. افتح الموقع من متصفح المحفظة أو أعد اختيارها.");
+    return matching[0];
+  }
   const btcToken = "0x5542ba9116f2888615be7be1f082d712896ef047";
   const decodeText = hex => {
     if (!hex || hex === "0x") return "";
@@ -323,7 +351,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const bytes = data.slice(offset+64,offset+64+length*2).match(/.{2}/g) || [];
     return new TextDecoder().decode(new Uint8Array(bytes.map(x=>parseInt(x,16))));
   };
-  async function verifyBtcToken(provider) {
+  async function verifyBtcToken(provider, account) {
     const code = await provider.request({method:"eth_getCode",params:[btcToken,"latest"]});
     if (!code || code === "0x") throw new Error("عنوان BTC المحدد لا يحتوي عقداً منشوراً على BNB Mainnet.");
     const call = async selector => provider.request({method:"eth_call",params:[{to:btcToken,data:"0x"+selector},"latest"]});
@@ -332,137 +360,91 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     if (!name || !symbol || !decimalsRaw || decimalsRaw === "0x") throw new Error("العقد موجود، لكن تعذر قراءة بيانات ERC-20 القياسية؛ لم نعتمده كرمز BTC.");
     const decimals=Number(BigInt(decimalsRaw));
     if (symbol !== "BTC" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("رمز العقد أو دقته لا يطابقان إعداد BTC المعتمد؛ أوقفنا التبديل.");
-    const addressWord = accountsAddress => accountsAddress.toLowerCase().replace(/^0x/,"").padStart(64,"0");
-    const uintCall = async data => {
-      const raw = await provider.request({method:"eth_call",params:[{to:btcToken,data},"latest"]});
-      if (!raw || raw === "0x") throw new Error("تعذرت قراءة بيانات الرمز من الشبكة.");
-      return BigInt(raw);
-    };
-    const totalSupply = await uintCall("18160ddd");
-    const walletBalance = await uintCall("70a08231" + addressWord(window.__bnbConnectedAccount || ""));
-    return {name,symbol,decimals,totalSupply,walletBalance};
+    const addressWord = account.toLowerCase().replace(/^0x/,"").padStart(64,"0");
+    const balanceRaw = await provider.request({method:"eth_call",params:[{to:btcToken,data:"0x70a08231"+addressWord},"latest"]});
+    return {name,symbol,decimals,totalSupply:BigInt(await provider.request({method:"eth_call",params:[{to:btcToken,data:"0x18160ddd"},"latest"]})),walletBalance:BigInt(balanceRaw)};
   }
-  const set = value => { status.textContent = value; };
-  async function loadIndependentTokenStatus() {
-    const target = document.getElementById("bnbTokenServerStatus");
-    try {
-      const response = await fetch("/api/v1/exchange/bnb/token-status", {cache:"no-store"});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر التحقق من العقد");
-      const base = 10n ** BigInt(data.decimals);
-      const supply = BigInt(data.totalSupplyBaseUnits);
-      const whole = supply / base;
-      const fraction = (supply % base).toString().padStart(data.decimals,"0").replace(/0+$/,"");
-      const formatted = whole.toString() + (fraction ? "." + fraction : "");
-      target.textContent = "تحقق RPC مستقل: " + data.name + " (" + data.symbol + ") · decimals " + data.decimals +
-        " · totalSupply " + formatted + " · block " + data.blockNumber +
-        (data.tokenIdentityMatches ? " · رمز BTC مطابق للعنوان المحدد." : " · تحذير: الرمز لا يطابق BTC.") +
-        " · قراءة on-chain فقط؛ توثيق المصدر والسيولة والتداول لم تثبت بعد.";
-    } catch (error) {
-      target.textContent = "التحقق المستقل غير متاح حالياً: " + error.message +
-        " · لم نعتمد العقد أو السيولة، والتداول ما زال متوقفاً.";
-    }
+  async function verifyConnection(provider, account) {
+    const currentChain = await provider.request({method:"eth_chainId"});
+    if (String(currentChain).toLowerCase() !== chainId) throw new Error("المحفظة متصلة، لكنها ليست على BNB Smart Chain Mainnet (56). بدّل الشبكة داخل المحفظة.");
+    const [code,v2Code] = await Promise.all([
+      provider.request({method:"eth_getCode",params:[router,"latest"]}),
+      provider.request({method:"eth_getCode",params:[v2Router,"latest"]})
+    ]);
+    if (!code || code === "0x" || !v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقود PancakeSwap المعتمدة على BNB Mainnet؛ أوقفنا الربط.");
+    window.__pancakeV2RouterVerified = true;
+    window.__bnbConnectedAccount = account;
+    const token = await verifyBtcToken(provider,account);
+    window.__btcTokenDecimals = token.decimals;
+    const base=10n**BigInt(token.decimals),format=value=>{const whole=value/base,fraction=(value%base).toString().padStart(token.decimals,"0").replace(/0+$/,"");return whole.toString()+(fraction?"."+fraction:"");};
+    set("المحفظة متصلة عبر "+activeProviderKind+" · "+account+" · BNB Chain Mainnet (56). الرمز "+token.name+" ("+token.symbol+") · decimals "+token.decimals+" · إجمالي المعروض "+format(token.totalSupply)+" · رصيد المحفظة "+format(token.walletBalance)+". الاتصال محفوظ حتى الفصل من المحفظة؛ التحقق قراءة فقط.");
+    button.textContent = "المحفظة متصلة · "+account.slice(0,6)+"…"+account.slice(-4);
   }
-  async function loadBnbInfinityStatus() {
-    const target = document.getElementById("bnbInfinityServerStatus");
-    try {
-      const response = await fetch("/api/v1/exchange/bnb/infinity-status", {cache:"no-store"});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر قراءة حالة Infinity");
-      const contractNames = Object.keys(data.contracts || {});
-      const deployedCount = contractNames.filter(name => data.contracts[name]?.deployed).length;
-      const discovery = data.binDiscovery || {};
-      const scope = data.poolDiscoveryStatus === "full-history-scanned"
-        ? "اكتمل مسح السجل من كتلة التكوين"
-        : "مسح جزئي فقط؛ لم يُفحص السجل كاملاً";
-      const poolSummary = (data.binPoolsContainingBtcToken || []).map(pool => {
-        const state = pool.state || {};
-        const scan = state.directionStatus || {};
-        const binScan = state.sampleComplete ? "اكتمل الوصول إلى sentinel في الاتجاهين" :
-          "فحص bins جزئي؛ Y=" + (scan.towardY?.complete ? "مكتمل" : "غير مكتمل") +
-          " / X=" + (scan.towardX?.complete ? "مكتمل" : "غير مكتمل") +
-          "، الحد " + (state.scanLimitPerDirection ?? "—");
-        return "Pool " + pool.poolId + " · active bin " + (state.activeId ?? "—") +
-          " · bins مقروءة " + (state.sampledBinCount ?? 0) + " · " + binScan +
-          " · احتياطي X sampled " + (state.reserveXSampled ?? "0") +
-          " · احتياطي Y sampled " + (state.reserveYSampled ?? "0");
-      }).join(" | ");
-      target.textContent = "PancakeSwap Infinity قراءة RPC عند الكتلة " + data.pinnedBlock +
-        " · العقود المنشورة " + deployedCount + "/" + contractNames.length +
-        " · مجمعات Bin التي تطابق عقد BTC: " + (data.binPoolCount ?? 0) +
-        " · ربط Router بالـ Vault ومديري CL/Bin: " + (data.routerWiringVerified ? "مطابق" : "غير مثبت") +
-        " · " + scope + " (" + (discovery.fromBlock ?? "—") + " إلى " + (discovery.toBlock ?? "—") + ")" +
-        (poolSummary ? " · " + poolSummary : "") +
-        " · إثبات السيولة الكامل: " + (data.liquidityVerified ? "نعم" : "لا") +
-        " · الاقتباس: " + (data.quoteVerified ? "متحقق" : "غير متحقق") +
-        " · cache: " + (data.cache?.hit ? "نتيجة مخزنة" : "فحص جديد") +
-        (Number.isFinite(data.cache?.ageMs) ? " (" + data.cache.ageMs + "ms)" : "") +
-        " · التداول: متوقف.";
-    } catch (error) {
-      target.textContent = "تعذر فحص PancakeSwap Infinity حالياً: " + error.message +
-        " · لا يوجد إثبات سيولة أو سعر؛ التداول متوقف.";
+  function bindProviderEvents(provider) {
+    if (!provider?.on || listenersBound.has(provider)) return;
+    listenersBound.add(provider);
+    provider.on("accountsChanged", async accounts => {
+      const account = accounts?.[0] || "";
+      if (!account) {
+        activeAccount = ""; window.__bnbConnectedAccount = "";
+        set("المحفظة ما زالت معروفة، لكن الحساب غير متاح أو تم سحب الإذن. أعد فتح المحفظة للسماح بالوصول.");
+        button.textContent = "إعادة الاتصال بالمحفظة";
+        return;
+      }
+      activeAccount = account; saveSession(activeProviderKind,account);
+      try { await verifyConnection(provider,account); }
+      catch(error) { set("الحساب متصل، لكن التحقق لم يكتمل: "+error.message); }
+    });
+    provider.on("chainChanged", async nextChain => {
+      if (String(nextChain).toLowerCase() !== chainId) {
+        set("المحفظة ما زالت مرتبطة، لكن الشبكة الحالية ليست BNB Mainnet (56). غيّر الشبكة للمتابعة؛ لم يتم فصل الحساب.");
+        return;
+      }
+      if (activeAccount) try { await verifyConnection(provider,activeAccount); } catch(error) { set("تعذر إعادة التحقق بعد تغيير الشبكة: "+error.message); }
+    });
+    provider.on("disconnect", () => {
+      activeProvider=null; activeAccount=""; window.__bnbConnectedAccount="";
+      clearSession(); button.textContent="ربط محفظة BNB";
+      set("تم فصل المحفظة من مزوّد Web3؛ أعد ربطها عند الحاجة.");
+    });
+  }
+  async function connect({prompt = false} = {}) {
+    const saved=readSession();
+    const preference=saved?.kind || "auto";
+    const selected=await getEvmProvider(preference);
+    const provider=selected.provider;
+    const accounts=await provider.request({method:prompt?"eth_requestAccounts":"eth_accounts"});
+    if (!accounts?.[0]) {
+      if (!prompt) { set("تم حفظ اختيار المحفظة. افتحها واسمح للموقع بالوصول لاستعادة الاتصال."); return false; }
+      throw new Error("لم يتم اختيار حساب في المحفظة.");
     }
+    activeProvider=provider; activeProviderKind=selected.kind; activeAccount=accounts[0];
+    bindProviderEvents(provider);
+    saveSession(selected.kind,activeAccount);
+    await verifyConnection(provider,activeAccount);
+    return true;
   }
   button.addEventListener("click", async () => {
-    const provider = await getEvmProvider();
-    if (!provider) { set("لم يتم العثور على محفظة متوافقة مثل MetaMask أو Trust Wallet."); return; }
-    button.disabled = true;
-    try {
-      const accounts = await provider.request({method:"eth_requestAccounts"});
-      if (!accounts || !accounts[0]) throw new Error("لم يتم اختيار حساب في المحفظة.");
-      let activeChain = await provider.request({method:"eth_chainId"});
-      if (activeChain !== chainId) {
-        try {
-          await provider.request({method:"wallet_switchEthereumChain",params:[{chainId}]});
-        } catch (switchError) {
-          if (switchError && switchError.code === 4902) {
-            await provider.request({method:"wallet_addEthereumChain",params:[{
-              chainId, chainName:"BNB Smart Chain", nativeCurrency:{name:"BNB",symbol:"BNB",decimals:18},
-              rpcUrls:[rpc], blockExplorerUrls:["https://bscscan.com/"]
-            }]});
-          } else { throw switchError; }
-        }
-        activeChain = await provider.request({method:"eth_chainId"});
-      }
-      if (activeChain !== chainId) throw new Error("المحفظة ليست على BNB Smart Chain Mainnet (56).");
-      const [code, v2Code] = await Promise.all([
-        provider.request({method:"eth_getCode",params:[router,"latest"]}),
-        provider.request({method:"eth_getCode",params:[v2Router,"latest"]})
-      ]);
-      if (!code || code === "0x" || !v2Code || v2Code === "0x") throw new Error("لم يتم العثور على bytecode لعقود PancakeSwap المعتمدة على BNB Mainnet؛ أوقفنا الربط.");
-      window.__pancakeV2RouterVerified = true;
-      window.__bnbConnectedAccount = accounts[0];
-      const token = await verifyBtcToken(provider);
-      window.__btcTokenDecimals = token.decimals;
-      const fmtUnits = value => {
-        const base = 10n ** BigInt(token.decimals);
-        const whole = value / base;
-        const fraction = (value % base).toString().padStart(token.decimals,"0").replace(/0+$/,"");
-        return whole.toString() + (fraction ? "." + fraction : "");
-      };
-      set("تم ربط " + accounts[0] + " على BNB Chain Mainnet. الرمز: " + token.name + " (" + token.symbol + ") · decimals " + token.decimals + " · إجمالي المعروض on-chain: " + fmtUnits(token.totalSupply) + " · رصيد المحفظة: " + fmtUnits(token.walletBalance) + " · العقد: " + btcToken + ". قراءة مباشرة فقط؛ لم يتم اعتماد السيولة أو توقيع أو إرسال أي معاملة.");
-      button.textContent = "تم ربط المحفظة";
-    } catch (error) {
-      set("تعذر الربط: " + (error && error.message ? error.message : String(error)));
-    } finally { button.disabled = false; }
+    button.disabled=true;
+    try { await connect({prompt:true}); }
+    catch(error) { set("تعذر الربط: "+(error?.message||String(error))); }
+    finally { button.disabled=false; }
   });
+  async function restoreConnection() {
+    const saved=readSession();
+    if (!saved?.kind) return;
+    button.disabled=true;
+    try {
+      const restored=await connect({prompt:false});
+      if (restored) set(status.textContent+" · تم استعادة الجلسة المحفوظة تلقائياً.");
+    } catch(error) {
+      set("تم حفظ اختيار المحفظة، لكن تعذرت استعادة الاتصال تلقائياً: "+error.message+" · اضغط إعادة الاتصال عند الحاجة.");
+      button.textContent="إعادة الاتصال بالمحفظة";
+    } finally { button.disabled=false; }
+  }
   loadIndependentTokenStatus();
   loadBnbInfinityStatus();
-  const provider = getEvmProvider();
-  if (provider && typeof provider.on === "function") {
-    const resetConnection = message => {
-      button.textContent = "ربط محفظة BNB";
-      window.__bnbConnectedAccount = "";
-      set(message + " أعد ربط المحفظة للتحقق من الحساب والشبكة مجدداً.");
-    };
-    provider.on("accountsChanged", accounts => {
-      resetConnection(accounts && accounts[0] ? "تغيّر حساب المحفظة." : "تم فصل حساب المحفظة.");
-    });
-    provider.on("chainChanged", nextChain => {
-      resetConnection(nextChain === chainId ? "تغيّرت حالة الشبكة." : "غادرت المحفظة BNB Chain Mainnet.");
-    });
-    provider.on("disconnect", () => resetConnection("انقطع اتصال المحفظة."));
-  }
+  restoreConnection();
 })();
 </script>
 
