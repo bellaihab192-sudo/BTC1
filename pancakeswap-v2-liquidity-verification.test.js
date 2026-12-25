@@ -40,7 +40,8 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     });
     expect(status.chainId).toBe(56);
     expect(status.tokenContractCodePresent).toBe(true);
-    expect(status.pairs).toHaveLength(4);
+    expect(status.pairs).toHaveLength(5);
+    expect(status.pairs.some(pair => pair.tokenSymbol === "BTC" && pair.quoteAsset === "BTCB")).toBe(true);
     expect(status.pairs.every(pair => pair.pairExists === false)).toBe(true);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
@@ -87,6 +88,7 @@ describe("PancakeSwap V2 read-only liquidity verification", () => {
     expect(status.tokens.find(token => token.symbol === "BTC").contractCodePresent).toBe(true);
     expect(status.tokens.find(token => token.symbol === "BTCB").contractCodePresent).toBe(false);
     expect(status.pairs.filter(pair => pair.tokenSymbol === "BTCB").every(pair => !pair.liquidityVerified)).toBe(true);
+    expect(status.pairs.find(pair => pair.tokenSymbol === "BTC" && pair.quoteAsset === "BTCB").liquidityVerified).toBe(false);
     expect(status.externalPoolLiquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
