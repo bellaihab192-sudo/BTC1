@@ -47,10 +47,11 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === BTCB && call.params[1] === "0x123")).toBe(true);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(6);
     const ethCalls = calls.filter(call => call.method === "eth_call");
+    expect(ethCalls).toHaveLength(7);
+    expect(ethCalls.some(call => call.params[0].to.toLowerCase() === FACTORY)).toBe(true);
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
-    for (const call of ethCalls) {
+    for (const call of ethCalls.filter(call => call.params[0].to.toLowerCase() === ROUTER.toLowerCase())) {
       const calldata = call.params[0].data;
       // ABI head: amountIn (32 bytes), then path offset (0x40), then address[] length.
       expect(calldata.slice(10 + 64, 10 + 128)).toBe(word(64));
@@ -85,7 +86,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes[0].tokenPath[0].toLowerCase()).toBe("0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c");
     expect(result.routes[0].tokenPath[1]).toBe(TOKEN);
     expect(result.tradingEnabled).toBe(false);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
   });
   test("quotes the reverse USDT-to-BTC route through WBNB", async () => {
     const { fetchImpl } = mockRpc();
