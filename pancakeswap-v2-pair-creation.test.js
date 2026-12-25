@@ -58,10 +58,16 @@ describe("PancakeSwap V2 unsigned Pair creation", () => {
 
   test("rejects an existing Pair rather than preparing a duplicate", async () => {
     const existing = "0x" + "0".repeat(24) + "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
-    await expect(preparePancakeV2CreatePair({
+    const result = await preparePancakeV2CreatePair({
       tokenA: TOKEN_A, tokenB: TOKEN_B, from: WALLET,
       rpcUrl: "https://rpc.example", fetchImpl: mockRpc({ pair: existing })
-    })).rejects.toThrow("Pair already exists");
+    });
+    expect(result.existingPair).toBe("0x" + existing.slice(-40));
+    expect(result.alreadyExists).toBe(true);
+    expect(result.transaction).toBeNull();
+    expect(result.signed).toBe(false);
+    expect(result.broadcast).toBe(false);
+    expect(result.tradingEnabled).toBe(false);
   });
 
   test("rejects identical, zero, and malformed token addresses before RPC", async () => {
