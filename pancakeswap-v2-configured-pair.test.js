@@ -40,6 +40,16 @@ describe("configured PancakeSwap V2 Pair verification", () => {
     expect(status.pairContractVerified).toBe(true);
     expect(status.liquidityVerified).toBe(false);
   });
+  test("does not verify liquidity when actual balances differ from recorded reserves", async () => {
+    const status = await readConfiguredPancakeV2Pair({
+      rpcUrl: "https://rpc.example",
+      fetchImpl: mockRpc({ reserve0: 100n, reserve1: 200n, balance0: 101n, balance1: 200n })
+    });
+    expect(status.pairContractVerified).toBe(true);
+    expect(status.balancesMatchReserves).toBe(false);
+    expect(status.liquidityVerified).toBe(false);
+    expect(status.tradingEnabled).toBe(false);
+  });
   test("fails closed outside BNB Mainnet", async () => {
     await expect(readConfiguredPancakeV2Pair({ rpcUrl: "https://rpc.example", fetchImpl: mockRpc({ chainId: "0x61" }) })).rejects.toThrow("BNB Mainnet");
   });
