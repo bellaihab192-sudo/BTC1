@@ -211,7 +211,7 @@ export async function handleAccountRequest(req) {
            FOR UPDATE
         `;
         if (!challenges[0]) return { error: "wallet login challenge expired or already used", status: 409 };
-        const links = await tx`
+        let links = await tx`
           SELECT u.id, u.email, u.created_at
             FROM native_btc_deposit_addresses a
             JOIN app_users u ON u.id=a.user_id
@@ -219,7 +219,25 @@ export async function handleAccountRequest(req) {
              AND a.status='active' AND u.status='active'
            LIMIT 1
         `;
-        if (!links[0]) return { error: "هذه المحفظة غير مرتبطة بحساب موجود. سجّل الدخول إلى حسابك الحالي مرة واحدة ثم اربط المحفظة؛ لن يتم إنشاء حساب جديد.", status: 404 };
+        if (!links[0]) {
+          // First use of a newly created/restored wallet creates a wallet-only account.
+          // The synthetic internal email is never shown or used for authentication.
+          const userId = crypto.randomUUID();
+          const internalEmail = "wallet-" + address + "@wallet.invalid";
+          const unusablePasswordHash = await Bun.password.hash(
+            Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString("base64url")
+          );
+          const created = await tx`
+            INSERT INTO app_users (id, email, password_hash)
+            VALUES (${userId}, ${internalEmail}, ${unusablePasswordHash})
+            RETURNING id, email, created_at
+          `;
+          await tx`
+            INSERT INTO native_btc_deposit_addresses (user_id, network_id, address, status)
+            VALUES (${userId}, 'btc-mainnet-v10', ${address}, 'active')
+          `;
+          links = created;
+        }
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
         return { user: links[0] };
       });
@@ -289,6 +307,10 @@ export async function handleAccountRequest(req) {
       });
       if (result.error) return json({ error: result.error }, result.status);
       return json(result, 201);
+    }
+
+    if ((path === "/api/account/register" || path === "/api/account/login") && req.method === "POST") {
+      return json({ error: "Email authentication is disabled. Create or restore a native BTC wallet to sign in." }, 410);
     }
 
     if (path === "/api/account/register" && req.method === "POST") {
