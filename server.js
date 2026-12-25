@@ -10,6 +10,7 @@ import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
+import { readConfiguredPancakeV2Pair } from "./pancakeswap-v2-configured-pair.js";
 import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
@@ -384,6 +385,9 @@ Bun.serve({
         }
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-liquidity" && req.method === "GET") {
           return Response.json(await readPancakeV2LiquidityStatus(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair-status" && req.method === "GET") {
+          return Response.json(await readConfiguredPancakeV2Pair({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/bin-index/status" && req.method === "GET") {
           return Response.json(await getBnbBinPoolIndexStatus(),{headers:noStore});
