@@ -76,3 +76,39 @@ export function assertCrossVenueLiquidityLinked(status) {
   }
   return true;
 }
+
+export function encodeAddLiquidity({ tokenA, tokenB, amountADesired, amountBDesired, amountAMin, amountBMin, recipient, deadline }) {
+  const a = address(tokenA, "tokenA");
+  const b = address(tokenB, "tokenB");
+  if (a === b) fail("liquidity tokens must be different");
+  const desiredA = BigInt(amountADesired), desiredB = BigInt(amountBDesired);
+  const minA = BigInt(amountAMin), minB = BigInt(amountBMin);
+  if (desiredA <= 0n || desiredB <= 0n || minA < 0n || minB < 0n || minA > desiredA || minB > desiredB) fail("invalid liquidity amounts");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("liquidity deadline must be in the future");
+  return "0xe8e33700" +
+    addressWord(a) +
+    addressWord(b) +
+    word(desiredA) +
+    word(desiredB) +
+    word(minA) +
+    word(minB) +
+    addressWord(recipient) +
+    word(deadlineValue);
+}
+
+export function encodeAddLiquidityETH({ token, amountTokenDesired, amountTokenMin, amountETHMin, recipient, deadline }) {
+  const tokenAddress = address(token, "token");
+  const desiredToken = BigInt(amountTokenDesired), minToken = BigInt(amountTokenMin);
+  const minEth = BigInt(amountETHMin);
+  if (desiredToken <= 0n || minToken < 0n || minEth < 0n || minToken > desiredToken) fail("invalid liquidity amounts");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("liquidity deadline must be in the future");
+  return "0xf305d719" +
+    addressWord(tokenAddress) +
+    word(desiredToken) +
+    word(minToken) +
+    word(minEth) +
+    addressWord(recipient) +
+    word(deadlineValue);
+}
