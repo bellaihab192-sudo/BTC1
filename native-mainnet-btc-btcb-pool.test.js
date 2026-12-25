@@ -44,6 +44,14 @@ describe("native Mainnet BTC/BTCB reserve view", () => {
     expect(result.pairStatus).toBe("asset_id_not_configured");
     expect(result.pair).toBeNull();
   });
+  test("exposes native-BTC pool counter asset IDs without classifying them as BTCB", () => {
+    const result = normalizeNativeAmmSnapshot(snapshots());
+    expect(result.nativeBtcPools).toHaveLength(1);
+    expect(result.nativeBtcPools[0].asset1).toBe("token:btcb");
+    expect(result.nativeBtcPools[0].counterAssetReserveBaseUnits).toBe("2000");
+    expect(result.btcBAssetId).toBeNull();
+    expect(result.pair).toBeNull();
+  });
   test("rejects incomplete reserve snapshots instead of treating missing data as zero", () => {
     const input = snapshots();
     input.reservesSnapshot.reserves = [];
