@@ -87,9 +87,22 @@ export async function preparePancakeV2CreatePair({
   }, blockHex]);
   const existingPair = decodeAddress(pairData);
   if (existingPair !== ZERO_ADDRESS) {
-    throw Object.assign(new Error("PancakeSwap V2 Pair already exists: " + existingPair), {
-      status: 409, pairAddress: existingPair
-    });
+    return {
+      network: "bnb-mainnet",
+      chainId: 56,
+      factory: FACTORY,
+      method: "createPair(address,address)",
+      tokenA: a,
+      tokenB: b,
+      existingPair,
+      alreadyExists: true,
+      checkedAtBlock: Number(BigInt(blockHex)),
+      transaction: null,
+      signed: false,
+      broadcast: false,
+      tradingEnabled: false,
+      instruction: "This pair already exists. Do not submit a duplicate createPair transaction."
+    };
   }
 
   const data = CREATE_PAIR_SELECTOR + encodeAddress(a) + encodeAddress(b);
