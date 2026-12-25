@@ -96,3 +96,19 @@ export function encodeAddLiquidity({ tokenA, tokenB, amountADesired, amountBDesi
     addressWord(recipient) +
     word(deadlineValue);
 }
+
+export function encodeAddLiquidityETH({ token, amountTokenDesired, amountTokenMin, amountETHMin, recipient, deadline }) {
+  const tokenAddress = address(token, "token");
+  const desiredToken = BigInt(amountTokenDesired), minToken = BigInt(amountTokenMin);
+  const minEth = BigInt(amountETHMin);
+  if (desiredToken <= 0n || minToken < 0n || minEth < 0n || minToken > desiredToken) fail("invalid liquidity amounts");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("liquidity deadline must be in the future");
+  return "0xf305d719" +
+    addressWord(tokenAddress) +
+    word(desiredToken) +
+    word(minToken) +
+    word(minEth) +
+    addressWord(recipient) +
+    word(deadlineValue);
+}
