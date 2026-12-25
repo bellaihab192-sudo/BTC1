@@ -12,6 +12,7 @@ import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexe
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
 import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
+import { getNativeMainnetBtcBtcbPool } from "./native-mainnet-btc-btcb-pool.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
