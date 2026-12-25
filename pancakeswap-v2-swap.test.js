@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, encodeAddLiquidity, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -51,5 +51,32 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
   });
   test("formats base units without Number conversion", () => {
     expect(formatTokenAmount("123456789", 8)).toBe("1.23456789");
+  });
+});
+
+describe("PancakeSwap V2 add-liquidity encoding", () => {
+  test("encodes addLiquidity with exact tokens, amounts, recipient and deadline", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const data = encodeAddLiquidity({
+      tokenA: BTC, tokenB: WBNB, amountADesired: 100n, amountBDesired: 200n,
+      amountAMin: 99n, amountBMin: 198n, recipient: ACCOUNT, deadline
+    });
+    expect(data.slice(0, 10)).toBe("0xe8e33700");
+    const words = data.slice(10).match(/.{64}/g);
+    expect(words).toHaveLength(8);
+    expect(words[0]).toBe(BTC.slice(2).toLowerCase().padStart(64, "0"));
+    expect(words[1]).toBe(WBNB.slice(2).toLowerCase().padStart(64, "0"));
+    expect(BigInt("0x" + words[2])).toBe(100n);
+    expect(BigInt("0x" + words[3])).toBe(200n);
+    expect(BigInt("0x" + words[4])).toBe(99n);
+    expect(BigInt("0x" + words[5])).toBe(198n);
+    expect(words[6]).toBe(ACCOUNT.slice(2).padStart(64, "0"));
+    expect(BigInt("0x" + words[7])).toBe(BigInt(deadline));
+  });
+  test("rejects identical tokens, invalid amounts and expired deadlines", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    expect(() => encodeAddLiquidity({tokenA:BTC,tokenB:BTC,amountADesired:1n,amountBDesired:1n,amountAMin:1n,amountBMin:1n,recipient:ACCOUNT,deadline})).toThrow("different");
+    expect(() => encodeAddLiquidity({tokenA:BTC,tokenB:WBNB,amountADesired:0n,amountBDesired:1n,amountAMin:0n,amountBMin:1n,recipient:ACCOUNT,deadline})).toThrow("amounts");
+    expect(() => encodeAddLiquidity({tokenA:BTC,tokenB:WBNB,amountADesired:1n,amountBDesired:1n,amountAMin:1n,amountBMin:1n,recipient:ACCOUNT,deadline:1})).toThrow("future");
   });
 });
