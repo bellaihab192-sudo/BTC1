@@ -1,0 +1,363 @@
+package com.bitcoinmainnet.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.text.InputType
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Origin-restricted native wallet operations. Replies contain public data or
+ * signed transactions only; the seed is never returned to JavaScript.
+ */
+class NativeWalletBridge(
+    private val activity: Activity,
+    private val vault: SecureSeedVault
+) {
+    fun handle(rawMessage: String, reply: (String) -> Unit) {
+        val request = try {
+            require(rawMessage.length <= MAX_MESSAGE_CHARS) { "Wallet request is too large" }
+            JSONObject(rawMessage)
+        } catch (error: Exception) {
+            reply(errorReply("", error.message ?: "Invalid wallet request"))
+            return
+        }
+        val requestId = request.optString("requestId", "")
+        try {
+            when (request.optString("action")) {
+                "status" -> reply(success(requestId, walletStatus()))
+                "create_wallet" -> reply(success(requestId, createWallet()))
+                "import_wallet" -> reply(success(requestId, importWallet(request)))
+                "export_backup" -> reply(success(requestId, exportBackup(request.optString("password"))))
+                "sign_message" -> confirmMessageSignature(request, requestId, reply)
+                "sign_transaction" -> confirmTransactionSignature(request, requestId, reply)
+                else -> reply(errorReply(requestId, "Unsupported native wallet action"))
+            }
+        } catch (error: Exception) {
+            reply(errorReply(requestId, error.message ?: "Native wallet operation failed"))
+        }
+    }
+
+    private fun walletStatus(): JSONObject {
+        if (!vault.containsSeed()) return JSONObject().put("hasWallet", false)
+        val seed = vault.loadSeed()
+        return try {
+            val publicKey = NativeEd25519Signer.publicKey(seed)
+            JSONObject()
+                .put("hasWallet", true)
+                .put("address", NativeEd25519Signer.address(publicKey))
+                .put("publicKey", publicKey.toHex())
+        } finally {
+            seed.fill(0)
+        }
+    }
+
+    private fun createWallet(): JSONObject {
+        check(!vault.containsSeed()) { "A native wallet already exists on this device" }
+        val seed = NativeEd25519Signer.generateSeed()
+        return try {
+            val publicKey = NativeEd25519Signer.publicKey(seed)
+            vault.saveSeed(seed)
+            JSONObject()
+                .put("hasWallet", true)
+                .put("address", NativeEd25519Signer.address(publicKey))
+                .put("publicKey", publicKey.toHex())
+        } finally {
+            seed.fill(0)
+        }
+    }
+
+    private fun importWallet(request: JSONObject): JSONObject {
+        check(!vault.containsSeed()) { "A native wallet already exists; export its backup or explicitly remove it first" }
+        val encodedSeed = request.getString("seed")
+        val seed = Base64.decode(encodedSeed, Base64.DEFAULT)
+        try {
+            require(seed.size == NativeEd25519Signer.SEED_SIZE) { "Imported Ed25519 seed must be 32 bytes" }
+            val publicKey = NativeEd25519Signer.publicKey(seed)
+            val expectedPublicKey = request.optString("publicKey", "")
+            if (expectedPublicKey.isNotEmpty()) {
+                require(expectedPublicKey.equals(publicKey.toHex(), ignoreCase = true)) {
+                    "Backup public key does not match its private seed"
+                }
+            }
+            vault.saveSeed(seed)
+            return JSONObject()
+                .put("hasWallet", true)
+                .put("address", NativeEd25519Signer.address(publicKey))
+                .put("publicKey", publicKey.toHex())
+        } finally {
+            seed.fill(0)
+        }
+    }
+
+    private fun exportBackup(password: String): JSONObject {
+        require(password.length >= 12) { "Backup password must contain at least 12 characters" }
+        val seed = vault.loadSeed()
+        try {
+            val publicKey = NativeEd25519Signer.publicKey(seed)
+            val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+            val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+            val spec = PBEKeySpec(password.toCharArray(), salt, BACKUP_ITERATIONS, 256)
+            val keyBytes = try {
+                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            } finally {
+                spec.clearPassword()
+            }
+            val ciphertext = try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+                val backupPayload = JSONObject()
+                    .put("privateKey", Base64.encodeToString(seed, Base64.NO_WRAP))
+                    .put("publicKey", Base64.encodeToString(publicKey, Base64.NO_WRAP))
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+                cipher.doFinal(backupPayload)
+            } finally {
+                keyBytes.fill(0)
+            }
+            val backup = JSONObject()
+                .put("format", "btc-wallet-backup-v1")
+                .put("kdf", "PBKDF2-SHA256-310000")
+                .put("cipher", "AES-256-GCM")
+                .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+                .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+            return JSONObject().put("backup", backup)
+        } finally {
+            seed.fill(0)
+        }
+    }
+
+    private fun confirmMessageSignature(
+        request: JSONObject,
+        requestId: String,
+        reply: (String) -> Unit
+    ) {
+        val message = request.getString("message")
+        require(message.isNotEmpty() && message.length <= MAX_SIGN_MESSAGE_CHARS) {
+            "Message to sign is empty or too large"
+        }
+        val purpose = request.optString("purpose", "توقيع رسالة")
+        val details = TextView(activity).apply {
+            text = "المصدر: btc-official-web-mainnet.up.railway.app\nالغرض: $purpose\n\nالنص الكامل الذي سيوقّع:\n$message"
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(32, 24, 32, 24)
+        }
+        showConfirmation(
+            title = "تأكيد توقيع رسالة",
+            body = details,
+            positive = "تأكيد التوقيع",
+            negative = "إلغاء",
+            onApprove = {
+                try {
+                    val seed = vault.loadSeed()
+                    val signature = try {
+                        NativeEd25519Signer.sign(seed, message.toByteArray(Charsets.UTF_8))
+                    } finally {
+                        seed.fill(0)
+                    }
+                    val publicKey = NativeEd25519Signer.publicKeyFromVault(vault)
+                    reply(success(requestId, JSONObject()
+                        .put("signature", signature.toHex())
+                        .put("publicKey", publicKey.toHex())
+                        .put("address", NativeEd25519Signer.address(publicKey))))
+                } catch (error: Exception) {
+                    reply(errorReply(requestId, error.message ?: "Message signing failed"))
+                }
+            },
+            onCancel = { reply(errorReply(requestId, "Signing cancelled by user")) }
+        )
+    }
+
+    private fun confirmTransactionSignature(
+        request: JSONObject,
+        requestId: String,
+        reply: (String) -> Unit
+    ) {
+        val txObject = request.getJSONObject("transaction")
+        val transaction = parseTransaction(txObject)
+        val preview = TextView(activity).apply {
+            text = buildTransactionPreview(transaction, txObject)
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(32, 24, 32, 24)
+        }
+        showConfirmation(
+            title = "مراجعة معاملة BTC",
+            body = preview,
+            positive = "أوافق وأوقّع على الهاتف",
+            negative = "رفض المعاملة",
+            onApprove = {
+                try {
+                    val seed = vault.loadSeed()
+                    val signed = try {
+                        NativeV31TransactionSigner.signAllInputs(seed, transaction)
+                    } finally {
+                        seed.fill(0)
+                    }
+                    val signedJson = JSONObject(V31TransactionCodec.transactionJson(signed.transaction))
+                    reply(success(requestId, JSONObject()
+                        .put("transaction", signedJson)
+                        .put("txid", signed.transactionId)
+                        .put("publicKey", signed.publicKeyHex)
+                        .put("address", NativeEd25519Signer.address(hexToBytes(signed.publicKeyHex)))))
+                } catch (error: Exception) {
+                    reply(errorReply(requestId, error.message ?: "Transaction signing failed"))
+                }
+            },
+            onCancel = { reply(errorReply(requestId, "Transaction signing rejected by user")) }
+        )
+    }
+
+    private fun parseTransaction(value: JSONObject): V31TransactionCodec.Transaction {
+        val inputArray = value.getJSONArray("inputs")
+        val outputArray = value.getJSONArray("outputs")
+        require(inputArray.length() in 1..MAX_TX_INPUTS) { "Transaction input count is invalid" }
+        require(outputArray.length() in 1..MAX_TX_OUTPUTS) { "Transaction output count is invalid" }
+
+        val inputs = (0 until inputArray.length()).map { index ->
+            val item = inputArray.getJSONObject(index)
+            val previous = item.getJSONObject("previous")
+            val txid = previous.getString("txid")
+            val outputIndex = previous.getLong("index")
+            require(txid.matches(Regex("[0-9a-fA-F]{64}"))) { "Input $index has an invalid previous TXID" }
+            require(outputIndex in 0..0xffffffffL) { "Input $index has an invalid output index" }
+            V31TransactionCodec.Input(
+                V31TransactionCodec.Outpoint(txid.lowercase(), outputIndex),
+                item.optString("public_key", ""),
+                item.optString("signature", "")
+            )
+        }
+        val outputs = (0 until outputArray.length()).map { index ->
+            val item = outputArray.getJSONObject(index)
+            val amount = item.getLong("value")
+            val address = item.getString("address")
+            require(amount > 0) { "Output $index must be greater than zero" }
+            require(address.startsWith("btc")) { "Output $index is not a native BTC address" }
+            V31TransactionCodec.Output(
+                amount,
+                address,
+                item.optString("asset_id", ""),
+                item.optString("liquidity_pool_id", ""),
+                item.optString("amm_reserve_pool_id", ""),
+                item.optString("lp_token_pool_id", "")
+            )
+        }
+        return V31TransactionCodec.Transaction(
+            inputs = inputs,
+            outputs = outputs,
+            liquidityAction = value.optString("liquidity_action", ""),
+            ammAction = value.optString("amm_action", ""),
+            ammPoolId = value.optString("amm_pool_id", ""),
+            ammAsset0 = value.optString("amm_asset0", ""),
+            ammAsset1 = value.optString("amm_asset1", ""),
+            ammFeeBps = value.optLong("amm_fee_bps", 0),
+            ammFeeAsset = value.optString("amm_fee_asset", ""),
+            liquidityPoolId = value.optString("liquidity_pool_id", ""),
+            coinbaseHeight = value.optLong("coinbase_height", 0),
+            id = value.optString("id", "")
+        )
+    }
+
+    private fun buildTransactionPreview(
+        transaction: V31TransactionCodec.Transaction,
+        original: JSONObject
+    ): String = buildString {
+        append("الشبكة: Bitcoin Mainnet · BTC الأصلي\n")
+        append("عدد المدخلات: ").append(transaction.inputs.size).append('\n')
+        append("عدد المخرجات: ").append(transaction.outputs.size).append("\n\n")
+        transaction.outputs.forEachIndexed { index, output ->
+            append("المخرج ").append(index + 1).append(": ")
+            append(output.value).append(" وحدة أساسية\n")
+            append("إلى: ").append(output.address).append("\n")
+            if (output.assetId.isNotEmpty()) append("الأصل: ").append(output.assetId).append("\n")
+            if (output.liquidityPoolId.isNotEmpty()) append("مجمع السيولة: ").append(output.liquidityPoolId).append("\n")
+            if (output.ammReservePoolId.isNotEmpty()) append("احتياطي AMM: ").append(output.ammReservePoolId).append("\n")
+            if (output.lpTokenPoolId.isNotEmpty()) append("رمز LP: ").append(output.lpTokenPoolId).append("\n")
+            append('\n')
+        }
+        if (transaction.liquidityAction.isNotEmpty()) append("إجراء السيولة: ").append(transaction.liquidityAction).append('\n')
+        if (transaction.ammAction.isNotEmpty()) append("إجراء AMM: ").append(transaction.ammAction).append('\n')
+        if (transaction.ammPoolId.isNotEmpty()) append("معرّف المجمع: ").append(transaction.ammPoolId).append('\n')
+        append("\nبيانات المعاملة الأصلية:\n").append(original.toString(2))
+    }
+
+    private fun showConfirmation(
+        title: String,
+        body: TextView,
+        positive: String,
+        negative: String,
+        onApprove: () -> Unit,
+        onCancel: () -> Unit
+    ) {
+        var completed = false
+        val scroll = ScrollView(activity).apply {
+            addView(body, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(positive) { _, _ ->
+                completed = true
+                onApprove()
+            }
+            .setNegativeButton(negative) { _, _ ->
+                completed = true
+                onCancel()
+            }
+            .create()
+        dialog.setOnCancelListener {
+            if (!completed) {
+                completed = true
+                onCancel()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun success(requestId: String, data: JSONObject): String =
+        JSONObject().put("requestId", requestId).put("ok", true).put("data", data).toString()
+
+    private fun errorReply(requestId: String, message: String): String =
+        JSONObject().put("requestId", requestId).put("ok", false)
+            .put("error", message.take(300)).toString()
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun hexToBytes(value: String): ByteArray =
+        ByteArray(value.length / 2) { index ->
+            value.substring(index * 2, index * 2 + 2).toInt(16).toByte()
+        }
+
+    private companion object {
+        const val MAX_MESSAGE_CHARS = 1_100_000
+        const val MAX_SIGN_MESSAGE_CHARS = 16_384
+        const val MAX_TX_INPUTS = 256
+        const val MAX_TX_OUTPUTS = 256
+        const val BACKUP_ITERATIONS = 310_000
+    }
+}
+
+private fun NativeEd25519Signer.publicKeyFromVault(vault: SecureSeedVault): ByteArray {
+    val seed = vault.loadSeed()
+    return try {
+        NativeEd25519Signer.publicKey(seed)
+    } finally {
+        seed.fill(0)
+    }
+}
