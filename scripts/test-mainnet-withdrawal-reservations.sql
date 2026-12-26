@@ -70,6 +70,25 @@ BEGIN
     NULL;
   END;
 
+  -- A reserved Mainnet request cannot change its amount or destination.
+  BEGIN
+    UPDATE multichain_withdrawal_requests
+       SET amount_base_units=amount_base_units + 1
+     WHERE id=request_id;
+    RAISE EXCEPTION 'reserved withdrawal amount mutation unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE multichain_withdrawal_requests
+       SET destination_address='bc1qchangedestination'
+     WHERE id=request_id;
+    RAISE EXCEPTION 'reserved withdrawal destination mutation unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
   -- A reserved Mainnet request cannot be relabelled onto another network.
   BEGIN
     UPDATE multichain_withdrawal_requests
