@@ -2,6 +2,9 @@ const CHAIN_ID = "0x38";
 const BTC_TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const BTCB_TOKEN = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
 const V2_ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const V2_FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
+const GET_PAIR = "0xe6a43905";
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const QUOTE_TOKENS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
   { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }
@@ -62,7 +65,13 @@ export async function getGrossChainPancakeQuotes({
     });
     if (!response.ok) fail("BNB RPC HTTP " + response.status);
     const payload = await response.json();
-    if (payload?.id !== requestId || payload?.error || !Object.hasOwn(payload || {}, "result")) fail("Invalid BNB RPC " + method + " response");
+    if (payload?.id !== requestId || !Object.hasOwn(payload || {}, "result")) {
+      fail("Invalid BNB RPC " + method + " response (missing or mismatched JSON-RPC id/result)");
+    }
+    if (payload.error) {
+      const detail = typeof payload.error.message === "string" ? payload.error.message : JSON.stringify(payload.error);
+      fail("BNB RPC " + method + " error: " + detail);
+    }
     return payload.result;
   };
   const [chainId, blockHex] = await Promise.all([
@@ -122,6 +131,24 @@ export async function getGrossChainPancakeQuotes({
   const failedRoutes = [];
   for (const route of paths) {
     try {
+      // Verify the direct BTC/BTCB V2 pair exists before asking the Router for a quote.
+      // Router reverts for a missing/empty pair; the Factory read gives the UI a precise reason.
+      if (route.symbols.length === 2 &&
+          ((route.symbols[0] === "BTC" && route.symbols[1] === "BTCB") ||
+           (route.symbols[0] === "BTCB" && route.symbols[1] === "BTC"))) {
+        const factoryData = GET_PAIR +
+          route.addresses[0].slice(2).toLowerCase().padStart(64, "0") +
+          route.addresses[1].slice(2).toLowerCase().padStart(64, "0");
+        const pairResult = await rpc("eth_call", [{ to: V2_FACTORY, data: factoryData }, blockHex]);
+        if (typeof pairResult !== "string" || !/^0x[0-9a-f]{64}$/i.test(pairResult)) {
+          fail("PancakeSwap Factory returned a malformed BTC/BTCB pair address");
+        }
+        const pairAddress = "0x" + pairResult.slice(-40);
+        if (pairAddress.toLowerCase() === ZERO_ADDRESS) {
+          failedRoutes.push({ path: route.symbols, reason: "PancakeSwap V2 BTC/BTCB pair does not exist on BNB Mainnet" });
+          continue;
+        }
+      }
       const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
       const result = await rpc("eth_call", [{ to: V2_ROUTER, data: calldata }, blockHex]);
       const amounts = decodeAmounts(result, route.addresses.length);
