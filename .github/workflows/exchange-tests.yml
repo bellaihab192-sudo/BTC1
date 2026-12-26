@@ -45,6 +45,7 @@ on:
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
       - "migrations/006_bitcoin_deposit_settlement.sql"
+      - "migrations/007a_bitcoin_mainnet_network_registry.sql"
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
@@ -62,6 +63,7 @@ on:
       - "feature/bitcoin-mainnet-deposit-settlement"
       - "feature/bnb-bin-btc-history-indexer"
       - "fix/bnb-bin-indexer-rpc-backoff"
+      - "feature/v31-mainnet-withdrawal-worker"
 
 jobs:
   exchange-engine:
