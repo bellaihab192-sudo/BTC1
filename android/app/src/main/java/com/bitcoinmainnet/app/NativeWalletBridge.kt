@@ -5,13 +5,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import android.text.InputType
-import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Base64
-import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -205,7 +201,7 @@ class NativeWalletBridge(
         val txObject = request.getJSONObject("transaction")
         val transaction = parseTransaction(txObject)
         val preview = TextView(activity).apply {
-            text = buildTransactionPreview(transaction, txObject)
+            text = buildTransactionPreview(transaction, txObject, request.optJSONObject("review"))
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(32, 24, 32, 24)
@@ -265,7 +261,7 @@ class NativeWalletBridge(
             val amount = item.getLong("value")
             val address = item.getString("address")
             require(amount > 0) { "Output $index must be greater than zero" }
-            require(address.startsWith("btc")) { "Output $index is not a native BTC address" }
+            require(address.matches(Regex("btc[0-9a-f]{64}"))) { "Output $index is not a valid native BTC address" }
             V31TransactionCodec.Output(
                 amount,
                 address,
@@ -293,14 +289,21 @@ class NativeWalletBridge(
 
     private fun buildTransactionPreview(
         transaction: V31TransactionCodec.Transaction,
-        original: JSONObject
+        original: JSONObject,
+        review: JSONObject?
     ): String = buildString {
         append("الشبكة: Bitcoin Mainnet · BTC الأصلي\n")
         append("عدد المدخلات: ").append(transaction.inputs.size).append('\n')
         append("عدد المخرجات: ").append(transaction.outputs.size).append("\n\n")
+        var outputTotal = 0L
         transaction.outputs.forEachIndexed { index, output ->
+            outputTotal = Math.addExact(outputTotal, output.value)
             append("المخرج ").append(index + 1).append(": ")
-            append(output.value).append(" وحدة أساسية\n")
+            if (output.assetId.isEmpty() || output.assetId == "btc:native") {
+                append(formatBaseUnits(output.value)).append(" BTC\n")
+            } else {
+                append(output.value).append(" وحدة أساسية · ").append(output.assetId).append('\n')
+            }
             append("إلى: ").append(output.address).append("\n")
             if (output.assetId.isNotEmpty()) append("الأصل: ").append(output.assetId).append("\n")
             if (output.liquidityPoolId.isNotEmpty()) append("مجمع السيولة: ").append(output.liquidityPoolId).append("\n")
@@ -308,11 +311,26 @@ class NativeWalletBridge(
             if (output.lpTokenPoolId.isNotEmpty()) append("رمز LP: ").append(output.lpTokenPoolId).append("\n")
             append('\n')
         }
+        val inputTotal = review?.optString("inputTotal", "")?.toLongOrNull()
+        val fee = review?.optString("fee", "")?.toLongOrNull()
+        if (inputTotal != null && fee != null) {
+            require(inputTotal >= outputTotal && inputTotal - outputTotal == fee) {
+                "The wallet-reported input, output and fee totals do not balance"
+            }
+            append("إجمالي المدخلات حسب بيانات المحفظة: ").append(formatBaseUnits(inputTotal)).append(" BTC\n")
+            append("الرسوم المحسوبة: ").append(formatBaseUnits(fee)).append(" BTC\n")
+            append("تنبيه: هذه القيم مقدمة من واجهة المحفظة وليست إثباتاً مستقلاً من العقدة.\n")
+        } else {
+            append("الرسوم: غير متاحة للتحقق في شاشة التوقيع.\n")
+        }
         if (transaction.liquidityAction.isNotEmpty()) append("إجراء السيولة: ").append(transaction.liquidityAction).append('\n')
         if (transaction.ammAction.isNotEmpty()) append("إجراء AMM: ").append(transaction.ammAction).append('\n')
         if (transaction.ammPoolId.isNotEmpty()) append("معرّف المجمع: ").append(transaction.ammPoolId).append('\n')
         append("\nبيانات المعاملة الأصلية:\n").append(original.toString(2))
     }
+
+    private fun formatBaseUnits(value: Long): String =
+        String.format(java.util.Locale.US, "%.8f", value.toDouble() / 100_000_000.0)
 
     private fun showConfirmation(
         title: String,
