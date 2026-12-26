@@ -77,6 +77,22 @@ BEGIN
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='exchange_assets'
+         AND column_name='logo_url'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='exchange_assets'
+         AND column_name='is_native'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM exchange_assets
+       WHERE id='btc-native' AND symbol='BTC' AND decimals=8
+         AND is_native=TRUE
+         AND logo_url='https://cryptologos.cc/logos/bitcoin-btc-logo.png'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
          AND column_name='script_pub_key'
      )
