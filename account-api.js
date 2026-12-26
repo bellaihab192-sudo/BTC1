@@ -76,25 +76,13 @@ async function sha256(value) {
   return Buffer.from(digest);
 }
 
-export async function verifyNativeDepositAddressProof({ userId, nonce, address, publicKeyHex, signatureHex }) {
-  if (typeof userId !== "string" || !userId ||
-      typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
-      typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
-      typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
-      typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
-  const publicKey = Buffer.from(publicKeyHex, "hex");
-  const signature = Buffer.from(signatureHex, "hex");
-  const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
-  if ("btc" + addressDigest !== address) return false;
-  try {
-    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
-    const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1|" + userId + "|" + nonce + "|" + address;
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, signature, new TextEncoder().encode(message));
-  } catch {
-    return false;
-  }
+export async function verifyNativeDepositAddressProof() {
+  // The former "btc" + SHA256(Ed25519 public key) format is not a Bitcoin
+  // Mainnet address and must never be accepted for real deposits. Address
+  // derivation and ownership proof must use the chain's reviewed secp256k1 /
+  // Bitcoin-compatible address implementation before this can be enabled.
+  return false;
 }
-
 
 export async function verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }) {
   if (typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
@@ -345,13 +333,9 @@ export async function handleAccountRequest(req) {
       if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
-      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-      const nonceHash = await sha256(nonce);
-      await client`
-        INSERT INTO native_btc_deposit_address_challenges(user_id, nonce_hash, expires_at)
-        VALUES (${user.id}, ${nonceHash}, now() + interval '5 minutes')
-      `;
-      return json({ networkId: "btc-mainnet-v10", nonce, expiresInSeconds: 300 });
+      return json({
+        error: "Native BTC deposit addresses are temporarily disabled until V31 address derivation and ownership proofs are verified. Do not send funds to a generated address."
+      }, 503);
     }
 
     if (path === "/api/account/native-btc-deposit-addresses/register" && req.method === "POST") {
