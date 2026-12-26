@@ -391,7 +391,7 @@ export async function listUserDeposits(userId, limit = 50) {
   const client = db();
   return client`
     SELECT d.id::text, d.txid, d.output_index::text, d.amount_base_units::text,
-      d.confirmations, d.required_confirmations, d.status, d.first_seen_at,
+      d.confirmations, d.required_confirmations, d.status, d.first_seen_at, a.decimals AS decimals,
       d.finalized_at, a.symbol AS asset, n.display_name AS network
     FROM chain_deposits d
     JOIN exchange_assets a ON a.id=d.asset_id
@@ -405,7 +405,7 @@ export async function listUserWithdrawals(userId, limit = 50) {
   const client = db();
   return client`
     SELECT w.id::text, w.destination_address, w.amount_base_units::text,
-      w.fee_base_units::text, w.status, w.txid, w.created_at, w.updated_at,
+      w.fee_base_units::text, w.status, w.txid, w.created_at, w.updated_at, a.decimals AS decimals,
       a.symbol AS asset, n.display_name AS network
     FROM multichain_withdrawal_requests w
     JOIN exchange_assets a ON a.id=w.asset_id
