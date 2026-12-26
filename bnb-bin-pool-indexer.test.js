@@ -93,6 +93,7 @@ describe("BNB historical logs RPC fallback", () => {
   test("falls back to the general Mainnet RPC only when a distinct logs RPC is rate limited", () => {
     const limited = new Error("BNB RPC eth_getLogs returned HTTP 429");
     expect(shouldFallbackToGeneralLogsRpc(limited, "https://logs.example", "https://general.example")).toBe(true);
+    expect(shouldFallbackToGeneralLogsRpc(new Error('BNB RPC eth_getLogs error {"code":-32005,"message":"limit exceeded"}'), "https://logs.example", "https://general.example")).toBe(true);
     expect(shouldFallbackToGeneralLogsRpc(limited, "https://same.example", "https://same.example")).toBe(false);
     expect(shouldFallbackToGeneralLogsRpc(new Error("BNB RPC eth_getLogs returned HTTP 403"), "https://logs.example", "https://general.example")).toBe(false);
   });
