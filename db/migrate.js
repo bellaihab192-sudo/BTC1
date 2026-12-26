@@ -95,7 +95,13 @@ try {
         SELECT 1 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='chain_deposits'
           AND column_name='block_hash'
-      ) AS deposit_block_identity
+      ) AS deposit_block_identity,
+      EXISTS (
+        SELECT 1 FROM exchange_assets
+        WHERE id='btc-native' AND symbol='BTC' AND decimals=8
+          AND is_native=TRUE
+          AND logo_url='https://cryptologos.cc/logos/bitcoin-btc-logo.png'
+      ) AS official_native_btc_branding
   `;
 
   if (Object.values(check).some((present) => present !== true)) {
