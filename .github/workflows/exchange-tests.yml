@@ -131,6 +131,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
+      - name: Register Bitcoin Mainnet network with withdrawals disabled
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007a_bitcoin_mainnet_network_registry.sql
       - name: Create native reserve address registry
         env:
           PGPASSWORD: btc-ci-password

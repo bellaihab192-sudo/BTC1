@@ -6,9 +6,6 @@ on:
       - "feature/v31-mainnet-withdrawal-worker"
     paths:
       - "withdrawal-worker.js"
-      - "db/migrate.js"
-      - "db/postgresql_setup.sql"
-      - "migrations/007a_bitcoin_mainnet_network_registry.sql"
       - "withdrawal-worker-policy.js"
       - "withdrawal-worker.test.js"
       - "package.json"
