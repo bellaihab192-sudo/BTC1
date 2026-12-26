@@ -112,7 +112,7 @@ class MainnetUtxoVerifierTest {
         )
         assertEquals(1_000_000L, mature.fee)
 
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(IllegalArgumentException::class.java) {
             MainnetUtxoVerifier.verify(
                 transaction(),
                 balance(reservePoolId = "official-reserve"),
