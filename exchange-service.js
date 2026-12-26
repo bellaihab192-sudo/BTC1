@@ -313,19 +313,22 @@ export async function listUserExchangeOrders(userId, limit = 50) {
 export async function listUserExchangeBalances(userId) {
   if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const client = db();
+  // Return the complete asset catalogue, including zero balances, so the
+  // canonical native BTC asset is visible before the first ledger posting.
+  // This is an internal exchange-ledger balance, never an on-chain wallet claim.
   return client`
     SELECT a.id AS "assetId", a.symbol, a.name,
       COALESCE(SUM(p.amount_base_units),0)::text AS "balanceBaseUnits",
       COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_available'),0)::text AS "availableBaseUnits",
       COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_locked'),0)::text AS "lockedBaseUnits",
-      a.decimals
-    FROM ledger_accounts la
-    JOIN exchange_assets a ON a.id=la.asset_id
-    LEFT JOIN ledger_postings p ON p.account_id=la.id
-    WHERE la.owner_user_id=${userId}
+      a.decimals, a.logo_url AS "logoUrl", a.is_native AS "isNative"
+    FROM exchange_assets a
+    LEFT JOIN ledger_accounts la
+      ON la.asset_id=a.id AND la.owner_user_id=${userId}
       AND la.account_type IN ('user_available','user_locked')
-    GROUP BY a.id,a.symbol,a.name,a.decimals
-    ORDER BY a.symbol,a.id
+    LEFT JOIN ledger_postings p ON p.account_id=la.id
+    GROUP BY a.id,a.symbol,a.name,a.decimals,a.logo_url,a.is_native
+    ORDER BY a.is_native DESC,a.symbol,a.id
   `;
 }
 
