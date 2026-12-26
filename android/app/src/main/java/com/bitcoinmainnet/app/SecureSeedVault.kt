@@ -35,10 +35,10 @@ class SecureSeedVault(context: Context) {
      * unless [replaceExisting] is explicitly true after user confirmation.
      */
     @Synchronized
-    fun saveSeed(seed: ByteArray, replaceExisting: Boolean = false) {
+    fun saveSeed(seed: ByteArray) {
         require(seed.isNotEmpty()) { "Seed material must not be empty" }
         require(seed.size <= MAX_SEED_BYTES) { "Seed material exceeds the supported size" }
-        check(!containsSeed() || replaceExisting) { "A wallet already exists; explicit replacement is required" }
+        check(!containsSeed()) { "A wallet already exists; delete it explicitly before creating or restoring another wallet" }
 
         val iv = ByteArray(IV_SIZE).also(SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -52,9 +52,6 @@ class SecureSeedVault(context: Context) {
                 output.write(iv)
                 output.write(encrypted)
                 output.fd.sync()
-            }
-            if (vaultFile.exists() && !vaultFile.delete()) {
-                error("Unable to replace the previous encrypted wallet")
             }
             check(temporaryFile.renameTo(vaultFile)) { "Unable to commit encrypted wallet storage" }
         } finally {
