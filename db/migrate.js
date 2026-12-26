@@ -44,6 +44,7 @@ try {
     new URL("../migrations/022_native_btc_deposit_address_proofs.sql", import.meta.url),
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
     new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
+    new URL("../migrations/025_native_btc_asset_branding.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
