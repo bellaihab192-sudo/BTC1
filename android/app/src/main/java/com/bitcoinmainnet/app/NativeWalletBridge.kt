@@ -529,9 +529,10 @@ class NativeWalletBridge(
             require(inputTotal >= outputTotal && inputTotal - outputTotal == fee) {
                 "The wallet-reported input, output and fee totals do not balance"
             }
-            append("إجمالي المدخلات حسب بيانات المحفظة: ").append(formatBaseUnits(inputTotal)).append(" BTC\n")
-            append("الرسوم المحسوبة: ").append(formatBaseUnits(fee)).append(" BTC\n")
-            append("تنبيه: هذه القيم مقدمة من واجهة المحفظة وليست إثباتاً مستقلاً من العقدة.\n")
+            append("إجمالي المدخلات المتحقق منها عبر عقدة Mainnet: ").append(formatBaseUnits(inputTotal)).append(" BTC\n")
+            append("الرسوم المحسوبة محلياً من UTXO: ").append(formatBaseUnits(fee)).append(" BTC\n")
+            append("تحقق Android من ملكية جميع المدخلات وقيمها وحالتها غير المحجوزة.\n")
+            append("ارتفاع العقدة وقت التحقق: ").append(review.optLong("verifiedHeight", -1)).append("\n")
         } else {
             append("الرسوم: غير متاحة للتحقق في شاشة التوقيع.\n")
         }
