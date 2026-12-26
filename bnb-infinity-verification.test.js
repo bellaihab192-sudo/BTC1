@@ -190,7 +190,7 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     expect(logCalls.every(item => item.__url === "https://logs.example")).toBe(true);
     expect(logCalls.some(item => Number(BigInt(item.params[0].toBlock) - BigInt(item.params[0].fromBlock) + 1n) > 25)).toBe(true);
     expect(logCalls.filter(item => Number(BigInt(item.params[0].toBlock) - BigInt(item.params[0].fromBlock) + 1n) <= 25).length).toBeGreaterThan(1);
-    expect(calls.some(item => item.method === "eth_getBlockByNumber" && item.__url === "https://general.example")).toBe(true);
+    expect(calls.some(item => item.method === "eth_blockNumber" && item.__url === "https://general.example")).toBe(true);
   });
 
   test("rejects a dedicated historical logs RPC connected to the wrong chain", async () => {
