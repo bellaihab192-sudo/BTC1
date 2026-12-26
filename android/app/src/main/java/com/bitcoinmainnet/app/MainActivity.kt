@@ -15,10 +15,15 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
+    private lateinit var nativeWalletBridge: NativeWalletBridge
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private val fileRequestCode = 4201
     private val trustedHost = "btc-official-web-mainnet.up.railway.app"
@@ -52,6 +57,9 @@ class MainActivity : Activity() {
         webView.settings.setSupportMultipleWindows(false)
         webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         if (android.os.Build.VERSION.SDK_INT >= 26) webView.settings.safeBrowsingEnabled = true
+
+        nativeWalletBridge = NativeWalletBridge(this, SecureSeedVault(this))
+        installOriginScopedWalletBridge()
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -93,6 +101,40 @@ class MainActivity : Activity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+    }
+
+    /**
+     * AndroidX WebMessageListener scopes the bridge to the exact HTTPS origin
+     * and reports whether a message came from the main frame. No addJavascriptInterface
+     * is used, so third-party frames cannot reach native signing operations.
+     */
+    private fun installOriginScopedWalletBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Toast.makeText(this, "إصدار WebView لا يدعم واجهة المحفظة الأصلية الآمنة", Toast.LENGTH_LONG).show()
+            return
+        }
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "NativeWallet",
+            setOf("https://$trustedHost"),
+            object : WebViewCompat.WebMessageListener {
+                override fun onPostMessage(
+                    view: WebView,
+                    message: WebMessageCompat,
+                    sourceOrigin: Uri,
+                    isMainFrame: Boolean,
+                    replyProxy: JavaScriptReplyProxy
+                ) {
+                    if (!isMainFrame || sourceOrigin.scheme != "https" || sourceOrigin.host != trustedHost) {
+                        return
+                    }
+                    val data = message.data ?: return
+                    nativeWalletBridge.handle(data) { response ->
+                        replyProxy.postMessage(response)
+                    }
+                }
+            }
+        )
     }
 
     private fun openExternal(uri: Uri): Boolean {
