@@ -1,6 +1,7 @@
 package com.bitcoinmainnet.app
 
 import android.app.AlertDialog
+import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -11,6 +12,10 @@ import android.widget.TextView
 import android.util.Base64
 import org.json.JSONObject
 import java.security.SecureRandom
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -47,7 +52,7 @@ class NativeWalletBridge(
                     }
                 }
                 "sign_message" -> confirmMessageSignature(request, requestId, reply)
-                "sign_transaction" -> reply(errorReply(requestId, "Native signing is locked until the Android app independently verifies every input UTXO, ownership, amount and fee against the Mainnet node"))
+                "sign_transaction" -> verifyAndConfirmTransactionSignature(request, requestId, reply)
                 else -> reply(errorReply(requestId, "Unsupported native wallet action"))
             }
         } catch (error: Exception) {
@@ -256,6 +261,110 @@ class NativeWalletBridge(
             },
             onCancel = { reply(errorReply(requestId, "Signing cancelled by user")) }
         )
+    }
+
+    /**
+     * Fetches live UTXOs from the fixed official HTTPS origin in native code.
+     * No balance/UTXO response supplied by JavaScript is accepted.
+     */
+    private fun verifyAndConfirmTransactionSignature(
+        request: JSONObject,
+        requestId: String,
+        reply: (String) -> Unit
+    ) {
+        if (!vault.containsSeed()) {
+            reply(errorReply(requestId, "No native wallet is stored on this device"))
+            return
+        }
+        val txObject = try {
+            request.getJSONObject("transaction")
+        } catch (_: Exception) {
+            reply(errorReply(requestId, "Transaction data is missing"))
+            return
+        }
+        val transaction = try {
+            parseTransaction(txObject)
+        } catch (error: Exception) {
+            reply(errorReply(requestId, error.message ?: "Invalid transaction"))
+            return
+        }
+        val walletAddress = try {
+            val seed = vault.loadSeed()
+            try {
+                NativeEd25519Signer.address(NativeEd25519Signer.publicKey(seed))
+            } finally {
+                seed.fill(0)
+            }
+        } catch (error: Exception) {
+            reply(errorReply(requestId, error.message ?: "Unable to read native wallet"))
+            return
+        }
+
+        networkExecutor.execute {
+            try {
+                val nodeState = fetchMainnetBalance(walletAddress)
+                val verified = MainnetUtxoVerifier.verify(transaction, nodeState, walletAddress)
+                val trustedReview = JSONObject()
+                    .put("inputTotal", verified.inputTotal.toString())
+                    .put("fee", verified.fee.toString())
+                    .put("verifiedHeight", verified.height)
+                    .put("verifiedInputCount", verified.inputCount)
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) {
+                        reply(errorReply(requestId, "Wallet screen closed before transaction review"))
+                    } else {
+                        request.put("review", trustedReview)
+                        confirmTransactionSignature(request, requestId, reply)
+                    }
+                }
+            } catch (error: Exception) {
+                activity.runOnUiThread {
+                    reply(errorReply(requestId, error.message ?: "Mainnet UTXO verification failed"))
+                }
+            }
+        }
+    }
+
+    private fun fetchMainnetBalance(address: String): JSONObject {
+        val url = URL("https://$TRUSTED_WALLET_HOST/api/v1/wallet/balance?address=" + Uri.encode(address))
+        require(url.protocol == "https" && url.host == TRUSTED_WALLET_HOST) {
+            "Refusing a non-official Mainnet node endpoint"
+        }
+        val connection = (url.openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 12_000
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "BTCMainnetAndroid/1")
+        }
+        try {
+            val status = connection.responseCode
+            require(status == HttpURLConnection.HTTP_OK) {
+                "Official Mainnet node UTXO endpoint returned HTTP $status"
+            }
+            require(connection.contentType?.lowercase()?.contains("application/json") == true) {
+                "Official Mainnet node returned an unexpected content type"
+            }
+            val body = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_NODE_RESPONSE_BYTES) { "Mainnet UTXO response is too large" }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            return JSONObject(String(body, Charsets.UTF_8))
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun confirmTransactionSignature(
@@ -543,6 +652,9 @@ class NativeWalletBridge(
         }
 
     private companion object {
+        const val TRUSTED_WALLET_HOST = "btc-official-web-mainnet.up.railway.app"
+        const val MAX_NODE_RESPONSE_BYTES = 2 * 1024 * 1024
+        val networkExecutor = Executors.newSingleThreadExecutor()
         const val MAX_MESSAGE_CHARS = 1_100_000
         const val MAX_SIGN_MESSAGE_CHARS = 16_384
         const val MAX_TX_INPUTS = 256
