@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState == null) {
-            webView.loadUrl("https://$trustedHost/")
+            webView.loadUrl("https://$trustedHost/wallet")
         } else {
             webView.restoreState(savedInstanceState)
         }
