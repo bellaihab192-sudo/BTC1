@@ -8,14 +8,9 @@ INSERT INTO exchange_networks
 VALUES
   ('bitcoin-mainnet', 'Bitcoin Mainnet', 'bitcoin', 'mainnet',
    'bitcoin-mainnet', 6, FALSE, FALSE, FALSE)
-ON CONFLICT (id) DO UPDATE
-SET display_name = EXCLUDED.display_name,
-    family = EXCLUDED.family,
-    chain_id = EXCLUDED.chain_id,
-    native_asset_id = EXCLUDED.native_asset_id,
-    confirmations_required = 6,
-    withdrawal_enabled = FALSE,
-    bridge_enabled = FALSE;
+-- Preserve any existing registry row. The verification below fails closed
+-- rather than silently rewriting live network configuration.
+ON CONFLICT (id) DO NOTHING;
 
 DO $$
 BEGIN
