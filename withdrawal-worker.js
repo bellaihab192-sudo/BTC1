@@ -19,7 +19,12 @@ function database() {
 }
 
 async function inspectQueue() {
-  if (checking) return lastCheck;
+  // Never report a successful empty result when the first inspection is still in flight.
+  // Concurrent callers receive a fail-closed response until a complete snapshot exists.
+  if (checking) {
+    if (lastCheck) return lastCheck;
+    throw new Error("queue inspection already in progress");
+  }
   checking = true;
   try {
     const client = database();
