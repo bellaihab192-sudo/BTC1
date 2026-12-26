@@ -51,6 +51,20 @@ class SecureSeedVaultTest {
     }
 
     @Test
+    fun rejectsEmptySeedMaterial() {
+        val error = runCatching { vault.saveSeed(byteArrayOf()) }.exceptionOrNull()
+        assertTrue("Empty seed material must be rejected", error is IllegalArgumentException)
+        assertTrue(!vault.containsSeed())
+    }
+
+    @Test
+    fun rejectsOversizedSeedMaterial() {
+        val error = runCatching { vault.saveSeed(ByteArray(4097)) }.exceptionOrNull()
+        assertTrue("Oversized seed material must be rejected", error is IllegalArgumentException)
+        assertTrue(!vault.containsSeed())
+    }
+
+    @Test
     fun rejectsModifiedCiphertext() {
         vault.saveSeed(ByteArray(32) { 3 })
         val payload = vaultFile.readBytes()
