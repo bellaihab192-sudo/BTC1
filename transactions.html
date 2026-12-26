@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d17"><title>مركز إدارة المعاملات | BTC Mainnet</title>
+<link rel="icon" href="https://cryptologos.cc/logos/bitcoin-btc-logo.png">
+<style>
+:root{color-scheme:dark;--bg:#080d17;--panel:#111b2b;--panel2:#17243a;--line:#293b55;--gold:#f5b942;--text:#f5f7fb;--muted:#9eacc0;--green:#54d49a;--red:#ff8278;--blue:#75baff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -20%,#1d3455 0,transparent 45%),var(--bg);color:var(--text);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--gold);text-decoration:none}button,input,select{font:inherit}
+header{position:sticky;top:0;z-index:5;background:#090e19ed;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}.nav{max-width:1320px;margin:auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.brand{font-weight:900;color:var(--gold);font-size:17px;display:flex;align-items:center;gap:9px}.brand img{width:30px;height:30px}.links{display:flex;gap:17px;flex-wrap:wrap;color:#d3dbea}.links a{color:inherit}.links a:hover{color:var(--gold)}
+main{max-width:1320px;margin:auto;padding:26px 18px 60px}.heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.heading h1{font-size:25px;margin:0 0 6px}.muted{color:var(--muted);line-height:1.7}.actions{display:flex;gap:9px;flex-wrap:wrap}.btn{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#1a2940;color:var(--text);cursor:pointer;font-weight:700}.btn.primary{background:var(--gold);border-color:var(--gold);color:#151515}.btn:disabled{opacity:.5;cursor:wait}
+.notice{border:1px solid #755a25;background:#2b230f;color:#f6d995;border-radius:12px;padding:13px 15px;line-height:1.7;margin:14px 0}.notice.good{border-color:#285f4a;background:#10271f;color:#a9f0cf}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.card,.panel{background:linear-gradient(155deg,#17243a,var(--panel));border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:22px;margin-top:8px;overflow-wrap:anywhere}.panel{margin-top:14px}.panelhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.panel h2{font-size:16px;margin:0}.filters{display:flex;gap:8px;flex-wrap:wrap}.filters input,.filters select{background:#0a1220;border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--text);min-width:145px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right;padding:11px 9px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:12px;font-weight:600}td{font-size:13px}.empty{text-align:center;color:var(--muted);padding:26px}.pill{display:inline-block;border-radius:30px;padding:4px 9px;font-size:11px;background:#27344a;color:#dce7f7}.pill.ok{background:#123a2b;color:#8ee2b9}.pill.wait{background:#443517;color:#f4d38b}.pill.bad{background:#482323;color:#ffaaa3}.pill.info{background:#18324b;color:#a8d4ff}.txid{max-width:170px;overflow:hidden;text-overflow:ellipsis;direction:ltr;display:inline-block;vertical-align:middle}.foot{font-size:12px;color:var(--muted);margin-top:15px;line-height:1.8}.status{font-size:12px;color:var(--muted);min-height:18px}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.heading h1{font-size:21px}.nav{padding:12px 14px}.links{gap:11px;font-size:12px}.metric strong{font-size:18px}}
+</style></head>
+<body>
+<header><div class="nav"><a class="brand" href="/"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="BTC"> BTC MAINNET · TRANSACTIONS</a><nav class="links"><a href="/">الرئيسية</a><a href="/wallet">المحفظة</a><a href="/exchange">التداول</a><a href="/swap">التبديل</a><a href="/explorer">المستكشف</a></nav></div></header>
+<main>
+<div class="heading"><div><h1>مركز إدارة المعاملات</h1><div class="muted">متابعة موحدة للإيداعات والسحوبات وأوامر التداول والصفقات المرتبطة بحسابك.</div></div><div class="actions"><button class="btn primary" id="refresh">تحديث البيانات</button><button class="btn" id="export">تصدير CSV</button></div></div>
+<div id="notice" class="notice">جارٍ التحقق من جلسة المحفظة...</div>
+<section class="grid">
+<div class="card metric"><small>أصول الحساب المتاحة</small><strong id="available">—</strong></div>
+<div class="card metric"><small>الأرصدة المحجوزة</small><strong id="locked">—</strong></div>
+<div class="card metric"><small>الإيداعات المسجلة</small><strong id="depositCount">—</strong></div>
+<div class="card metric"><small>طلبات السحب</small><strong id="withdrawalCount">—</strong></div>
+</section>
+<section class="panel">
+<div class="panelhead"><h2>سجل المعاملات الموحد</h2><div class="filters"><input id="search" type="search" placeholder="بحث بالمعرف أو الأصل أو TXID"><select id="kind"><option value="all">كل الأنواع</option><option value="deposit">الإيداعات</option><option value="withdrawal">السحوبات</option><option value="order">أوامر التداول</option><option value="trade">الصفقات</option></select><select id="state"><option value="all">كل الحالات</option><option value="pending">قيد المعالجة</option><option value="success">مكتملة</option><option value="failed">مرفوضة / فاشلة</option></select></div></div>
+<div class="tablewrap"><table><thead><tr><th>النوع</th><th>الأصل / السوق</th><th>المبلغ / الكمية</th><th>الحالة</th><th>الشبكة / التفاصيل</th><th>المعرف / TXID</th><th>التاريخ</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="empty">سجّل الدخول لعرض المعاملات.</td></tr></tbody></table></div>
+<p id="tableStatus" class="status" aria-live="polite"></p>
+</section>
+<section class="panel"><div class="panelhead"><h2>أرصدة الأصول</h2><span class="muted">دفتر حساب التداول · ليست إثباتاً لرصيد on-chain</span></div><div class="tablewrap"><table><thead><tr><th>الأصل</th><th>الرصيد المتاح</th><th>الرصيد المحجوز</th><th>الإجمالي</th></tr></thead><tbody id="balances"><tr><td colspan="4" class="empty">بانتظار تسجيل الدخول.</td></tr></tbody></table></div></section>
+<p class="foot">هذا المركز يعرض بيانات حسابك فقط باستخدام جلسة تسجيل الدخول الحالية. لا ينشئ سحوبات ولا يوقع معاملات ولا يبثها. معاملات Bitcoin Mainnet لا تعتبر مكتملة إلا وفق حالة التأكيدات المسجلة. مفاتيحك الخاصة لا تُطلب أو تُرسل إلى هذه الصفحة.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const state={items:[],balances:[],loaded:false};
+const fmt=v=>{if(v===null||v===undefined||v==="")return "—";try{return new Intl.NumberFormat("en-US",{maximumFractionDigits:8}).format(Number(v))}catch{return String(v)}};
+const date=v=>{if(!v)return "—";const d=new Date(v);return Number.isNaN(d.getTime())?"—":d.toLocaleString("ar-MA")};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const statusClass=s=>{const v=String(s||"").toLowerCase();if(["confirmed","completed","filled","settled","finalized","success"].includes(v))return "ok";if(["failed","rejected","cancelled","expired"].includes(v))return "bad";if(["pending","requested","reviewing","approved","broadcasting","broadcast","partially_filled","awaiting_reserve"].includes(v))return "wait";return "info"};
+const statusLabel=s=>({confirmed:"مؤكد",completed:"مكتمل",filled:"منفذ",settled:"تمت التسوية",finalized:"نهائي",pending:"قيد الانتظار",requested:"مطلوب",reviewing:"قيد المراجعة",approved:"معتمد",broadcasting:"جارٍ البث",broadcast:"تم البث",partially_filled:"منفذ جزئياً",awaiting_reserve:"بانتظار الاحتياطي",failed:"فشل",rejected:"مرفوض",cancelled:"ملغى",expired:"منتهي"}[String(s||"").toLowerCase()]||String(s||"غير محدد"));
+async function api(path){const r=await fetch(path,{credentials:"same-origin",headers:{accept:"application/json"}});let d={};try{d=await r.json()}catch{}if(!r.ok){const e=new Error(d.error||("HTTP "+r.status));e.status=r.status;throw e}return d}
+function add(kind,item){state.items.push({kind,...item})}
+function draw(){
+ const q=$("search").value.trim().toLowerCase(),k=$("kind").value,s=$("state").value;
+ const filtered=state.items.filter(x=>{const hay=[x.kind,x.asset,x.market,x.status,x.network,x.id,x.txid,x.destination,x.details].join(" ").toLowerCase();const st=String(x.status||"").toLowerCase();const group=["confirmed","completed","filled","settled","finalized","success"].includes(st)?"success":["failed","rejected","cancelled","expired"].includes(st)?"failed":"pending";return (!q||hay.includes(q))&&(k==="all"||x.kind===k)&&(s==="all"||group===s)});
+ $("rows").innerHTML=filtered.length?filtered.map(x=>'<tr><td>'+esc(({deposit:"إيداع",withdrawal:"سحب",order:"أمر تداول",trade:"صفقة"}[x.kind]))+'</td><td>'+esc(x.asset||x.market||"—")+'</td><td>'+esc(x.amount||"—")+'</td><td><span class="pill '+statusClass(x.status)+'">'+esc(statusLabel(x.status))+'</span></td><td>'+esc(x.network||x.details||x.side||"—")+'</td><td><span class="txid" title="'+esc(x.txid||x.id)+'">'+esc(x.txid||x.id||"—")+'</span></td><td>'+esc(date(x.date))+'</td></tr>').join(""):'<tr><td colspan="7" class="empty">لا توجد نتائج مطابقة.</td></tr>';
+ $("tableStatus").textContent="المعروض: "+filtered.length+" من "+state.items.length+" معاملة";
+}
+function drawBalances(){
+ $("balances").innerHTML=state.balances.length?state.balances.map(b=>{const d=Number(b.decimals||8),a=Number(b.availableBaseUnits||0)/10**d,l=Number(b.lockedBaseUnits||0)/10**d;return '<tr><td><b>'+esc(b.symbol)+'</b></td><td>'+fmt(a)+'</td><td>'+fmt(l)+'</td><td>'+fmt(a+l)+'</td></tr>'}).join(""):'<tr><td colspan="4" class="empty">لا توجد أرصدة متاحة للعرض.</td></tr>';
+ const available=state.balances.map(b=>b.symbol+": "+fmt(Number(b.availableBaseUnits||0)/10**Number(b.decimals||8))).join(" · ");
+ const locked=state.balances.map(b=>b.symbol+": "+fmt(Number(b.lockedBaseUnits||0)/10**Number(b.decimals||8))).join(" · ");
+ $("available").textContent=available||"0";$("locked").textContent=locked||"0";
+}
+async function refresh(){
+ $("refresh").disabled=true;$("notice").textContent="جارٍ جلب بيانات حسابك...";$("tableStatus").textContent="";
+ try{
+  const [dep,wd,orders,trades,bal]=await Promise.all([
+   api("/api/v1/exchange/deposits?limit=100"),api("/api/v1/exchange/withdrawals?limit=100"),
+   api("/api/v1/exchange/orders?limit=100"),api("/api/v1/exchange/my-trades?limit=100"),
+   api("/api/v1/exchange/balances")
+  ]);
+  state.items=[];
+  (dep.deposits||[]).forEach(x=>add("deposit",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/1e8)+" "+(x.asset||""),status:x.status,network:x.network,date:x.first_seen_at,details:(x.confirmations??0)+"/"+(x.required_confirmations??6)+" تأكيد"}));
+  (wd.withdrawals||[]).forEach(x=>add("withdrawal",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/1e8)+" "+(x.asset||""),status:x.status,network:x.network,destination:x.destination_address,date:x.created_at,details:x.destination_address}));
+  (orders.orders||[]).forEach(x=>add("order",{id:x.orderId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" · "+x.side,status:x.status,network:"أمر "+(x.orderType||"limit")+" @ "+(x.price||"—"),date:x.createdAt,side:x.side}));
+  (trades.trades||[]).forEach(x=>add("trade",{id:x.tradeId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" @ "+fmt(x.price),status:"filled",network:"رسوم "+(x.fee||"0"),date:x.createdAt,side:x.side}));
+  state.balances=bal.balances||[];drawBalances();
+  $("depositCount").textContent=(dep.deposits||[]).length;$("withdrawalCount").textContent=(wd.withdrawals||[]).length;
+  state.loaded=true;$("notice").className="notice good";$("notice").textContent="تم تحميل سجل حسابك بنجاح. آخر تحديث: "+new Date().toLocaleTimeString("ar-MA");draw();
+ }catch(e){
+  if(e.status===401){$("notice").textContent="يلزم تسجيل الدخول أولاً. افتح المحفظة وسجّل الدخول، ثم عد إلى هذا المركز."; $("notice").className="notice";}
+  else{$("notice").textContent="تعذر تحميل البيانات: "+e.message;$("notice").className="notice";}
+  $("rows").innerHTML='<tr><td colspan="7" class="empty">'+esc(e.message)+'</td></tr>';$("tableStatus").textContent="لم يتم تحميل بيانات الحساب.";
+ }finally{$("refresh").disabled=false}
+}
+function exportCsv(){
+ if(!state.loaded||!state.items.length){$("tableStatus").textContent="لا توجد بيانات لتصديرها.";return}
+ const head=["type","asset","amount","status","network","id","txid","date"];
+ const rows=state.items.map(x=>[x.kind,x.asset||x.market,x.amount,x.status,x.network,x.id,x.txid,date(x.date)]);
+ const csv=[head,...rows].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="btc-mainnet-transactions.csv";a.click();URL.revokeObjectURL(url);
+}
+$("refresh").addEventListener("click",refresh);$("export").addEventListener("click",exportCsv);["search","kind","state"].forEach(id=>$(id).addEventListener("input",draw));refresh();
+</script></body></html>
