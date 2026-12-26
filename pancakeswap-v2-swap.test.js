@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, encodeExactInputSwapToNative, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -35,6 +35,26 @@ describe("PancakeSwap V2 wallet swap encoding", () => {
     expect(BigInt("0x" + data.slice(330, 394))).toBe(2n);
     expect(data.slice(394, 458)).toBe(BTC.slice(2).padStart(64, "0"));
     expect(data.slice(458, 522)).toBe(WBNB.slice(2).toLowerCase().padStart(64, "0"));
+  });
+  test("encodes BTC-to-native-BNB swap by unwrapping WBNB in PancakeSwap Router", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const data = encodeExactInputSwapToNative({
+      amountIn: 100n, amountOutMin: 90n, path: [BTC, WBNB],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    });
+    expect(data.slice(0, 10)).toBe("0x791ac947");
+    expect(BigInt("0x" + data.slice(10, 74))).toBe(100n);
+    expect(BigInt("0x" + data.slice(74, 138))).toBe(90n);
+    expect(BigInt("0x" + data.slice(138, 202))).toBe(160n);
+    expect(data.slice(202, 266)).toBe(ACCOUNT.slice(2).padStart(64, "0"));
+    expect(BigInt("0x" + data.slice(266, 330))).toBe(BigInt(deadline));
+    expect(BigInt("0x" + data.slice(330, 394))).toBe(2n);
+    expect(data.slice(394, 458)).toBe(BTC.slice(2).toLowerCase().padStart(64, "0"));
+    expect(data.slice(458, 522)).toBe(WBNB.slice(2).toLowerCase().padStart(64, "0"));
+    expect(() => encodeExactInputSwapToNative({
+      amountIn: 100n, amountOutMin: 90n, path: [BTC, ACCOUNT],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    })).toThrow("end in WBNB");
   });
   test("rejects unsupported/cyclic paths and expired deadlines", () => {
     const deadline = Math.floor(Date.now() / 1000) + 300;
