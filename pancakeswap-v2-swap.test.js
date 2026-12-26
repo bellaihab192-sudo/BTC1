@@ -104,44 +104,48 @@ describe("PancakeSwap V2 addLiquidityETH encoding", () => {
 describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
   const BTCB = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
   const verifiedPair = {
-    token: BTC, quoteToken: BTCB, pairContractVerified: true,
-    liquidityVerified: true, tradingEligible: true,
-    reservesPositive: true, balancesCoverReserves: true
+    quoteAsset: "BTCB", quoteToken: BTCB, pair: "0x2222222222222222222222222222222222222222",
+    pairContractVerified: true, liquidityVerified: true, reservesPositive: true,
+    balancesCoverReserves: true, reserveAssetRaw: "1000", reserveQuoteRaw: "2000",
+    blockNumber: 12345
   };
-  const snapshot = { chainId: 56, pairs: [verifiedPair] };
+  const snapshot = {
+    chainId: 56, blockNumber: 12345, blockHash: "0x" + "a".repeat(64),
+    assets: [{ symbol: "BTC", address: BTC, contractCodePresent: true, pairs: [verifiedPair] }]
+  };
+  const args = {
+    route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
+    tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+  };
 
-  test("accepts only the exact verified BTC/BTCB pair on BNB Mainnet", () => {
-    expect(assertPancakeV2PairTradable({
-      route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
-      tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
-    })).toBe(verifiedPair);
+  test("accepts the exact nested verifier snapshot for BTC/BTCB", () => {
+    expect(assertPancakeV2PairTradable(args)).toBe(verifiedPair);
   });
 
-  test("rejects zero, one-sided, or balance-mismatched liquidity", () => {
+  test("rejects absent, empty, one-sided, mismatched and stale pair evidence", () => {
     for (const patch of [
       { liquidityVerified: false }, { reservesPositive: false },
-      { balancesCoverReserves: false }, { tradingEligible: false }
+      { balancesCoverReserves: false }, { pairContractVerified: false },
+      { reserveAssetRaw: "0" }, { blockNumber: 12344 }
     ]) {
       expect(() => assertPancakeV2PairTradable({
-        route: { tokenPath: [BTC, BTCB] },
-        liquidity: { chainId: 56, pairs: [{ ...verifiedPair, ...patch }] },
-        tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+        ...args, liquidity: { ...snapshot, assets: [{ ...snapshot.assets[0], pairs: [{ ...verifiedPair, ...patch }] }] }
       })).toThrow("two-sided");
     }
   });
 
-  test("rejects wrong chain, route mismatch, and indirect paths", () => {
+  test("rejects wrong chain, unsupported token pair, route mismatch and indirect paths", () => {
     expect(() => assertPancakeV2PairTradable({
-      route: { tokenPath: [BTC, BTCB] }, liquidity: { ...snapshot, chainId: 1 },
-      tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+      ...args, liquidity: { ...snapshot, chainId: 1 }
     })).toThrow("BNB Mainnet");
     expect(() => assertPancakeV2PairTradable({
-      route: { tokenPath: [BTCB, BTC] }, liquidity: snapshot,
-      tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+      ...args, tokenOut: WBNB
+    })).toThrow("exact BTC/BTCB");
+    expect(() => assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, BTC] }
     })).toThrow("route does not match");
     expect(() => assertPancakeV2PairTradable({
-      route: { tokenPath: [BTC, WBNB, BTCB] }, liquidity: snapshot,
-      tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+      ...args, route: { tokenPath: [BTC, WBNB, BTCB] }
     })).toThrow("directly verified");
   });
 
