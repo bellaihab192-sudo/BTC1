@@ -82,19 +82,36 @@ function isInitializeCandidate(log) {
     wordAt(log.data, 3) > 0n && wordAt(log.data, 3) < 0xffffffn;
 }
 
-async function discoverBinTokenPools(rpc, tokenAddress, fromBlock, toBlock) {
+async function fetchLogsAdaptive(logsRpc, filter, depth = 0) {
+  try {
+    const logs = await logsRpc("eth_getLogs", [filter]);
+    if (!Array.isArray(logs)) fail("invalid Bin Initialize log response");
+    return logs;
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    if (!/(?:-32005|HTTP 413|limit exceeded|too many results|response size|response too large|query timeout)/i.test(message)) throw error;
+    const from = BigInt(filter.fromBlock);
+    const to = BigInt(filter.toBlock);
+    if (from >= to || depth >= 32) fail("minimum eth_getLogs range rejected by BNB logs RPC: " + message);
+    const midpoint = from + (to - from) / 2n;
+    const left = await fetchLogsAdaptive(logsRpc, { ...filter, toBlock: hexQuantity(midpoint) }, depth + 1);
+    const right = await fetchLogsAdaptive(logsRpc, { ...filter, fromBlock: hexQuantity(midpoint + 1n) }, depth + 1);
+    return [...left, ...right];
+  }
+}
+
+async function discoverBinTokenPools(rpc, logsRpc, tokenAddress, fromBlock, toBlock) {
   const token = tokenAddress.toLowerCase();
   const pools = new Map();
   for (let start = BigInt(fromBlock); start <= BigInt(toBlock); start += BigInt(LOG_CHUNK_BLOCKS)) {
     const end = start + BigInt(LOG_CHUNK_BLOCKS) - 1n > BigInt(toBlock)
       ? BigInt(toBlock) : start + BigInt(LOG_CHUNK_BLOCKS) - 1n;
-    const logs = await rpc("eth_getLogs", [{
+    const logs = await fetchLogsAdaptive(logsRpc, {
       address: BNB_INFINITY_CONTRACTS.binPoolManager,
       topics: [BIN_INITIALIZE_TOPIC],
       fromBlock: hexQuantity(start),
       toBlock: hexQuantity(end)
-    }]);
-    if (!Array.isArray(logs)) fail("invalid Bin Initialize log response");
+    });
     for (const log of logs) {
       if (!isInitializeCandidate(log)) continue;
       const poolId = String(log.topics[1]).toLowerCase();
@@ -278,6 +295,7 @@ async function readBinPoolAtBlock(rpc, pool, blockTag) {
 
 export async function readBnbInfinityDeploymentStatus({
   rpcUrl = DEFAULT_RPC,
+  logsRpcUrl = Bun.env.BNB_MAINNET_LOGS_RPC_URL || rpcUrl,
   fetchImpl = fetch,
   timeoutMs = 10000,
   discoveryLookbackBlocks = DISCOVERY_LOOKBACK_BLOCKS
@@ -285,16 +303,19 @@ export async function readBnbInfinityDeploymentStatus({
   if (typeof rpcUrl !== "string" || !/^https:\/\//i.test(rpcUrl)) {
     fail("BNB Mainnet RPC URL must use HTTPS");
   }
+  if (typeof logsRpcUrl !== "string" || !/^https:\/\//i.test(logsRpcUrl)) {
+    fail("BNB Mainnet historical logs RPC URL must use HTTPS");
+  }
   if (!Number.isSafeInteger(discoveryLookbackBlocks) || discoveryLookbackBlocks < 1) {
     fail("discoveryLookbackBlocks must be a positive safe integer");
   }
 
   let requestId = 0;
-  async function rpc(method, params) {
+  async function rpc(method, params, endpoint = rpcUrl) {
     const id = ++requestId;
     let response;
     try {
-      response = await fetchImpl(rpcUrl, {
+      response = await fetchImpl(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
@@ -306,7 +327,10 @@ export async function readBnbInfinityDeploymentStatus({
     if (!response?.ok) fail("BNB Mainnet RPC returned HTTP " + (response?.status || "error"));
     let payload;
     try { payload = await response.json(); } catch { fail("invalid BNB Mainnet RPC JSON"); }
-    if (payload?.error || payload?.id !== id || !Object.hasOwn(payload || {}, "result")) {
+    if (payload?.error) {
+      throw new Error("BNB Mainnet RPC " + method + " error " + JSON.stringify(payload.error));
+    }
+    if (payload?.id !== id || !Object.hasOwn(payload || {}, "result")) {
       fail("invalid BNB Mainnet RPC response for " + method);
     }
     return payload.result;
@@ -315,6 +339,10 @@ export async function readBnbInfinityDeploymentStatus({
   const chainId = await rpc("eth_chainId", []);
   if (String(chainId).toLowerCase() !== BNB_CHAIN_ID) {
     fail("RPC endpoint is not BNB Smart Chain Mainnet (chain ID 56)");
+  }
+  const logsChainId = await rpc("eth_chainId", [], logsRpcUrl);
+  if (String(logsChainId).toLowerCase() !== BNB_CHAIN_ID) {
+    fail("historical logs RPC endpoint is not BNB Smart Chain Mainnet (chain ID 56)");
   }
   const blockNumberHex = await rpc("eth_blockNumber", []);
   if (typeof blockNumberHex !== "string" || !/^0x[0-9a-f]+$/i.test(blockNumberHex)) {
@@ -371,7 +399,7 @@ export async function readBnbInfinityDeploymentStatus({
 
   let binPools = [];
   if (checks.binPoolManager.deployed && checks.btcToken.deployed) {
-    const discovered = await discoverBinTokenPools(rpc, TOKEN_ADDRESS, fromBlock, pinnedBlock);
+    const discovered = await discoverBinTokenPools(rpc, (method, params) => rpc(method, params, logsRpcUrl), TOKEN_ADDRESS, fromBlock, pinnedBlock);
     binPools = await Promise.all(discovered.map(pool => readBinPoolAtBlock(rpc, pool, blockTag)
       .then(state => ({ ...pool, state }))));
   }
