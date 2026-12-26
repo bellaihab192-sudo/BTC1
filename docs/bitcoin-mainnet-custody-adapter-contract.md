@@ -1,114 +1,54 @@
-# Bitcoin Mainnet multisignature custody adapter contract
+# Bitcoin Mainnet single-signer custody adapter contract
 
-Status: multisignature custody selected by the project owner; implementation and wallet
-provisioning are not yet complete. This document does not create keys or addresses,
-enable withdrawals, or authorize a Mainnet transaction.
+Status: owner-selected policy is 1-of-1 (one authorized signature). This is a policy decision only; signer implementation, wallet provisioning, and production authorization are not complete. This document does not create keys or addresses, enable withdrawals, or authorize a Mainnet transaction.
 
 ## Safety boundary
 
-The withdrawal worker remains a read-only queue observer. The following must remain
-false until a separately reviewed adapter is implemented, tested, and deployed:
+The withdrawal worker remains a read-only queue observer. Keep all of the following disabled until a separately reviewed adapter is implemented, tested, and deployed:
 
 - `WITHDRAWAL_SIGNING_ENABLED`
 - `WITHDRAWAL_BROADCAST_ENABLED`
-- the Bitcoin Mainnet registry's `withdrawal_enabled` flag
-- any bridge or payout enablement flag
+- Bitcoin Mainnet registry `withdrawal_enabled`
+- bridge and payout enablement flags
 
-The adapter must fail closed if configuration, chain identity, policy, approval,
-reservation, signer health, or quorum cannot be established. It must never accept
-Testnet, Signet, Regtest, or an unknown network as a fallback.
+Fail closed if configuration, chain identity, approval, ledger reservation, signer health, policy, or request validation cannot be established. Never accept Testnet, Signet, Regtest, or an unknown network as a fallback.
 
-## Multisignature wallet model
+## Selected signing policy: 1-of-1
 
-Use a Bitcoin-native descriptor-based multisignature wallet. The initial candidate is
-native SegWit P2WSH with a sorted multisig descriptor, because it supports standard PSBT
-workflows and broad Bitcoin Core interoperability. Do not silently select a threshold
-or generate a production descriptor until the owner confirms the signer count and
-threshold.
+- Exactly one authorized Bitcoin signature is required for each payout.
+- The signing key must be held by a dedicated, isolated signing device or signing service under the owner's custody. It must not be stored in the website, withdrawal worker, database, Railway variables, application filesystem, logs, or repository.
+- The application and worker may prepare and inspect unsigned PSBTs, but must not have access to private key material or a signing bypass.
+- The signer must independently display and verify Bitcoin Mainnet, destination, amount, fee, change output, and transaction identifier/summary before authorizing a signature.
+- A single-signer design has no quorum redundancy: signer loss or unavailability must stop payouts until the owner completes a documented recovery/replacement process. Never bypass the signature requirement.
+- Do not generate, import, or request a production private key, seed phrase, or recovery phrase through ChatGPT, GitHub, Railway, the website, or the worker.
 
-Recommended policy for review: 2-of-3 independent signing keys. The three keys should
-be held in separate security domains by separately controlled signers; no single
-operator, server, database, or worker may possess enough key material to spend.
-A different threshold requires an explicit policy decision before provisioning.
+## Wallet and descriptor provisioning
 
-Key generation and backup must occur on signer-controlled/offline devices. Export only
-the public extended keys and descriptor material needed for watch-only address
-derivation. Private keys, seed phrases, wallet passphrases, and signing-device backups
-must never enter Railway variables, application configuration, the website, the worker,
-the database, logs, or this repository. The watch-only service may derive addresses and
-monitor UTXOs but cannot sign.
+Use a Bitcoin-native descriptor-based wallet and PSBT workflow. The script type and derivation path must be explicitly selected and independently reviewed before provisioning; do not silently assume a descriptor or address format. Generate and back up the key only on the owner's signer-controlled/offline device. Export only the public material needed for watch-only address derivation. Independently verify descriptor checksum, network, derivation path, receive/change branches, signer fingerprint, and a receive address before funding. No production wallet or address is created by this specification.
 
-Before funding, independently verify the descriptor checksum, network, derivation
-path, script type, receive/change branches, signer fingerprints, and a test receive
-address on Bitcoin Mainnet. Record the approved descriptor and signer policy in an
-access-controlled audit record; never publish private key material.
+## Required adapter boundary
 
-## Required adapter interface
-
-Implement the following behind a narrow service boundary:
-
-1. `validateRequest(requestId)`
-   - Load the immutable approved request and its held ledger reservation.
-   - Verify owner, destination, asset, amount, fee, idempotency key, approval record,
-     withdrawal limits, destination policy, and absence of duplicate execution.
-2. `buildUnsignedPsbt(requestId)`
-   - Select confirmed, unspent UTXOs belonging to the approved multisig descriptor.
-   - Apply confirmation, fee-rate, and maximum absolute-fee limits.
-   - Construct the exact recipient amount and explicitly identified change output.
-   - Persist the unsigned PSBT hash and all reviewed transaction terms.
-3. `collectSignatures(psbtHash, policyApproval)`
-   - Deliver the unsigned PSBT to the separately controlled signer devices.
-   - Require the configured threshold of independent signatures and signer identities.
-   - Each signer must display and verify recipient, amount, change, fee, and Mainnet
-     network before signing. The worker must not be able to simulate signer approval.
-   - Collect signed PSBTs and verifiable signer/audit metadata only; never collect keys.
-4. `finalizeAndVerifyPsbt(psbts, expectedTerms)`
-   - Combine/finalize signatures only when the required threshold is met.
-   - Verify every input belongs to the approved wallet and all signatures are valid.
-   - Re-check recipient, amount, change, fee, locktime, sequence, and Mainnet network.
-   - Reject any mutation from the persisted unsigned transaction terms.
-5. `broadcastMainnet(rawTransaction, idempotencyKey)`
-   - Broadcast only after all checks and a separate explicit execution authorization.
-   - Verify Bitcoin Mainnet chain identity immediately before broadcast.
-   - Make retries idempotent; never broadcast a different transaction under the same key.
-6. `reconcile(txid)`
-   - Persist TXID and raw transaction hash; monitor mempool and confirmations.
-   - Handle replacement, conflicts, dropped transactions, and chain reorganizations.
-   - Consume the reservation only under the defined settlement policy; release it only
-     after a terminal, verified failure/cancellation path.
+1. `validateRequest(requestId)`: load the immutable approved request and held ledger reservation; verify owner, asset, amount, destination, fee, idempotency key, approval, limits, destination policy, and no prior execution.
+2. `buildUnsignedPsbt(requestId)`: select confirmed unspent outputs from the approved watch-only wallet; enforce confirmation and fee ceilings; create exact recipient and explicit change outputs; persist unsigned PSBT hash and reviewed terms.
+3. `requestSingleSignature(psbtHash, approval)`: send the PSBT to the isolated signer. The signer independently verifies the complete transaction details and returns one signature plus verifiable signer/audit metadata. The worker cannot simulate or manufacture approval.
+4. `finalizeAndVerifyPsbt(psbt, expectedTerms)`: verify the signature and every input; re-check destination, amount, change, fee, locktime, sequence, and Mainnet network; reject any mutation from persisted unsigned terms.
+5. `broadcastMainnet(rawTransaction, idempotencyKey)`: broadcast only after independent validation and a separate explicit execution authorization; re-check Bitcoin Mainnet identity immediately before broadcast; make retries idempotent.
+6. `reconcile(txid)`: persist TXID and raw transaction hash; monitor mempool, confirmations, replacements, conflicts, drops, and reorganizations; settle or release the ledger reservation only through verified terminal state transitions.
 
 ## Mandatory controls and evidence
 
-- Independent signer devices and separate custody domains; no hot key on application servers.
-- Threshold enforcement at the wallet/script level, not merely an application checkbox.
-- Two-person approval for policy changes and high-value payouts.
-- Destination allowlist/cooldown and address/network validation.
+- Isolated signer, private-key non-exportability where supported, access control, device integrity checks, and documented owner-controlled recovery.
+- Explicit per-request authorization; destination validation and configurable allowlist/cooldown.
 - Per-request and aggregate daily limits; fee-rate and absolute-fee ceilings.
-- Durable idempotency keys with unique database constraints.
-- Atomic reservation and state transitions under row locks.
-- Append-only audit trail for approvals, PSBT hashes, signer identities/decisions,
-  broadcasts, TXIDs, reconciliation, and operator actions; never log secrets.
-- Tested key backup/recovery, signer replacement/rotation, lost-device, and quorum-loss
-  procedures. A lost quorum must halt payouts safely, not bypass the threshold.
-- Independent tests for replay, concurrent workers, insufficient funds, fee attacks,
-  output mutation, wrong-network responses, insufficient/duplicate signatures,
-  signer compromise simulation, RPC failure, reorgs, and restart recovery.
+- Durable idempotency constraints and atomic ledger reservation/state transitions.
+- Append-only audit events for approvals, PSBT hashes, signer identity/decision, broadcasts, TXIDs, reconciliation, and operator actions; never log secrets.
+- Tests for replay, concurrent workers, insufficient funds, fee manipulation, output mutation, wrong-network RPC, missing/invalid signatures, signer unavailable/compromised, RPC failure, reorgs, and restart recovery.
+- A signer outage, key loss, policy mismatch, or ambiguous transaction state must halt payouts safely.
 
 ## Release gates
 
-Before implementation, confirm the signer count, threshold, custody roles, script type,
-and recovery procedure. Do not create or fund the production wallet until the public
-descriptor has been independently checked and the owner confirms the exact policy.
-
-Do not mark the adapter production-ready until implementation review, controlled
-Mainnet-compatible tests, signer-device verification, recovery drills, and an operator
-check of chain identity and payout policy are complete. Deployment alone must not enable
-signing or broadcasting. Enabling either capability requires a separate explicit
-authorization and verified production evidence.
+Before implementation, the owner must provision the single signer on a controlled device/service and independently verify the public descriptor and recovery process. No secret is to be sent to the application or ChatGPT. Implement and review the adapter separately from the observer worker. Run controlled tests with signing and broadcast disabled, then perform a security review and recovery drill. Deployment alone must never enable signing or broadcasting. Enabling either capability requires separate explicit authorization and verified production evidence.
 
 ## Current state
 
-Multisignature custody is the selected direction. The existing worker still has no
-signer or broadcaster adapter; signing, broadcasting, withdrawals, and bridge payouts
-remain disabled. No production multisig wallet, descriptor, key, or address has been
-created by this change.
+The owner selected a 1-of-1 signing policy. This document records that choice only. The existing worker has no signer or broadcaster adapter; signing, broadcasting, withdrawals, and bridge payouts remain disabled. No production key, wallet, descriptor, or address has been created by this change.
