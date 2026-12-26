@@ -25,6 +25,21 @@ class NativeEd25519SignerTest {
     }
 
     @Test
+    fun signsGoNativeWalletSigningBytesFixture() {
+        // Mirrors core.Transaction.signingBytes(input=0): compact JSON field order,
+        // with signature and transaction ID blanked for the selected input.
+        val seed = hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        val message = """{"tx":{"inputs":[{"previous":{"txid":"1111111111111111111111111111111111111111111111111111111111111111","index":2},"public_key":"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a","signature":""}],"outputs":[{"value":123456789,"address":"btc21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9"}],"id":""},"input":0}"""
+            .toByteArray(Charsets.UTF_8)
+        val expectedSignature = hex(
+            "991912fafb0b549aa7b058216e405d77c4fde577749a84b954eb8e69d19a7ff1" +
+                "225641993d17f43a46d474b1d3b7486313bb7c8c4901636d01534311911ed40d"
+        )
+
+        assertArrayEquals(expectedSignature, NativeEd25519Signer.sign(seed, message))
+    }
+
+    @Test
     fun rejectsTamperedMessageAndSignature() {
         val seed = ByteArray(32) { it.toByte() }
         val publicKey = NativeEd25519Signer.publicKey(seed)
