@@ -6,6 +6,9 @@ plugins {
 android {
     namespace = "com.bitcoinmainnet.app"
     compileSdk = 35
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "com.bitcoinmainnet.app"
