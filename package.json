@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "start": "bun run db/migrate.js && bun run server.js",
-    "test": "bun test"
+    "test": "bun test",
+    "start:native-deposit-observer": "bun run native-btc-deposit-observer-worker.js",
+    "verify:bnb-inventory": "bun run scripts/verify-bnb-mainnet-inventory.js"
   },
   "dependencies": {
     "postgres": "^3.4.7",

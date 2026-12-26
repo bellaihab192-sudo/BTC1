@@ -6,9 +6,47 @@
 </style></head>
 <body><header><div class="brand"><img src="https://cryptologos.cc/logos/bitcoin-btc-logo.png" alt="شعار Bitcoin" width="36" height="36"><span>BTC WALLET</span></div><span><a href="/swap">التبديل ↗</a> · <a href="/evm">شبكة EVM ↗</a></span></header><main>
 <h1>محفظة BTC الرسمية</h1>
-<div class="card" id="accountCard"><h3>حساب الموقع لتفويض الإرسال الخارجي</h3><p class="hint">يلزم تسجيل الدخول قبل بث معاملة Bitcoin Mainnet. جلسة الحساب محفوظة في Cookie آمنة؛ لا تضع رمز RPC أو QuickNode هنا.</p><label>البريد الإلكتروني</label><input id="accountEmail" type="email" autocomplete="username" placeholder="name@example.com"><label>كلمة المرور (12 حرفاً على الأقل عند إنشاء الحساب)</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="12" placeholder="كلمة المرور"><button id="accountLogin" class="btn">تسجيل الدخول</button> <button id="accountRegister" class="btn secondary">إنشاء حساب</button> <button id="accountLogout" class="btn secondary hidden">تسجيل الخروج</button><p id="accountStatus" class="status" role="status" aria-live="polite">جارٍ التحقق من جلسة الحساب…</p></div>
+<div class="card" id="accountCard"><h3>تسجيل الدخول بالمحفظة</h3><p class="hint">لا يوجد تسجيل بالبريد الإلكتروني. أنشئ محفظة جديدة أو استعد محفظتك الحالية؛ سيُثبت الموقع ملكيتك بتوقيع محلي وينشئ جلسة آمنة دون إرسال المفتاح الخاص.</p><p id="accountStatus" class="status" role="status" aria-live="polite">أنشئ محفظة أو استعد نسخة احتياطية لتسجيل الدخول.</p></div>
+<div class="card" id="crossChainLedger"><h3>طلبات القفل والتحويل إلى BNB Mainnet</h3><p class="hint">سجل الطلبات مرتبط بحسابك. لا يتم قفل أي كمية أو تحويلها تلقائياً. لا يظهر طلب جديد حتى إنشاء طلب موثّق بعنوان إيداع مخصص وعرض سعر صالح.</p><div id="crossChainOrders" class="hint">سجّل الدخول لعرض طلباتك.</div><button id="registerNativeDepositAddress" class="btn secondary" type="button">تسجيل عنوان محفظتي للإيداع</button><div id="nativeDepositAddresses" class="hint">لم يتم تسجيل عنوان إيداع بعد.</div>
+<label for="crossChainSourceAddress">عنوان المصدر على شبكتنا</label><select id="crossChainSourceAddress" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0"><option value="">سجّل عنوان المحفظة أولاً</option></select>
+<label for="crossChainAmount">كمية BTC المراد قفلها يدوياً</label><input id="crossChainAmount" inputmode="decimal" placeholder="مثال: 0.25">
+<label for="crossChainReceiveAsset">العملة المستلمة على BNB Mainnet</label><select id="crossChainReceiveAsset" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0"><option value="BTCB">BTCB</option><option value="BNB">BNB</option><option value="USDT">USDT</option></select>
+<label for="crossChainRecipient">عنوان محفظة الاستلام على BNB</label><input id="crossChainRecipient" autocomplete="off" placeholder="0x...">
+<button id="createCrossChainOrder" class="btn" type="button">إنشاء طلب وعرض الكمية المتوقعة</button>
+<div id="crossChainQuoteResult" class="hint" aria-live="polite"></div>
+<button id="crossChainRefresh" class="btn secondary" type="button">تحديث سجل الطلبات</button><p class="status" id="crossChainStatus" role="status" aria-live="polite"></p></div>
 <p class="muted">محفظة غير احتجازية لعملة الشبكة الأصلية. تُنشأ المفاتيح وتُوقّع المعاملات داخل متصفحك ولا يُرسل المفتاح الخاص إلى العقدة.</p>
 <div id="setup" class="card"><h2>إنشاء محفظة جديدة</h2><p class="hint">إنشاء فوري بنقرة واحدة. يتم توليد المفتاح داخل متصفحك ولا يُرسل إلى الخادم. بعد الإنشاء يمكنك تنزيل نسخة احتياطية مشفرة لحماية الوصول إلى أموالك.</p><button id="create" class="btn">＋ إنشاء محفظة BTC الآن</button><p id="setupStatus" class="status" aria-live="polite"></p><div class="divider"></div><h3>استعادة محفظة موجودة</h3><label>ملف النسخة الاحتياطية المشفرة</label><input id="backupFile" type="file" accept="application/json"><input id="importPassword" type="password" placeholder="كلمة مرور النسخة الاحتياطية"><button id="import" class="btn secondary">استيراد المحفظة</button></div>
+<div class="card" id="pancakePairCard">
+<h2>إنشاء أزواج PancakeSwap V2 · BNB Mainnet</h2>
+<p class="hint">افحص الأزواج الأربعة المحددة واحداً تلو الآخر. إذا كان Pair موجوداً فستظهر عناوينه ولن نرسل معاملة مكررة. إنشاء Pair لا يضيف سيولة ولا يفعّل التداول؛ تبقى الإضافة والتداول منفصلين.</p>
+<label for="pairPreset">زوج العملات المطلوب فحصه</label>
+<select id="pairPreset" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0">
+<option value="BTC_WBNB">BTC الرسمي / WBNB</option>
+<option value="BTC_USDT">BTC الرسمي / USDT</option>
+<option value="BTCB_WBNB">BTCB / WBNB</option>
+<option value="BTCB_USDT">BTCB / USDT</option>
+</select>
+<label>عنوان التوكن الأول</label>
+<input id="pairTokenA" value="0x5542ba9116f2888615be7be1f082d712896ef047" autocomplete="off">
+<label>عنوان التوكن الثاني</label>
+<input id="pairTokenB" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" autocomplete="off">
+<div class="assetrow"><span>محفظة التوقيع المحددة</span><code>0x7E53aDF2E42C64ea88daee2C9b721Ab19d6c1Cf3</code></div>
+<div class="assetrow"><span>PancakeSwap V2 Factory</span><code>0xca143ce32fe78f1f7019d7d551a6402fc5350c73</code></div>
+<label for="bnbWalletProvider">اختر المحفظة</label>
+<select id="bnbWalletProvider" style="width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1425;color:white;margin:8px 0">
+<option value="auto">اكتشاف المحفظة تلقائياً</option>
+<option value="metamask">MetaMask</option>
+<option value="trustwallet">Trust Wallet</option>
+<option value="binance">Binance Web3 Wallet</option>
+</select>
+<button id="connectBnbWallet" class="btn" type="button">Connect Wallet · ربط المحفظة</button>
+<p id="bnbConnectionStatus" class="status" role="status" aria-live="polite">غير متصلة · اختر MetaMask أو Trust Wallet أو Binance Web3 Wallet ثم اضغط Connect Wallet.</p><button id="preparePair" class="btn secondary" type="button">فحص الزوج وتجهيز المعاملة إن كان مفقوداً</button>
+<button id="signPair" class="btn" type="button" disabled>مراجعة المعاملة وتوقيعها في محفظة BNB</button>
+<p id="pairStatus" class="status" role="status" aria-live="polite">لم يتم فحص أي زوج بعد.</p>
+<pre id="pairTxPreview" class="addr hidden"></pre>
+<p class="warn">يجب أن تكون محفظة BNB المتصلة هي محفظة التوقيع المحددة أعلاه. لن يوقّع الموقع أو يبث تلقائياً؛ الموافقة النهائية من محفظتك فقط.</p>
+</div>
 <div id="wallet" class="hidden"><div class="card"><div class="muted">رصيد BTC على العقدة المتصلة</div><div class="balance" id="balance">— BTC</div><div class="hint" id="height"></div><div class="hint" id="confirmedBalance"></div><div class="hint" id="pendingInfo"></div><p class="status" id="balanceStatus" role="status" aria-live="polite">بانتظار قراءة الرصيد من العقدة…</p><div class="assetrow"><span>الشبكة</span><b>Bitcoin Mainnet</b></div><div class="assetrow"><span>الحفظ</span><b>مفتاح محلي</b></div><button id="refresh" class="btn secondary">تحديث الرصيد</button></div>
 <div class="card" id="miningCard"><h3>تعدين BTC تلقائياً</h3><p class="hint">اضغط «بدء التعدين» مرة واحدة لتشغيل عامل التعدين في العقدة على عنوان محفظتك. يستمر تلقائياً في الخلفية ويمكنك إيقافه في أي وقت؛ لا يغادر المفتاح الخاص متصفحك.</p><div class="assetrow"><span>حالة التعدين</span><b id="miningState">جارٍ التحقق</b></div><div class="assetrow"><span>الكتل المنتجة في الجلسة</span><b id="minedBlocks">0</b></div><p id="miningStatus" class="status" role="status" aria-live="polite">جارٍ التحقق من حالة العقدة…</p><label>رمز تحكم التعدين الخاص (للمشغّل فقط)</label><input id="miningAdminToken" type="password" autocomplete="off" placeholder="أدخل رمز التحكم الخاص"><p class="hint">لا تشارك هذا الرمز؛ يُستخدم فقط لتشغيل عامل التعدين أو إيقافه.</p><button id="startMining" class="btn">بدء التعدين</button> <button id="stopMining" class="btn secondary" disabled>إيقاف التعدين</button></div>
 <div class="card"><h3>استقبال BTC</h3><p class="hint">أرسل هذا العنوان إلى المرسل. تحقق دائماً من الشبكة والعنوان قبل التحويل.</p><div id="address" class="addr"></div><button id="copy" class="btn secondary">نسخ العنوان</button></div>
@@ -18,7 +56,7 @@
 <div class="card"><h3>الأصول والتبديل</h3><div class="assetrow"><span>BTC الأصلي</span><b>متابعة الرصيد</b></div><div class="assetrow"><span>ETH · USDT · USDC · BNB · SOL · XRP</span><b>غير مفعّلة</b></div><p class="hint">تظهر الأصول الخارجية بعد تنفيذ محولات وجسور مدققة وسيولة فعلية. المحفظة لا تدّعي دعم شبكات لم تُدمج بعد.</p></div>
 <div class="card"><h3>النسخة الاحتياطية</h3><p class="hint">إنشاء المحفظة لا يتطلب كلمة مرور. أنشئ نسخة احتياطية مشفرة الآن واحفظها خارج الهاتف. لا تغلق الصفحة قبل حفظ النسخة إذا أردت الاحتفاظ بالمفتاح.</p><label>كلمة مرور النسخة الاحتياطية (12 حرفاً على الأقل)</label><input id="backupPassword" type="password" minlength="12" placeholder="اختر كلمة مرور قوية"><button id="exportBackup" class="btn">تنزيل نسخة احتياطية مشفرة</button><p id="backupStatus" class="status" aria-live="polite"></p><button id="lock" class="btn secondary">قفل المحفظة من هذه الصفحة</button><p class="hint">القفل يمسح المفتاح من ذاكرة الصفحة. لا يمكن استعادة المحفظة دون المفتاح أو النسخة الاحتياطية.</p></div></div>
 </main><script>
-const $=id=>document.getElementById(id);let keyPair=null,address='',privateSeed=null,publicBytes=null,refreshTimer=null,historyRefreshTimer=null,miningCooldownTimer=null,accountAuthenticated=false,balanceRefreshInFlight=false;
+const $=id=>document.getElementById(id);let keyPair=null,address='',privateSeed=null,publicBytes=null,refreshTimer=null,historyRefreshTimer=null,miningCooldownTimer=null,accountAuthenticated=false,balanceRefreshInFlight=false,walletLinkedToAccount=false;
 const enc=new TextEncoder(),dec=new TextDecoder();
 function b64(b){return btoa(String.fromCharCode(...new Uint8Array(b)))}function unb64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 async function derive(pass,salt){const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
@@ -47,42 +85,328 @@ async function buildSignedTransaction(to,amount,fee){
 async function refreshMining(){try{const r=await fetch('/api/v1/mining/status',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'تعذر قراءة حالة التعدين');$('miningState').textContent=d.running?'يعمل تلقائياً':'متوقف';$('minedBlocks').textContent=String(d.blocks_mined_this_session||0);$('startMining').disabled=!!d.running||!d.genesis_reserve_ready;$('stopMining').disabled=!d.running;$('miningStatus').textContent=d.last_error?'توقف بسبب خطأ: '+d.last_error:(!d.genesis_reserve_ready?'التعدين مقفل حتى تثبيت احتياطي Genesis البالغ 5 ملايين BTC.':'ارتفاع السلسلة: '+d.height+' · مكافأة الكتلة التالية: '+(Number(d.next_reward_base_units||0)/1e8).toFixed(8)+' BTC')}catch(e){$('miningStatus').textContent=e.message;$('startMining').disabled=true;$('stopMining').disabled=true}}
 $('startMining').onclick=async()=>{const b=$('startMining');if(!address){$('miningStatus').textContent='أنشئ المحفظة أولاً.';return}if(!$('miningAdminToken').value){$('miningStatus').textContent='أدخل رمز تحكم التعدين الخاص بالمشغّل.';return}b.disabled=true;$('miningStatus').textContent='جارٍ تشغيل عامل التعدين في العقدة…';try{const r=await fetch('/api/v1/mining/start',{method:'POST',headers:{'Content-Type':'application/json','x-mining-admin-token':$('miningAdminToken').value},body:JSON.stringify({address})}),d=await r.json();if(!r.ok)throw Error(d.error||'تعذر بدء التعدين');$('miningStatus').textContent='بدأ عامل التعدين تلقائياً على العنوان '+address;await refreshMining()}catch(e){$('miningStatus').textContent=e.message;await refreshMining()}};
 $('stopMining').onclick=async()=>{const b=$('stopMining');b.disabled=true;try{const r=await fetch('/api/v1/mining/stop',{method:'POST',headers:{'x-mining-admin-token':$('miningAdminToken').value}}),d=await r.json();if(!r.ok)throw Error(d.error||'تعذر إيقاف التعدين');$('miningStatus').textContent=d.stopping?'جارٍ إيقاف عامل التعدين…':'لا يوجد عامل تعدين نشط.';await refreshMining()}catch(e){$('miningStatus').textContent=e.message;await refreshMining()}};
+
+async function walletProof(path){
+ if(!keyPair||!address||!publicBytes)throw Error('افتح محفظتك أولاً.');
+ const challengeResponse=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({address})});
+ const challenge=await challengeResponse.json();if(!challengeResponse.ok)throw Error(challenge.error||'تعذر إنشاء تحدي المحفظة');
+ const signature=await crypto.subtle.sign({name:'Ed25519'},keyPair.privateKey,enc.encode(challenge.message));
+ return {address,nonce:challenge.nonce,public_key:hex(publicBytes),signature:hex(new Uint8Array(signature))};
+}
+async function loginWithImportedWallet(){
+ if(!keyPair||!address)return false;
+ $('setupStatus').textContent='جارٍ التحقق من ملكية المحفظة وتسجيل الدخول إلى الحساب المرتبط…';
+ try{
+  const proof=await walletProof('/api/account/wallet-login/challenge');
+  const r=await fetch('/api/account/wallet-login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(proof)});
+  const d=await r.json();
+  if(!r.ok){
+   if(r.status===404){$('setupStatus').textContent=d.error||'تعذر إنشاء جلسة المحفظة.';return false}
+   throw Error(d.error||'تعذر تسجيل الدخول بالمحفظة');
+  }
+  walletLinkedToAccount=true;$('setupStatus').textContent='تم تسجيل الدخول إلى حسابك المرتبط بالمحفظة.';
+  await refreshAccount();await refreshBitcoinMainnet();return true;
+ }catch(e){$('setupStatus').textContent='تعذر تسجيل الدخول بالمحفظة: '+e.message;return false}
+}
+
 async function refreshAccount(){
  try{
   const r=await fetch('/api/account/me',{cache:'no-store',credentials:'same-origin'}),d=await r.json();
   accountAuthenticated=!!(r.ok&&d.user&&d.user.id);
-  $('accountStatus').textContent=accountAuthenticated?'تم تسجيل الدخول: '+d.user.email+' · الإرسال الخارجي مفوض لهذه الجلسة.':'سجّل الدخول أو أنشئ حساباً قبل بث معاملة Bitcoin Mainnet.';
+  $('accountStatus').textContent=accountAuthenticated?'تم تسجيل الدخول بجلسة محفظة آمنة.':'أنشئ محفظة أو استعد محفظة لتسجيل الدخول قبل بث معاملة Bitcoin Mainnet.';
  }catch(e){accountAuthenticated=false;$('accountStatus').textContent='تعذر التحقق من الحساب: '+e.message}
- $('accountLogin').classList.toggle('hidden',accountAuthenticated);
- $('accountRegister').classList.toggle('hidden',accountAuthenticated);
- $('accountLogout').classList.toggle('hidden',!accountAuthenticated);
+ $('accountStatus').textContent=accountAuthenticated
+  ? 'تم تسجيل الدخول بجلسة محفظة آمنة.'
+  : 'أنشئ محفظة جديدة أو استعد محفظة موجودة لتسجيل الدخول.';
+ await loadCrossChainOrders();
+ await loadNativeDepositAddresses();
  return accountAuthenticated;
 }
-async function accountAction(path){
- const email=$('accountEmail').value.trim(),password=$('accountPassword').value;
- $('accountStatus').textContent='جارٍ التحقق من بيانات الحساب…';
+async function loadCrossChainOrders(){
+ const box=$('crossChainOrders'),status=$('crossChainStatus');
+ if(!accountAuthenticated){box.textContent='سجّل الدخول لعرض الطلبات المرتبطة بحسابك.';return}
+ status.textContent='جارٍ تحميل سجل الطلبات…';
  try{
-  const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
-  const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر إتمام طلب الحساب');
-  $('accountPassword').value='';await refreshAccount();await refreshBitcoinMainnet();
- }catch(e){$('accountStatus').textContent=e.message}
+  const r=await fetch('/api/account/cross-chain-deposits',{cache:'no-store',credentials:'same-origin'});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تحميل سجل الطلبات');
+  box.replaceChildren();
+  if(!Array.isArray(d.orders)||!d.orders.length){box.textContent='لا توجد طلبات قفل وتحويل مسجلة لهذا الحساب.';status.textContent='تم التحديث.';return}
+  for(const order of d.orders){
+   const row=document.createElement('div');row.className='assetrow';
+   const left=document.createElement('div'),right=document.createElement('div');
+   const title=document.createElement('b');title.textContent=(Number(order.source_amount_sats)/1e8).toFixed(8)+' BTC → '+order.target_symbol+' · BNB Mainnet';
+   const meta=document.createElement('small');meta.textContent='الحالة: '+order.status+' · التأكيدات: '+order.native_confirmations+'/'+order.native_required_confirmations+' · '+(order.native_txid||'بانتظار الإيداع');
+   left.append(title,document.createElement('br'),meta);
+   const approval=document.createElement('small');approval.textContent=order.manual_approved?'تم تسجيل موافقة يدوية':'لم تتم الموافقة اليدوية';
+   right.append(approval);
+   if(order.status==='native_confirmed'&&!order.manual_approved){
+    const approve=document.createElement('button');approve.type='button';approve.className='btn secondary';approve.textContent='تأكيد موافقتي على هذا الطلب';
+    approve.onclick=async()=>{
+     if(!window.confirm('هل تؤكد موافقتك على هذا الطلب المحدد؟ لن يتم إرسال أي عملة إلى BNB بمجرد الموافقة.')){
+      return;
+     }
+     approve.disabled=true;status.textContent='جارٍ تسجيل الموافقة اليدوية…';
+     try{
+      const response=await fetch('/api/account/cross-chain-deposits/'+encodeURIComponent(order.id)+'/approve',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({confirm:true})});
+      const result=await response.json();if(!response.ok)throw Error(result.error||'تعذر تسجيل الموافقة');
+      status.textContent=result.settlementEnqueued===false?'سُجلت الموافقة. لم تُنشأ مهمة دفع ولم تُبث معاملة.':'تم التحديث.';
+      await loadCrossChainOrders();
+     }catch(error){status.textContent='فشل تسجيل الموافقة: '+error.message;approve.disabled=false}
+    };
+    right.append(document.createElement('br'),approve);
+   }
+   if(order.bnb_tx_hash){const tx=document.createElement('small');tx.textContent=' · BNB TX: '+order.bnb_tx_hash.slice(0,14)+'…';right.append(tx)}
+   row.append(left,right);box.append(row);
+  }
+  status.textContent='تم تحميل '+d.orders.length+' طلباً.';
+ }catch(e){status.textContent='تعذر تحميل السجل: '+e.message;box.textContent='لا يمكن عرض الطلبات حالياً.'}
 }
-$('accountLogin').onclick=()=>accountAction('/api/account/login');
-$('accountRegister').onclick=()=>accountAction('/api/account/register');
-$('accountLogout').onclick=async()=>{
- try{const r=await fetch('/api/account/logout',{method:'POST',credentials:'same-origin'});if(!r.ok)throw Error('تعذر تسجيل الخروج');await refreshAccount();await refreshBitcoinMainnet()}catch(e){$('accountStatus').textContent=e.message}
-};
+
+async function createCrossChainOrder(){
+ const status=$('crossChainStatus'),result=$('crossChainQuoteResult'),button=$('createCrossChainOrder');
+ if(!accountAuthenticated){status.textContent='سجّل الدخول أولاً.';return}
+ const payload={
+  sourceAmount:$('crossChainAmount').value.trim(),
+  receiveAsset:$('crossChainReceiveAsset').value,
+  recipientAddress:$('crossChainRecipient').value.trim(),
+  sourceAddress:$('crossChainSourceAddress').value
+ };
+ if(!payload.sourceAmount||!payload.sourceAddress||!payload.recipientAddress){status.textContent='أدخل الكمية وعنوان المصدر وعنوان الاستلام.';return}
+ button.disabled=true;status.textContent='جارٍ التحقق من عقد BNB Mainnet وإنشاء سجل الطلب…';result.textContent='';
+ try{
+  const r=await fetch('/api/account/cross-chain-deposits',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error||'تعذر إنشاء الطلب');
+  result.textContent='رقم الطلب: '+d.order.id+' · الناتج المتوقع: '+d.quote.destination.amount+' '+d.quote.destination.symbol+' · صلاحية العرض حتى '+new Date(d.order.quote_valid_until).toLocaleString()+' · كتلة BNB: '+d.order.quote_block_number+'. لم يتم قفل أي رصيد ولم يتم إرسال أي معاملة. '+(d.instructions?.reason||'');
+  status.textContent='تم إنشاء سجل الطلب فقط. تعليمات الإيداع والدفع ما زالت معطلة حتى التحقق من العقد والاحتياطي.';
+  await loadCrossChainOrders();
+ }catch(e){status.textContent=e.message;result.textContent='لم يتم إنشاء طلب أو قفل أموال.'}
+ finally{button.disabled=false}
+}
+async function loadNativeDepositAddresses(){
+ const box=$('nativeDepositAddresses');
+ if(!accountAuthenticated){box.textContent='سجّل الدخول لربط عنوان المحفظة.';return}
+ try{
+  const r=await fetch('/api/account/native-btc-deposit-addresses',{cache:'no-store',credentials:'same-origin'});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تحميل عناوين الإيداع');
+  box.replaceChildren();
+  const sourceSelect=$('crossChainSourceAddress');sourceSelect.replaceChildren();
+  const registerButton=$('registerNativeDepositAddress');
+  if(d.enabled===false){
+   box.textContent=d.warning||'إيداعات BTC معطلة مؤقتاً حتى اكتمال التحقق من عناوين V31.';
+   sourceSelect.disabled=true;
+   sourceSelect.add(new Option('إيداع BTC غير متاح حالياً',''));
+   if(registerButton){registerButton.disabled=true;registerButton.textContent='إيداع BTC غير متاح حالياً'}
+   return
+  }
+  sourceSelect.disabled=false;
+  if(registerButton){registerButton.disabled=false;registerButton.textContent='تسجيل عنوان الإيداع'}
+  if(!Array.isArray(d.addresses)||!d.addresses.length){
+   box.textContent='لا يوجد عنوان محفظة مسجل لهذا الحساب.';
+   sourceSelect.add(new Option('سجّل عنوان المحفظة أولاً',''));return
+  }
+  for(const item of d.addresses){
+   const line=document.createElement('div');line.className='assetrow';
+   const label=document.createElement('b');label.textContent='Bitcoin Mainnet V31 · '+item.network_id;
+   const value=document.createElement('code');value.textContent=item.address;value.className='addr';
+   line.append(label,value);box.append(line);
+   sourceSelect.add(new Option(item.address,item.address));
+  }
+ }catch(e){box.textContent='تعذر تحميل العناوين: '+e.message}
+}
+async function registerNativeDepositAddress(){
+ const button=$('registerNativeDepositAddress'),status=$('crossChainStatus');
+ if(!accountAuthenticated){status.textContent='سجّل الدخول أولاً.';return}
+ if(!keyPair||!publicBytes||!address){status.textContent='افتح محفظتك وأنشئها أو استعدها أولاً؛ المفتاح الخاص لا يغادر المتصفح.';return}
+ button.disabled=true;status.textContent='جارٍ طلب تحدٍّ آمن لتوقيع عنوان المحفظة…';
+ try{
+  const challengeResponse=await fetch('/api/account/native-btc-deposit-addresses/challenge',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});
+  const challenge=await challengeResponse.json();if(!challengeResponse.ok)throw Error(challenge.error||'تعذر إنشاء تحدي إثبات الملكية');
+  if(challenge.networkId!=='btc-mainnet-v10'||typeof challenge.nonce!=='string')throw Error('هوية الشبكة أو التحدي غير صالح');
+  const meResponse=await fetch('/api/account/me',{credentials:'same-origin',cache:'no-store'}),me=await meResponse.json();
+  if(!meResponse.ok||!me.user?.id)throw Error('انتهت جلسة الحساب؛ سجّل الدخول مجدداً');
+  const message='BTC-NATIVE-DEPOSIT-ADDRESS-V1|'+me.user.id+'|'+challenge.nonce+'|'+address;
+  const signature=new Uint8Array(await crypto.subtle.sign({name:'Ed25519'},keyPair.privateKey,enc.encode(message)));
+  const response=await fetch('/api/account/native-btc-deposit-addresses/register',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({nonce:challenge.nonce,address,public_key:hex(publicBytes),signature:hex(signature)})});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'تعذر تسجيل عنوان الإيداع');
+  status.textContent='تم إثبات ملكية العنوان وتسجيله لحسابك على شبكة BTC Mainnet V31. لم يتم إنشاء طلب قفل أو نقل أي أموال.';
+  await loadNativeDepositAddresses();
+ }catch(e){status.textContent='تعذر تسجيل العنوان: '+e.message}
+ finally{button.disabled=false}
+}
+$('registerNativeDepositAddress').onclick=registerNativeDepositAddress;
+$('createCrossChainOrder').onclick=createCrossChainOrder;
+$('crossChainRefresh').onclick=loadCrossChainOrders;
 async function refreshBitcoinMainnet(){const state=$('bitcoinMainnetState'),button=$('bitcoinBroadcast');button.disabled=true;try{const r=await fetch('/api/v1/bitcoin/mainnet/status',{cache:'no-store'}),raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d={error:raw}}if(!r.ok)throw Error(d.error||'تعذر فحص Bitcoin Mainnet RPC');const verified=d.network==='main'&&d.synced===true&&d.mode==='read_only'&&d.genesis_hash==='000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f';button.disabled=!verified||!accountAuthenticated;state.textContent=verified?(accountAuthenticated?'تم التحقق من Bitcoin Mainnet · الارتفاع '+d.blocks+' · الجلسة مصادق عليها. يسمح فقط ببث معاملة خارجية موقعة مسبقاً.':'تم التحقق من Bitcoin Mainnet · الارتفاع '+d.blocks+' · سجّل الدخول لتفعيل البث. لا يوجد إنشاء أو توقيع أو سحب من احتياطي الشبكة.'):'اتصال Bitcoin Mainnet غير جاهز أو لم تُثبت هوية الشبكة؛ البث معطل.';}catch(e){button.disabled=true;state.textContent='فشل فحص Bitcoin Mainnet: '+e.message+' · لن يُسمح بالبث حتى نجاح التحقق.'}}
 $('bitcoinBroadcast').onclick=async()=>{const button=$('bitcoinBroadcast'),status=$('bitcoinBroadcastStatus');button.disabled=true;status.textContent='جارٍ التحقق من شبكة Bitcoin Mainnet وبث المعاملة…';try{const raw=$('bitcoinRawTx').value.trim();if(!/^(?:[0-9a-fA-F]{2})+$/.test(raw)||raw.length>800000)throw Error('أدخل معاملة خام موقّعة بصيغة Hex صحيحة، وبحد أقصى 400 KB.');if(!accountAuthenticated)throw Error('سجّل الدخول أولاً قبل بث معاملة Bitcoin Mainnet.');const r=await fetch('/api/v1/bitcoin/mainnet/broadcast',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({raw_tx_hex:raw})});const response=await r.text();let d;try{d=JSON.parse(response)}catch{d={error:response}}if(!r.ok)throw Error(d.error||'رفضت عقدة Bitcoin المعاملة');status.textContent='قبلت عقدة Bitcoin Mainnet بث المعاملة. TXID: '+d.txid;$('bitcoinRawTx').value='';await refreshBitcoinMainnet()}catch(e){status.textContent='لم يتم البث: '+e.message;await refreshBitcoinMainnet()}finally{button.disabled=false;await refreshBitcoinMainnet()}};
 $('bitcoinStatusRefresh').onclick=refreshBitcoinMainnet;
 $('sendNetwork').onchange=()=>{const bitcoin=$('sendNetwork').value==='bitcoin';$('nativeSendCard').classList.toggle('hidden',bitcoin);$('bitcoinSendCard').classList.toggle('hidden',!bitcoin);$('networkNotice').textContent=bitcoin?'تنبيه: هذا الخيار يبث معاملة BTC أصلية موقعة مسبقاً من محفظة Bitcoin خارجية. لا يحوّل رصيد عملة Bitcoin Mainnet الأصلية ولا يسحب منه.':'سيتم إرسال العملة الأصلية على شبكة BTC المستقلة المعتمدة. استخدم عنوان Binance المخصص لهذه الشبكة فقط.';};
 function show(){ $('setup').classList.add('hidden');$('wallet').classList.remove('hidden');$('address').textContent=address;refresh();refreshMining();refreshBitcoinMainnet();if(refreshTimer)clearInterval(refreshTimer);if(historyRefreshTimer)clearInterval(historyRefreshTimer);refreshTimer=setInterval(()=>{if(keyPair&&address&&!document.hidden){refresh();refreshMining()}},2500);historyRefreshTimer=setInterval(()=>{if(keyPair&&address&&!document.hidden)loadHistory()},15000) }
 async function backupDownload(obj){const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='btc-wallet-backup.json';a.click();URL.revokeObjectURL(u)}
-$('create').onclick=async()=>{const btn=$('create');btn.disabled=true;try{if(!crypto.subtle)throw Error('يلزم فتح الموقع عبر HTTPS لإنشاء مفاتيح آمنة.');keyPair=await crypto.subtle.generateKey({name:'Ed25519'},true,['sign','verify']);const priv=await crypto.subtle.exportKey('pkcs8',keyPair.privateKey);publicBytes=new Uint8Array(await crypto.subtle.exportKey('raw',keyPair.publicKey));privateSeed=new Uint8Array(priv).slice(-32);address=await addressFrom(publicBytes);$('setupStatus').textContent='تم إنشاء محفظتك بنجاح. عنوانك جاهز؛ أنشئ نسخة احتياطية مشفرة من قسم النسخة الاحتياطية.';show()}catch(e){$('setupStatus').textContent='تعذر إنشاء المحفظة: '+e.message;btn.disabled=false}};
-$('import').onclick=async()=>{try{const f=$('backupFile').files[0],pass=$('importPassword').value;if(!f)throw Error('اختر ملف النسخة الاحتياطية.');const o=JSON.parse(await f.text());if(o.format!=='btc-wallet-backup-v1')throw Error('صيغة النسخة غير معروفة.');const k=await derive(pass,unb64(o.salt)),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},k,unb64(o.ciphertext)),v=JSON.parse(dec.decode(plain));const seed=unb64(v.privateKey),pub=unb64(v.publicKey);const pkcs8=new Uint8Array(48);pkcs8.set([48,46,2,1,0,48,5,6,3,43,101,112,4,34,4,32]);pkcs8.set(seed,16);const privateKey=await crypto.subtle.importKey('pkcs8',pkcs8,{name:'Ed25519'},true,['sign']),publicKey=await crypto.subtle.importKey('raw',pub,{name:'Ed25519'},true,['verify']);keyPair={privateKey,publicKey};privateSeed=seed;publicBytes=pub;address=await addressFrom(pub);show()}catch(e){$('setupStatus').textContent='تعذر الاستيراد: '+e.message}};
+$('create').onclick=async()=>{const btn=$('create');btn.disabled=true;try{if(!crypto.subtle)throw Error('يلزم فتح الموقع عبر HTTPS لإنشاء مفاتيح آمنة.');keyPair=await crypto.subtle.generateKey({name:'Ed25519'},true,['sign','verify']);const priv=await crypto.subtle.exportKey('pkcs8',keyPair.privateKey);publicBytes=new Uint8Array(await crypto.subtle.exportKey('raw',keyPair.publicKey));privateSeed=new Uint8Array(priv).slice(-32);address=await addressFrom(publicBytes);$('setupStatus').textContent='تم إنشاء محفظتك. جارٍ تسجيل الدخول بها وإنشاء حساب المحفظة الآمن…';show();await loginWithImportedWallet()}catch(e){$('setupStatus').textContent='تعذر إنشاء المحفظة: '+e.message;btn.disabled=false}};
+$('import').onclick=async()=>{const button=$('import');button.disabled=true;try{const f=$('backupFile').files[0],pass=$('importPassword').value;if(!f)throw Error('اختر ملف النسخة الاحتياطية.');const o=JSON.parse(await f.text());if(o.format!=='btc-wallet-backup-v1')throw Error('صيغة النسخة غير معروفة.');const k=await derive(pass,unb64(o.salt)),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},k,unb64(o.ciphertext)),v=JSON.parse(dec.decode(plain));const seed=unb64(v.privateKey),pub=unb64(v.publicKey);const pkcs8=new Uint8Array(48);pkcs8.set([48,46,2,1,0,48,5,6,3,43,101,112,4,34,4,32]);pkcs8.set(seed,16);const privateKey=await crypto.subtle.importKey('pkcs8',pkcs8,{name:'Ed25519'},true,['sign']),publicKey=await crypto.subtle.importKey('raw',pub,{name:'Ed25519'},true,['verify']);keyPair={privateKey,publicKey};privateSeed=seed;publicBytes=pub;address=await addressFrom(pub);$('importPassword').value='';show();await loginWithImportedWallet();}catch(e){$('setupStatus').textContent='تعذر الاستيراد: '+e.message}finally{button.disabled=false}};
 async function loadHistory(){const box=$('history');try{const r=await fetch('/api/v1/wallet/history?address='+encodeURIComponent(address),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'تعذر جلب السجل');if(!d.transactions.length){box.textContent='لا توجد معاملات لهذا العنوان.';return}box.replaceChildren();for(const tx of d.transactions){const row=document.createElement('div');row.className='assetrow';const left=document.createElement('div'),right=document.createElement('div');const id=document.createElement('div');id.textContent=tx.txid.slice(0,16)+'…';id.title=tx.txid;const status=document.createElement('small');status.textContent=tx.status==='pending'?'معلقة في Mempool':'مؤكدة · '+tx.confirmations+' تأكيد';left.append(id,status);right.textContent=((tx.received_satoshi-tx.sent_satoshi)/1e8).toFixed(8)+' BTC';row.append(left,right);box.append(row)}}catch(e){box.textContent='تعذر تحميل السجل: '+e.message}}
 async function refresh(){const status=$('balanceStatus'),btn=$('refresh');if(!address){status.textContent='أنشئ المحفظة أو استوردها أولاً.';return}if(balanceRefreshInFlight)return;balanceRefreshInFlight=true;if(btn)btn.disabled=true;status.textContent='جارٍ الاتصال بالعقدة وقراءة الرصيد…';try{const r=await fetch('/api/v1/wallet/balance?address='+encodeURIComponent(address),{method:'GET',cache:'no-store',headers:{'accept':'application/json'}});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw Error('استجابة العقدة ليست JSON صالحاً (HTTP '+r.status+').')}if(!r.ok)throw Error(d.error||d.message||('فشل طلب الرصيد (HTTP '+r.status+').'));if(d.address!==address)throw Error('العقدة أعادت بيانات لعنوان محفظة مختلف.');if(!Number.isFinite(Number(d.balance_satoshi))||!Number.isFinite(Number(d.spendable_balance_satoshi))||!Number.isFinite(Number(d.height)))throw Error('استجابة الرصيد ناقصة أو غير متوافقة مع المحفظة.');$('balance').textContent=(Number(d.projected_balance_satoshi??d.balance_satoshi)/1e8).toFixed(8)+' BTC';$('confirmedBalance').textContent='الرصيد المؤكد في الكتل: '+(Number(d.confirmed_balance_satoshi??d.balance_satoshi)/1e8).toFixed(8)+' BTC';$('height').textContent='المتاح للإرسال بعد حجز المدخلات المعلّقة: '+(Number(d.spendable_balance_satoshi)/1e8).toFixed(8)+' BTC · ارتفاع العقدة: '+d.height+' · نضج مكافأة التعدين: '+d.coinbase_maturity+' كتلة';const pendingOut=Number(d.pending_spent_satoshi||0)/1e8,pendingIn=Number(d.pending_received_satoshi||0)/1e8;$('pendingInfo').textContent=(pendingOut||pendingIn)?'تغيّر غير مؤكد في Mempool — مدخلات محجوزة: '+pendingOut.toFixed(8)+' BTC · وارد غير مؤكد: '+pendingIn.toFixed(8)+' BTC. الرصيد المعروض تقديري حتى تأكيد الكتلة.':'';status.textContent='تم تحديث الرصيد بنجاح · '+new Date().toLocaleTimeString();await loadHistory()}catch(e){$('balance').textContent='غير متاح';$('height').textContent='تعذر قراءة بيانات الرصيد.';status.textContent='خطأ في تحديث الرصيد: '+(e&&e.message?e.message:'خطأ غير معروف') }finally{balanceRefreshInFlight=false;if(btn)btn.disabled=false}}
 $('send').onclick=async()=>{const btn=$('send');btn.disabled=true;$('sendStatus').textContent='جارٍ بناء المعاملة وتوقيعها محلياً…';try{if(!keyPair)throw Error('المحفظة مقفلة.');const to=$('toAddress').value.trim();if(!to)throw Error('أدخل عنوان المستلم. لا نتحقق من ملكية العنوان أو مكان إنشائه؛ العقدة تتحقق فقط من توافق صيغة الوجهة مع شبكة BTC الأصلية.');const amount=satoshis($('sendAmount').value),fee=1000n;if(amount+fee>2100000000000000n)throw Error('المبلغ والرسوم يتجاوزان الحد.');const tx=await buildSignedTransaction(to,amount,fee);const r=await fetch('/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(tx)});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d={error:raw}}if(!r.ok)throw Error(d.error||'رفضت العقدة المعاملة');$('sendStatus').textContent='قُبلت المعاملة في ذاكرة العقدة المحلية فقط، ولم تحصل بعد على تأكيد كتلة. TXID: '+d.txid;await refresh()}catch(e){$('sendStatus').textContent='لم يتم الإرسال: '+e.message}finally{btn.disabled=false}};
+let preparedPancakePairTx=null,connectedBnbProvider=null,connectedBnbAccount=null;
+const EXPECTED_BNB_SIGNER='0x7E53aDF2E42C64ea88daee2C9b721Ab19d6c1Cf3';
+const PAIR_PRESETS={
+ BTC_WBNB:['0x5542ba9116f2888615be7be1f082d712896ef047','0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c'],
+ BTC_USDT:['0x5542ba9116f2888615be7be1f082d712896ef047','0x55d398326f99059fF775485246999027B3197955'],
+ BTCB_WBNB:['0x7130d2a12b9bcbfae4f2634d864A1Ee1Ce3Ead9c','0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c'],
+ BTCB_USDT:['0x7130d2a12b9bcbfae4f2634d864A1Ee1Ce3Ead9c','0x55d398326f99059fF775485246999027B3197955']
+};
+$('pairPreset').onchange=()=>{
+ const pair=PAIR_PRESETS[$('pairPreset').value];if(!pair)return;
+ $('pairTokenA').value=pair[0];$('pairTokenB').value=pair[1];
+ preparedPancakePairTx=null;$('signPair').disabled=true;
+ $('pairStatus').textContent='تم اختيار الزوج. افحصه لمعرفة ما إذا كان موجوداً.';
+};
+for(const id of ['pairTokenA','pairTokenB'])$(id).addEventListener('input',()=>{
+ preparedPancakePairTx=null;$('signPair').disabled=true;
+});
+const announcedEvmProviders=[];
+window.addEventListener('eip6963:announceProvider',event=>{
+ const detail=event.detail;
+ if(detail?.provider&&!announcedEvmProviders.some(item=>item.provider===detail.provider))announcedEvmProviders.push(detail);
+});
+function classifyEvmProvider(provider,name='',rdns=''){
+ const id=String(rdns||'').toLowerCase(),label=String(name||'').toLowerCase();
+ if(id.includes('metamask')||label.includes('metamask')||provider?.isMetaMask&&!provider?.isTrust) return 'metamask';
+ if(id.includes('trustwallet')||id.includes('trust.wallet')||label.includes('trust wallet')||provider?.isTrust) return 'trustwallet';
+ if(id.includes('binance')||label.includes('binance')||provider===window.BinanceChain) return 'binance';
+ return 'unknown';
+}
+async function getEvmProvider(preference='auto'){
+ window.dispatchEvent(new Event('eip6963:requestProvider'));
+ await new Promise(resolve=>setTimeout(resolve,500));
+ const tagged=[
+  ...announcedEvmProviders.map(item=>({provider:item.provider,name:item.info?.name||'',rdns:item.info?.rdns||''})),
+  ...(window.ethereum?.providers||[]).map(provider=>({provider,name:provider===window.BinanceChain?'Binance Web3 Wallet':'',rdns:''})),
+  {provider:window.ethereum,name:'',rdns:''},
+  {provider:window.trustwallet?.ethereum,name:'Trust Wallet',rdns:'com.trustwallet.app'},
+  {provider:window.BinanceChain,name:'Binance Web3 Wallet',rdns:'com.binance.wallet'}
+ ];
+ const unique=tagged.filter((item,index,all)=>item.provider&&typeof item.provider.request==='function'&&all.findIndex(other=>other.provider===item.provider)===index)
+  .map(item=>({...item,kind:classifyEvmProvider(item.provider,item.name,item.rdns)}));
+ let selected=preference==='auto'?unique.filter(item=>item.kind!=='unknown'):unique.filter(item=>item.kind===preference);
+ if(preference==='auto'&&selected.length>1){
+  const preferred=selected.find(item=>item.kind==='metamask')||selected.find(item=>item.kind==='trustwallet')||selected.find(item=>item.kind==='binance');
+  if(preferred)selected=[preferred];
+ }
+ if(selected.length===0){
+  if(preference!=='auto')throw Error('لم يتم العثور على '+({metamask:'MetaMask',trustwallet:'Trust Wallet',binance:'Binance Web3 Wallet'}[preference]||'المحفظة المحددة')+'. افتح الموقع من متصفح DApps الخاص بالمحفظة أو ثبّت الإضافة.');
+  if(unique.length===1)selected=unique;
+  else throw Error('لم يتم اكتشاف محفظة متوافقة. افتح الموقع داخل متصفح MetaMask أو Trust Wallet أو Binance Web3 Wallet.');
+ }
+ const chosen=selected[0];
+ const names={metamask:'MetaMask',trustwallet:'Trust Wallet',binance:'Binance Web3 Wallet',unknown:'EVM Wallet'};
+ return {provider:chosen.provider,name:names[chosen.kind]||chosen.name||'EVM Wallet'};
+}
+$('connectBnbWallet').onclick=async()=>{
+ const button=$('connectBnbWallet'),status=$('bnbConnectionStatus');button.disabled=true;
+ try{
+  const selected=await getEvmProvider($('bnbWalletProvider').value);
+  const provider=selected.provider;
+  const accounts=await provider.request({method:'eth_requestAccounts'});
+  if(!accounts?.[0])throw Error('لم تمنح المحفظة إذن الوصول إلى الحساب.');
+  await ensureBnbMainnet(provider);
+  const chainId=await provider.request({method:'eth_chainId'});
+  if(BigInt(chainId)!==56n)throw Error('تعذر التحقق من BNB Smart Chain Mainnet (Chain ID 56).');
+  connectedBnbProvider=provider;connectedBnbAccount=accounts[0];
+  preparedPancakePairTx=null;$('signPair').disabled=true;
+  status.textContent='متصلة عبر '+selected.name+' · '+connectedBnbAccount+' · BNB Mainnet (Chain ID 56).';
+  if(provider.on&&!provider.__btcWalletEventsBound){
+   provider.on('accountsChanged',accountsNow=>{
+    connectedBnbAccount=accountsNow?.[0]||null;preparedPancakePairTx=null;$('signPair').disabled=true;
+    status.textContent=connectedBnbAccount?'تغيّر الحساب في '+selected.name+' · '+connectedBnbAccount+' · أعد فحص الزوج.':'تم فصل المحفظة.';
+   });
+   provider.on('chainChanged',chainNow=>{
+    preparedPancakePairTx=null;$('signPair').disabled=true;
+    if(String(chainNow).toLowerCase()==='0x38')status.textContent='المحفظة متصلة على BNB Mainnet (56). أعد فحص الزوج.';
+    else{connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='تم تغيير الشبكة؛ التداول والتوقيع معطلان حتى العودة إلى BNB Mainnet (56).';}
+   });
+   provider.on('disconnect',()=>{
+    connectedBnbProvider=null;connectedBnbAccount=null;preparedPancakePairTx=null;$('signPair').disabled=true;
+    status.textContent='تم فصل المحفظة.';
+   });
+   provider.__btcWalletEventsBound=true;
+  }
+ }catch(error){connectedBnbProvider=null;connectedBnbAccount=null;status.textContent='فشل ربط المحفظة: '+(error?.message||error);}
+ finally{button.disabled=false;}
+};
+async function ensureBnbMainnet(provider){
+ let chainId=await provider.request({method:'eth_chainId'});
+ if(BigInt(chainId)===56n)return chainId;
+ try{
+  await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
+ }catch(error){
+  if(error?.code!==4902)throw new Error('تعذر تحويل المحفظة إلى BNB Mainnet: '+(error?.message||error));
+  await provider.request({method:'wallet_addEthereumChain',params:[{chainId:'0x38',chainName:'BNB Smart Chain Mainnet',nativeCurrency:{name:'BNB',symbol:'BNB',decimals:18},rpcUrls:['https://bsc-dataseed.binance.org/'],blockExplorerUrls:['https://bscscan.com/']}]});
+  await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]});
+ }
+ chainId=await provider.request({method:'eth_chainId'});
+ if(BigInt(chainId)!==56n)throw new Error('المحفظة لم تنتقل إلى BNB Mainnet؛ Chain ID الحالي: '+chainId);
+ return chainId;
+}
+$('preparePair').onclick=async()=>{
+ const prepare=$('preparePair'),sign=$('signPair'),status=$('pairStatus'),preview=$('pairTxPreview');
+ prepare.disabled=true;sign.disabled=true;preparedPancakePairTx=null;preview.classList.add('hidden');
+ try{
+  const provider=connectedBnbProvider;
+  if(!provider||!connectedBnbAccount)throw Error('اضغط «Connect Wallet» أولاً ووافق على الاتصال.');
+  const accounts=await provider.request({method:'eth_accounts'}),walletAddress=accounts?.[0];
+  if(!walletAddress)throw Error('انقطع اتصال المحفظة؛ أعد ربطها.');
+  if(walletAddress.toLowerCase()!==connectedBnbAccount.toLowerCase())throw Error('تغيّر الحساب المتصل؛ أعد ربط المحفظة.');
+  if(walletAddress.toLowerCase()!==EXPECTED_BNB_SIGNER.toLowerCase())throw Error('الحساب المتصل لا يطابق عنوان التوقيع المحدد: '+EXPECTED_BNB_SIGNER);
+  const verifiedChainId=await provider.request({method:'eth_chainId'});
+  if(BigInt(verifiedChainId)!==56n)throw Error('المحفظة ليست على BNB Mainnet. غيّر الشبكة من داخل المحفظة ثم أعد الربط.');
+  const response=await fetch('/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({tokenA:$('pairTokenA').value.trim(),tokenB:$('pairTokenB').value.trim(),walletAddress})});
+  const result=await response.json().catch(()=>{throw Error('استجابة خادم تجهيز الزوج ليست JSON صالحاً.')});
+  if(!response.ok)throw Error(result.error||('تعذر تجهيز المعاملة (HTTP '+response.status+').'));
+  if(result.alreadyExists&&result.existingPair){
+   preparedPancakePairTx=null;sign.disabled=true;
+   preview.textContent='Pair موجود بالفعل على PancakeSwap V2.\nPair address: '+result.existingPair+'\nChecked block: '+result.checkedAtBlock;
+   preview.classList.remove('hidden');
+   status.textContent='هذا الزوج موجود بالفعل؛ لن نرسل createPair مكررة. افحص زوجاً آخر أو انتقل للتحقق من السيولة.';
+   return;
+  }
+  preparedPancakePairTx=result.transaction;
+  preview.textContent='Factory: '+result.factory+'\nFrom: '+result.transaction.from+'\nTo: '+result.transaction.to+'\nData: '+result.transaction.data+'\nEstimated gas: '+result.estimatedGas+'\nGas limit: '+result.transaction.gas+'\nChecked block: '+result.checkedAtBlock;
+  preview.classList.remove('hidden');sign.disabled=false;
+  status.textContent='تم تجهيز معاملة غير موقعة للزوج المحدد. لا توجد إضافة سيولة أو تفعيل تداول.';
+ }catch(e){status.textContent='تعذر التجهيز: '+e.message}
+ finally{prepare.disabled=false}
+};
+$('signPair').onclick=async()=>{
+ const button=$('signPair'),status=$('pairStatus'),tx=preparedPancakePairTx;
+ if(!tx){status.textContent='جهّز المعاملة أولاً.';return}
+ const provider=connectedBnbProvider;if(!provider||!connectedBnbAccount){status.textContent='اربط محفظة Binance Web3 أولاً.';return}
+ button.disabled=true;
+ try{
+  await ensureBnbMainnet(provider);
+  const accounts=await provider.request({method:'eth_accounts'});
+  if(!accounts?.[0]||accounts[0].toLowerCase()!==tx.from.toLowerCase()||accounts[0].toLowerCase()!==connectedBnbAccount.toLowerCase())throw Error('عنوان المحفظة تغيّر؛ أعد ربطها ثم أعد فحص الزوج.');
+  const {chainId:ignoredChainId,...walletTx}=tx;
+  const txHash=await provider.request({method:'eth_sendTransaction',params:[walletTx]});
+  preparedPancakePairTx=null;button.disabled=true;
+  status.textContent='تم إرسال المعاملة من محفظتك. ننتظر تأكيد BNB Mainnet… TX: '+txHash;
+  let receipt=null;
+  for(let attempt=0;attempt<60;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   receipt=await provider.request({method:'eth_getTransactionReceipt',params:[txHash]});
+   if(receipt)break;
+  }
+  if(!receipt){status.textContent='المعاملة ما زالت بانتظار التأكيد. TX: '+txHash+' · لم نعلن إنشاء Pair بعد.';return}
+  if(String(receipt.status).toLowerCase()!=='0x1')throw Error('فشلت معاملة إنشاء Pair على BNB Mainnet. TX: '+txHash);
+  const tokenA=$('pairTokenA').value.trim().toLowerCase().replace(/^0x/,'').padStart(64,'0');
+  const tokenB=$('pairTokenB').value.trim().toLowerCase().replace(/^0x/,'').padStart(64,'0');
+  const pairResult=await provider.request({method:'eth_call',params:[{to:'0xca143ce32fe78f1f7019d7d551a6402fc5350c73',data:'0xe6a43905'+tokenA+tokenB},'latest']});
+  const pairAddress='0x'+String(pairResult).slice(-40);
+  if(!/^0x[0-9a-f]{40}$/i.test(pairAddress)||/^0x0{40}$/i.test(pairAddress))throw Error('تم تأكيد المعاملة لكن لم يُرجع Factory عنوان Pair صالحاً. TX: '+txHash);
+  status.textContent='تم تأكيد إنشاء Pair على PancakeSwap V2 · Pair: '+pairAddress+' · TX: '+txHash+' · ارتفاع الكتلة: '+BigInt(receipt.blockNumber).toString();
+ }catch(e){status.textContent='لم يتم الإرسال: '+e.message;button.disabled=false}
+};
 refreshAccount().then(()=>refreshBitcoinMainnet());
 $('refresh').onclick=refresh;$('historyRefresh').onclick=loadHistory;$('copy').onclick=async()=>{await navigator.clipboard.writeText(address);$('copy').textContent='تم النسخ'};$('exportBackup').onclick=async()=>{try{if(!keyPair||!privateSeed||!publicBytes)throw Error('المحفظة غير مفتوحة.');const pass=$('backupPassword').value;if(pass.length<12)throw Error('استخدم كلمة مرور لا تقل عن 12 حرفاً.');const bk=await makeBackup(privateSeed,publicBytes,pass);await backupDownload(bk);$('backupStatus').textContent='تم تنزيل النسخة الاحتياطية المشفرة. احفظها في مكان آمن.'}catch(e){$('backupStatus').textContent=e.message}};$('lock').onclick=()=>{keyPair=null;privateSeed=null;publicBytes=null;address='';$('wallet').classList.add('hidden');$('setup').classList.remove('hidden');$('importPassword').value='';$('backupPassword').value='';$('create').disabled=false};
 </script></body></html>

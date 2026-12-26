@@ -78,6 +78,19 @@ async function availableBalance(tx, accountId, assetId) {
   return BigInt(rows[0].balance);
 }
 
+export async function listExchangeAssets() {
+  const client = db();
+  return client`
+    SELECT id, name, symbol, network, decimals,
+      logo_url AS "logoUrl", is_native AS "isNative",
+      trading_enabled AS "tradingEnabled",
+      deposit_enabled AS "depositEnabled",
+      withdrawal_enabled AS "withdrawalEnabled"
+    FROM exchange_assets
+    ORDER BY is_native DESC, symbol ASC
+  `;
+}
+
 export async function listExchangeMarkets() {
   const client = db();
   return client`
@@ -99,7 +112,9 @@ export async function listExchangeMarketCatalog() {
       b.deposit_enabled AS base_deposit_enabled,
       q.deposit_enabled AS quote_deposit_enabled,
       b.withdrawal_enabled AS base_withdrawal_enabled,
-      q.withdrawal_enabled AS quote_withdrawal_enabled
+      q.withdrawal_enabled AS quote_withdrawal_enabled,
+      b.logo_url AS base_logo_url, q.logo_url AS quote_logo_url,
+      b.is_native AS base_is_native, q.is_native AS quote_is_native
     FROM exchange_markets m
     JOIN exchange_assets b ON b.id = m.base_asset_id
     JOIN exchange_assets q ON q.id = m.quote_asset_id
@@ -298,19 +313,22 @@ export async function listUserExchangeOrders(userId, limit = 50) {
 export async function listUserExchangeBalances(userId) {
   if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const client = db();
+  // Return the complete asset catalogue, including zero balances, so the
+  // canonical native BTC asset is visible before the first ledger posting.
+  // This is an internal exchange-ledger balance, never an on-chain wallet claim.
   return client`
     SELECT a.id AS "assetId", a.symbol, a.name,
       COALESCE(SUM(p.amount_base_units),0)::text AS "balanceBaseUnits",
       COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_available'),0)::text AS "availableBaseUnits",
       COALESCE(SUM(p.amount_base_units) FILTER (WHERE la.account_type='user_locked'),0)::text AS "lockedBaseUnits",
-      a.decimals
-    FROM ledger_accounts la
-    JOIN exchange_assets a ON a.id=la.asset_id
-    LEFT JOIN ledger_postings p ON p.account_id=la.id
-    WHERE la.owner_user_id=${userId}
+      a.decimals, a.logo_url AS "logoUrl", a.is_native AS "isNative"
+    FROM exchange_assets a
+    LEFT JOIN ledger_accounts la
+      ON la.asset_id=a.id AND la.owner_user_id=${userId}
       AND la.account_type IN ('user_available','user_locked')
-    GROUP BY a.id,a.symbol,a.name,a.decimals
-    ORDER BY a.symbol,a.id
+    LEFT JOIN ledger_postings p ON p.account_id=la.id
+    GROUP BY a.id,a.symbol,a.name,a.decimals,a.logo_url,a.is_native
+    ORDER BY a.is_native DESC,a.symbol,a.id
   `;
 }
 
@@ -356,6 +374,7 @@ export async function getExchangeHealth() {
     database: row.database_name, schema: "ready",
     trading: tradingReady ? "configured" : "disabled",
     orderEntryEnabled,
+    ammSwapEnabled: Bun.env.AMM_SWAPS_ENABLED === "true",
     activeMarkets: row.active_markets, tradingAssets: row.trading_assets,
     depositNetworks: row.deposit_networks, withdrawalNetworks: row.withdrawal_networks,
     bridgeNetworks: row.bridge_networks, activeStakingPrograms: row.active_staking_programs
