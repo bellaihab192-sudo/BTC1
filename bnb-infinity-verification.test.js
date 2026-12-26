@@ -14,16 +14,23 @@ function addressWord(value) {
   return value.toLowerCase().replace(/^0x/, "").padStart(64, "0");
 }
 
-function rpcFetch({ chainId = "0x38", block = PIN, logs = [], poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager, failedRouterGetter = null, vaultBalance = 9000000 } = {}) {
+function rpcFetch({ chainId = "0x38", logsChainId = "0x38", block = PIN, logs = [], rejectLogsAboveBlocks = Number.MAX_SAFE_INTEGER, poolKey = null, nextBin = 0, routerBinPoolManager = BNB_INFINITY_CONTRACTS.binPoolManager, failedRouterGetter = null, vaultBalance = 9000000 } = {}) {
   const calls = [];
-  const fetchImpl = async (_url, init) => {
+  const fetchImpl = async (url, init) => {
     const request = JSON.parse(init.body);
-    calls.push(request);
+    calls.push({ ...request, __url: url });
     let result;
-    if (request.method === "eth_chainId") result = chainId;
+    if (request.method === "eth_chainId") result = url === "https://logs.example" ? logsChainId : chainId;
     else if (request.method === "eth_blockNumber") result = block;
     else if (request.method === "eth_getCode") result = "0x60016000";
-    else if (request.method === "eth_getLogs") result = logs;
+    else if (request.method === "eth_getLogs") {
+      const filter = request.params[0];
+      const span = Number(BigInt(filter.toBlock) - BigInt(filter.fromBlock) + 1n);
+      if (span > rejectLogsAboveBlocks) {
+        return Response.json({ jsonrpc: "2.0", id: request.id, error: { code: -32005, message: "limit exceeded" } });
+      }
+      result = logs;
+    }
     else if (request.method === "eth_call") {
       const data = request.params[0].data.toLowerCase();
       if (data === failedRouterGetter) throw new Error("router getter reverted");
@@ -164,6 +171,35 @@ describe("BNB Mainnet PancakeSwap Infinity Bin read-only verification", () => {
     const status = await readBnbInfinityDeploymentStatus({ fetchImpl, discoveryLookbackBlocks: 100 });
     expect(status.binPoolCount).toBe(0);
     expect(status.binLiquidityVerified).toBe(false);
+  });
+
+
+  test("uses the dedicated BNB historical logs RPC and splits provider-limited ranges", async () => {
+    const { fetchImpl, calls } = rpcFetch({
+      logs: [initializeLog()], poolKey: encodedPoolKey(), rejectLogsAboveBlocks: 25
+    });
+    const status = await readBnbInfinityDeploymentStatus({
+      rpcUrl: "https://general.example",
+      logsRpcUrl: "https://logs.example",
+      fetchImpl,
+      discoveryLookbackBlocks: 100
+    });
+    expect(status.binPoolCount).toBe(1);
+    const logCalls = calls.filter(item => item.method === "eth_getLogs");
+    expect(logCalls.length).toBeGreaterThan(1);
+    expect(logCalls.every(item => item.__url === "https://logs.example")).toBe(true);
+    expect(logCalls.some(item => Number(BigInt(item.params[0].toBlock) - BigInt(item.params[0].fromBlock) + 1n) > 25)).toBe(true);
+    expect(logCalls.filter(item => Number(BigInt(item.params[0].toBlock) - BigInt(item.params[0].fromBlock) + 1n) <= 25).length).toBeGreaterThan(1);
+    expect(calls.some(item => item.method === "eth_getBlockByNumber" && item.__url === "https://general.example")).toBe(true);
+  });
+
+  test("rejects a dedicated historical logs RPC connected to the wrong chain", async () => {
+    const { fetchImpl } = rpcFetch({ logsChainId: "0x61" });
+    await expect(readBnbInfinityDeploymentStatus({
+      rpcUrl: "https://general.example",
+      logsRpcUrl: "https://logs.example",
+      fetchImpl
+    })).rejects.toThrow("historical logs RPC endpoint is not BNB Smart Chain Mainnet");
   });
 
   test("rejects a non-BNB chain", async () => {
