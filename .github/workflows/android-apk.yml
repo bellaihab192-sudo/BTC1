@@ -14,9 +14,9 @@ on:
 permissions:
   contents: read
 jobs:
-  build-debug-apk:
+  build-android-apks:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,6 +40,8 @@ jobs:
         run: gradle -p android testDebugUnitTest
       - name: Build installable debug APK
         run: gradle -p android assembleDebug
+      - name: Build release APK (unsigned unless signing is configured)
+        run: gradle -p android assembleRelease
       - name: Run Android Keystore instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -54,5 +56,12 @@ jobs:
         with:
           name: bitcoin-mainnet-android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload release APK for signing review
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitcoin-mainnet-android-release-apk
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
