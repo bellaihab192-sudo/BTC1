@@ -121,7 +121,9 @@ function hexQuantity(value) {
 
 export function shouldFallbackToGeneralLogsRpc(error, requestedEndpoint, generalEndpoint) {
   if (!requestedEndpoint || !generalEndpoint || requestedEndpoint === generalEndpoint) return false;
-  return isLogsRpcRateLimitedError(error);
+  const message = String(error?.message || error || "");
+  return isLogsRpcRateLimitedError(error) ||
+    /-32005|limit exceeded|response size|too many results/i.test(message);
 }
 
 async function fetchLogsAdaptive(filter, depth = 0) {
@@ -133,12 +135,19 @@ async function fetchLogsAdaptive(filter, depth = 0) {
     // A dedicated historical-log provider can be throttled while the general
     // BNB Mainnet RPC remains available. Retry this read-only range once there
     // before deferring the worker; never alter the persisted scan cursor here.
+    let effectiveError = error;
     if (shouldFallbackToGeneralLogsRpc(error, LOGS_RPC_URL, RPC_URL)) {
-      const fallback = await rpc("eth_getLogs", [filter], RPC_URL);
-      if (!Array.isArray(fallback)) throw new Error("BNB fallback RPC returned a non-array eth_getLogs result");
-      return fallback;
+      try {
+        const fallback = await rpc("eth_getLogs", [filter], RPC_URL);
+        if (!Array.isArray(fallback)) throw new Error("BNB fallback RPC returned a non-array eth_getLogs result");
+        return fallback;
+      } catch (fallbackError) {
+        // If the general endpoint also enforces a range limit, continue with
+        // the adaptive split below using that endpoint's error.
+        effectiveError = fallbackError;
+      }
     }
-    const message = String(error?.message || error || "");
+    const message = String(effectiveError?.message || effectiveError || "");
     const rangeLimited = /HTTP 413|(?:code\s*[:=]\s*)?-32005|limit exceeded|response size|too many results/i.test(message);
     const from = BigInt(filter.fromBlock);
     const to = BigInt(filter.toBlock);
