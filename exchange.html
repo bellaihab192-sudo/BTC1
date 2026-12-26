@@ -1097,7 +1097,7 @@ import { encodeApprove, encodeRemoveLiquidityETH, formatTokenAmount, parseTokenA
       const deadline=Math.floor(Date.now()/1000)+300;
       const data=encodeRemoveLiquidityETH({token:BTC,liquidity:plan.liquidity,amountTokenMin:plan.minBtc,amountETHMin:plan.minWbnb,recipient:account,deadline});
       await p.request({method:"eth_call",params:[{from:account,to:ROUTER,data,value:"0x0"},"latest"]});
-      const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value:"0x0"}]);
+      const gas=await p.request({method:"eth_estimateGas",params:[{from:account,to:ROUTER,data,value:"0x0"}]});
       status.textContent="اجتازت المحاكاة. راجع كمية LP والحد الأدنى من BTC وBNB ورسوم الغاز في محفظتك، ثم وافق على السحب.";
       const hash=await p.request({method:"eth_sendTransaction",params:[{from:account,to:ROUTER,data,value:"0x0",gas}]});
       prepared=null;status.textContent="أُرسلت معاملة السحب: "+hash+" · ننتظر تأكيد BNB Mainnet…";
