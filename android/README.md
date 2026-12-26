@@ -33,6 +33,14 @@ The debug APK is for direct installation/testing. A Play Store release requires 
 This is a storage primitive, not a complete wallet integration. The current WebView wallet does not yet call this class. Native derivation, transaction signing, PSBT signing, biometric/device-auth policy, and physical-device verification remain outstanding. No signing or broadcast is enabled by this change.
 
 
+## Native Ed25519 engine milestone
+
+- Added `NativeEd25519Signer.kt`, a device-process Ed25519 primitive using Bouncy Castle's lightweight API.
+- The primitive accepts a 32-byte seed, derives the 32-byte raw public key, signs caller-supplied bytes, verifies 64-byte signatures, and derives the existing `btc` + SHA-256(public key) address format.
+- Added RFC 8032 known-answer tests plus tampered-message/signature rejection tests.
+- The signer does not persist seeds and does not expose private key bytes. The caller must load seed material from `SecureSeedVault` and clear it after use.
+- This is not yet connected to the wallet WebView, does not yet replace Web Crypto, and does not authorize sending or broadcasting transactions.
+
 ## Native-chain signing compatibility checkpoint
 
 The current native BTC wallet code in `wallet.html` creates/imports an Ed25519 keypair with Web Crypto. Its native transaction signature payload is the UTF-8 encoding of `JSON.stringify({tx: unsigned, input: i})`, and each input is signed independently. The address is `btc` followed by the SHA-256 digest of the raw Ed25519 public key. This is the independent BTC network's current wallet format; it must not be replaced with Bitcoin Mainnet's secp256k1/PSBT format.
