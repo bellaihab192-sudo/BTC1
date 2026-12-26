@@ -37,7 +37,7 @@ class NativeWalletBridge(
             when (request.optString("action")) {
                 "status" -> reply(success(requestId, walletStatus()))
                 "create_wallet" -> reply(success(requestId, createWallet()))
-                "import_wallet" -> reply(success(requestId, importWallet(request)))
+                "import_backup" -> reply(success(requestId, importBackup(request.getJSONObject("backup"), request.optString("password"))))
                 "export_backup" -> authenticateUser("تأكيد تصدير نسخة احتياطية مشفرة") { authenticated, error ->
                     if (!authenticated) reply(errorReply(requestId, error))
                     else try {
@@ -84,26 +84,43 @@ class NativeWalletBridge(
         }
     }
 
-    private fun importWallet(request: JSONObject): JSONObject {
+    private fun importBackup(backup: JSONObject, password: String): JSONObject {
         check(!vault.containsSeed()) { "A native wallet already exists; export its backup or explicitly remove it first" }
-        val encodedSeed = request.getString("seed")
-        val seed = Base64.decode(encodedSeed, Base64.DEFAULT)
-        try {
-            require(seed.size == NativeEd25519Signer.SEED_SIZE) { "Imported Ed25519 seed must be 32 bytes" }
-            val publicKey = NativeEd25519Signer.publicKey(seed)
-            val expectedPublicKey = request.optString("publicKey", "")
-            if (expectedPublicKey.isNotEmpty()) {
-                require(expectedPublicKey.equals(publicKey.toHex(), ignoreCase = true)) {
-                    "Backup public key does not match its private seed"
-                }
-            }
-            vault.saveSeed(seed)
-            return JSONObject()
-                .put("hasWallet", true)
-                .put("address", NativeEd25519Signer.address(publicKey))
-                .put("publicKey", publicKey.toHex())
+        require(password.length >= 12) { "Backup password must contain at least 12 characters" }
+        require(backup.optString("format") == "btc-wallet-backup-v1") { "Unknown wallet backup format" }
+        require(backup.optString("kdf") == "PBKDF2-SHA256-310000") { "Unsupported wallet backup KDF" }
+        require(backup.optString("cipher") == "AES-256-GCM") { "Unsupported wallet backup cipher" }
+        val salt = Base64.decode(backup.getString("salt"), Base64.DEFAULT)
+        val iv = Base64.decode(backup.getString("iv"), Base64.DEFAULT)
+        val ciphertext = Base64.decode(backup.getString("ciphertext"), Base64.DEFAULT)
+        require(salt.size == 16 && iv.size == 12 && ciphertext.size > 16) { "Wallet backup data is malformed" }
+        val keyBytes = deriveBackupKey(password, salt)
+        val plaintext = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+            cipher.doFinal(ciphertext)
         } finally {
-            seed.fill(0)
+            keyBytes.fill(0)
+        }
+        try {
+            val payload = JSONObject(String(plaintext, Charsets.UTF_8))
+            val seed = Base64.decode(payload.getString("privateKey"), Base64.DEFAULT)
+            val backupPublicKey = Base64.decode(payload.getString("publicKey"), Base64.DEFAULT)
+            try {
+                require(seed.size == NativeEd25519Signer.SEED_SIZE) { "Backup Ed25519 seed must be 32 bytes" }
+                val publicKey = NativeEd25519Signer.publicKey(seed)
+                require(publicKey.contentEquals(backupPublicKey)) { "Backup public key does not match its private seed" }
+                vault.saveSeed(seed)
+                return JSONObject()
+                    .put("hasWallet", true)
+                    .put("address", NativeEd25519Signer.address(publicKey))
+                    .put("publicKey", publicKey.toHex())
+            } finally {
+                seed.fill(0)
+                backupPublicKey.fill(0)
+            }
+        } finally {
+            plaintext.fill(0)
         }
     }
 
@@ -114,12 +131,7 @@ class NativeWalletBridge(
             val publicKey = NativeEd25519Signer.publicKey(seed)
             val salt = ByteArray(16).also(SecureRandom()::nextBytes)
             val iv = ByteArray(12).also(SecureRandom()::nextBytes)
-            val spec = PBEKeySpec(password.toCharArray(), salt, BACKUP_ITERATIONS, 256)
-            val keyBytes = try {
-                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-            } finally {
-                spec.clearPassword()
-            }
+            val keyBytes = deriveBackupKey(password, salt)
             val ciphertext = try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
@@ -366,6 +378,17 @@ class NativeWalletBridge(
             }
         }
         dialog.show()
+    }
+
+    private fun deriveBackupKey(password: String, salt: ByteArray): ByteArray {
+        val passwordChars = password.toCharArray()
+        val spec = PBEKeySpec(passwordChars, salt, BACKUP_ITERATIONS, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            passwordChars.fill('\u0000')
+        }
     }
 
     private fun authenticateUser(reason: String, callback: (Boolean, String) -> Unit) {
