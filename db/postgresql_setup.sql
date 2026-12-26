@@ -47,6 +47,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/016_dex_native_reserve_backing.sql
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
+\ir ../migrations/025_native_btc_asset_branding.sql
 
 DO $$
 BEGIN
