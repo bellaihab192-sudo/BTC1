@@ -67,6 +67,7 @@ jobs:
           bun build ./pancakeswap-v2-configured-pair.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./db/migrate.js --target=bun --outdir=/tmp/exchange-ci
 
   solidity-build:
     runs-on: ubuntu-latest
