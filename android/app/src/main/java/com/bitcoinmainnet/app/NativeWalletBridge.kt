@@ -5,15 +5,15 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Base64
 import org.json.JSONObject
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
+import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -380,14 +380,28 @@ class NativeWalletBridge(
         dialog.show()
     }
 
+    /** PBKDF2-HMAC-SHA256 over UTF-8 bytes, matching Web Crypto exactly. */
     private fun deriveBackupKey(password: String, salt: ByteArray): ByteArray {
-        val passwordChars = password.toCharArray()
-        val spec = PBEKeySpec(passwordChars, salt, BACKUP_ITERATIONS, 256)
+        val passwordBytes = password.toByteArray(Charsets.UTF_8)
+        val block = salt + byteArrayOf(0, 0, 0, 1)
+        val mac = Mac.getInstance("HmacSHA256")
         return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            mac.init(SecretKeySpec(passwordBytes, "HmacSHA256"))
+            var u = mac.doFinal(block)
+            val result = u.copyOf()
+            repeat(BACKUP_ITERATIONS - 1) {
+                val nextU = mac.doFinal(u)
+                u.fill(0)
+                u = nextU
+                for (index in result.indices) {
+                    result[index] = (result[index].toInt() xor u[index].toInt()).toByte()
+                }
+            }
+            u.fill(0)
+            result
         } finally {
-            spec.clearPassword()
-            passwordChars.fill('\u0000')
+            passwordBytes.fill(0)
+            block.fill(0)
         }
     }
 
