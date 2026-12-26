@@ -1129,8 +1129,14 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
  const quoteButton=$("internalAmmQuoteButton"),executeButton=$("internalAmmExecuteButton");
  const quoteBox=$("internalAmmQuote"),executionBox=$("internalAmmExecution");
  if(!poolSelect||!assetSelect||!amount||!minOut||!quoteButton||!executeButton)return;
- let pools=[],currentQuote=null,authenticated=false;
+ let pools=[],currentQuote=null,authenticated=false,ammSwapEnabled=false;
  const read=async path=>{const r=await fetch(path,{cache:"no-store",credentials:"same-origin"});const d=await r.json();if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;};
+ function updateExecutionAvailability(){
+  executeButton.disabled=!currentQuote||!authenticated||!ammSwapEnabled||!minOut.value.trim();
+  if(!authenticated)executionBox.textContent="سجّل الدخول إلى حساب البورصة لتنفيذ مبادلة AMM.";
+  else if(!ammSwapEnabled)executionBox.textContent="عرض AMM متاح للقراءة، لكن تنفيذ المبادلات موقوف على الخادم إلى أن تكتمل مراجعة الاحتياطي والحفظ والتسوية.";
+  else executionBox.textContent="بوابة AMM مفتوحة؛ سيظل الخادم يتحقق من الأرصدة والحفظ والضمانات لكل عملية.";
+ }
  const selectedPool=()=>pools.find(p=>p.id===poolSelect.value);
  function resetQuote(){currentQuote=null;executeButton.disabled=true;minOut.value="";}
  function renderAssets(){
@@ -1167,7 +1173,7 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
    quoteBox.textContent="الناتج التقديري: "+currentQuote.amountOut+" "+outSymbol+
     " · الرسوم: "+currentQuote.feeBps+" bps · رسم الإدخال base units: "+currentQuote.feeBaseUnits+
     " · هذا سعر دفتر AMM الداخلي وليس سعر PancakeSwap.";
-   minOut.value=currentQuote.amountOut;executeButton.disabled=!authenticated;
+   minOut.value=currentQuote.amountOut;updateExecutionAvailability();
   }catch(e){quoteBox.textContent="تعذر التسعير: "+e.message;}
   finally{quoteButton.disabled=false;}
  });
@@ -1185,18 +1191,18 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
     (d.replayed?" · إعادة استجابة لطلب سابق":"");
    resetQuote();await loadPools();
   }catch(e){executionBox.textContent="لم تنفذ المبادلة: "+e.message;}
-  finally{executeButton.disabled=!currentQuote||!authenticated;}
+  finally{updateExecutionAvailability();}
  });
  for(const el of [poolSelect,assetSelect,amount])el.addEventListener("change",resetQuote);
  amount.addEventListener("input",resetQuote);
- minOut.addEventListener("input",()=>{executeButton.disabled=!currentQuote||!authenticated||!minOut.value.trim();});
+ minOut.addEventListener("input",()=>{updateExecutionAvailability();});
  poolSelect.addEventListener("change",renderAssets);
  (async()=>{
   try{await read("/api/account/me");authenticated=true;}
   catch{authenticated=false;}
-  executionBox.textContent=authenticated?
-   "الحساب مسجل الدخول. التنفيذ يبقى خاضعاً لبوابة التحقق من الاحتياطي والحفظ على الخادم.":
-   "سجّل الدخول إلى حساب البورصة لعرض إمكانية تنفيذ المبادلة.";
+  try{const health=await read("/api/v1/exchange/health");ammSwapEnabled=health.ammSwapEnabled===true;}
+  catch{ammSwapEnabled=false;}
+  updateExecutionAvailability();
   await loadPools();
  })();
 })();
