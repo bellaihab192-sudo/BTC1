@@ -15,12 +15,14 @@ class MainnetUtxoVerifierTest {
         value: Long = 150_000_000L,
         coinbase: Boolean = false,
         utxoHeight: Long = 1L,
-        assetId: String = ""
+        assetId: String = "",
+        reservePoolId: String = ""
     ): JSONObject {
         val output = JSONObject()
             .put("value", value)
             .put("address", owner)
         if (assetId.isNotEmpty()) output.put("asset_id", assetId)
+        if (reservePoolId.isNotEmpty()) output.put("liquidity_pool_id", reservePoolId)
         val utxo = JSONObject()
             .put("outpoint", JSONObject().put("txid", txid).put("index", 0))
             .put("output", output)
@@ -101,4 +103,22 @@ class MainnetUtxoVerifierTest {
             MainnetUtxoVerifier.verify(oversized, balance(), address)
         }
     }
+    @Test
+    fun acceptsCoinbaseOnlyAtTheExactMaturityBoundaryAndRejectsReserveOutputs() {
+        val mature = MainnetUtxoVerifier.verify(
+            transaction(),
+            balance(coinbase = true, utxoHeight = 51),
+            address
+        )
+        assertEquals(1_000_000L, mature.fee)
+
+        assertThrows(IllegalStateException::class.java) {
+            MainnetUtxoVerifier.verify(
+                transaction(),
+                balance(reservePoolId = "official-reserve"),
+                address
+            )
+        }
+    }
+
 }
