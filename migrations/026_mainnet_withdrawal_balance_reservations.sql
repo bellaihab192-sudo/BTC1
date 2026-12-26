@@ -36,6 +36,7 @@ DECLARE
   available_account UUID;
   locked_account UUID;
   journal_id UUID;
+  reservation_id UUID;
   available_balance NUMERIC(78,0);
   reserve_amount NUMERIC(78,0);
 BEGIN
@@ -122,8 +123,8 @@ BEGIN
   VALUES
     (req.id, req.user_id, req.asset_id, req.amount_base_units,
      req.fee_base_units, reserve_amount, journal_id)
-  RETURNING id INTO existing.id;
-  RETURN existing.id;
+  RETURNING id INTO reservation_id;
+  RETURN reservation_id;
 END;
 $$;
 
