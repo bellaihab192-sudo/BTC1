@@ -212,8 +212,10 @@ class NativeWalletBridge(
     ) {
         val txObject = request.getJSONObject("transaction")
         val transaction = parseTransaction(txObject)
+        val review = request.getJSONObject("review")
+        validateSimpleTransfer(transaction, review)
         val preview = TextView(activity).apply {
-            text = buildTransactionPreview(transaction, txObject, request.optJSONObject("review"))
+            text = buildTransactionPreview(transaction, txObject, review)
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(32, 24, 32, 24)
@@ -247,6 +249,41 @@ class NativeWalletBridge(
             },
             onCancel = { reply(errorReply(requestId, "Transaction signing rejected by user")) }
         )
+    }
+
+    private fun validateSimpleTransfer(
+        transaction: V31TransactionCodec.Transaction,
+        review: JSONObject
+    ) {
+        require(transaction.id.isEmpty()) { "Only unsigned transactions can be submitted for native review" }
+        require(transaction.coinbaseHeight == 0L) { "Coinbase transactions cannot be signed by the wallet" }
+        require(transaction.liquidityAction.isEmpty() && transaction.ammAction.isEmpty() &&
+            transaction.ammPoolId.isEmpty() && transaction.ammAsset0.isEmpty() &&
+            transaction.ammAsset1.isEmpty() && transaction.ammFeeBps == 0L &&
+            transaction.ammFeeAsset.isEmpty() && transaction.liquidityPoolId.isEmpty()
+        ) { "Native AMM and liquidity actions are not enabled in the Android signing flow yet" }
+        require(transaction.outputs.all {
+            (it.assetId.isEmpty() || it.assetId == "btc:native") &&
+                it.liquidityPoolId.isEmpty() && it.ammReservePoolId.isEmpty() && it.lpTokenPoolId.isEmpty()
+        }) { "Only ordinary native BTC outputs are enabled in this signing flow" }
+        val inputTotal = review.optString("inputTotal", "").toLongOrNull()
+            ?: error("Wallet input total is missing from transaction review")
+        val fee = review.optString("fee", "").toLongOrNull()
+            ?: error("Wallet fee is missing from transaction review")
+        require(inputTotal in 1..MAX_SUPPLY_BASE_UNITS && fee > 0) {
+            "Wallet input total or fee is outside the allowed range"
+        }
+        val outputTotal = transaction.outputs.fold(0L) { total, output ->
+            Math.addExact(total, output.value)
+        }
+        require(outputTotal in 1..MAX_SUPPLY_BASE_UNITS && inputTotal - outputTotal == fee) {
+            "Wallet-reported inputs, outputs and fee do not balance"
+        }
+        val outpoints = transaction.inputs.map { it.previous.txid + ":" + it.previous.index }
+        require(outpoints.toSet().size == outpoints.size) { "Transaction contains duplicate inputs" }
+        require(transaction.inputs.all { it.publicKey.isEmpty() && it.signature.isEmpty() }) {
+            "Only unsigned inputs can be signed by the native wallet"
+        }
     }
 
     private fun parseTransaction(value: JSONObject): V31TransactionCodec.Transaction {
@@ -302,7 +339,7 @@ class NativeWalletBridge(
     private fun buildTransactionPreview(
         transaction: V31TransactionCodec.Transaction,
         original: JSONObject,
-        review: JSONObject?
+        review: JSONObject
     ): String = buildString {
         append("الشبكة: Bitcoin Mainnet · BTC الأصلي\n")
         append("عدد المدخلات: ").append(transaction.inputs.size).append('\n')
@@ -323,8 +360,8 @@ class NativeWalletBridge(
             if (output.lpTokenPoolId.isNotEmpty()) append("رمز LP: ").append(output.lpTokenPoolId).append("\n")
             append('\n')
         }
-        val inputTotal = review?.optString("inputTotal", "")?.toLongOrNull()
-        val fee = review?.optString("fee", "")?.toLongOrNull()
+        val inputTotal = review.optString("inputTotal", "").toLongOrNull()
+        val fee = review.optString("fee", "").toLongOrNull()
         if (inputTotal != null && fee != null) {
             require(inputTotal >= outputTotal && inputTotal - outputTotal == fee) {
                 "The wallet-reported input, output and fee totals do not balance"
@@ -457,6 +494,7 @@ class NativeWalletBridge(
         const val MAX_SIGN_MESSAGE_CHARS = 16_384
         const val MAX_TX_INPUTS = 256
         const val MAX_TX_OUTPUTS = 256
+        const val MAX_SUPPLY_BASE_UNITS = 2_100_000_000_000_000L
         const val BACKUP_ITERATIONS = 310_000
     }
 }
