@@ -21,6 +21,7 @@ on:
       - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
       - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
       - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
+      - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
       - "scripts/test-mainnet-withdrawal-reservations.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -201,8 +202,7 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
-      - name: Test Mainnet withdrawal reservation idempotency and release
-        env:
+      - name: Freeze reserved Mainnet withdrawal terms\n        env:\n          PGPASSWORD: btc-ci-password\n        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql\n      - name: Test Mainnet withdrawal reservation idempotency and release\n        env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f scripts/test-mainnet-withdrawal-reservations.sql
       - uses: oven-sh/setup-bun@v2
