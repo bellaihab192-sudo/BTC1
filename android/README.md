@@ -78,3 +78,6 @@ Current native transaction-signing scope is deliberately limited to ordinary nat
 The native signing bridge rejects AMM, liquidity-pool, LP-token and other non-standard transaction metadata; those flows require a separate native review and are not signed by this release candidate.
 
 Native wallet creation and backup restoration also require a separate Android confirmation dialog before any seed is generated or imported into the Keystore vault.
+
+
+Current safety gate: `sign_transaction` is intentionally rejected in the Android bridge until native Mainnet UTXO ownership/value/fee verification is implemented and tested against the live V31 node. The Ed25519 and V31 signing primitives remain available to unit tests only; they are not exposed as a production signing capability.
