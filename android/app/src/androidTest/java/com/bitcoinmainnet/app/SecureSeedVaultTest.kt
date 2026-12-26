@@ -27,6 +27,13 @@ class SecureSeedVaultTest {
         vault.saveSeed(seed)
 
         assertTrue(vault.containsSeed())
+        val encryptedAtRest = vaultFile.readBytes()
+        assertTrue(
+            "Seed bytes must not be stored as plaintext",
+            !encryptedAtRest.toList().windowed(seed.size).any { window ->
+                window.indices.all { index -> window[index] == seed[index] }
+            }
+        )
         val restored = vault.loadSeed()
         try {
             assertArrayEquals(seed, restored)
