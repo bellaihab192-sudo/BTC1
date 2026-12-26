@@ -54,6 +54,30 @@ BEGIN
     RAISE EXCEPTION 'expected 25000 available after reservation, got %', balance;
   END IF;
 
+  -- Direct INSERT into a payout state must be rejected before a reservation exists.
+  BEGIN
+    INSERT INTO multichain_withdrawal_requests
+      (id,user_id,asset_id,network_id,destination_address,amount_base_units,
+       fee_base_units,status,idempotency_key)
+    VALUES
+      (gen_random_uuid(),test_user,'bitcoin-mainnet','bitcoin-mainnet',
+       'bc1qdirectinsert',1000,10,'broadcasting',
+       'ci-direct-' || gen_random_uuid()::text);
+    RAISE EXCEPTION 'direct broadcasting INSERT unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  -- A reserved Mainnet request cannot be relabelled onto another network.
+  BEGIN
+    UPDATE multichain_withdrawal_requests
+       SET network_id='ethereum'
+     WHERE id=request_id;
+    RAISE EXCEPTION 'Mainnet network mutation unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
   UPDATE multichain_withdrawal_requests SET status='cancelled' WHERE id=request_id;
   PERFORM release_mainnet_withdrawal_balance(request_id,'ci cancellation');
   PERFORM release_mainnet_withdrawal_balance(request_id,'repeat cancellation');
