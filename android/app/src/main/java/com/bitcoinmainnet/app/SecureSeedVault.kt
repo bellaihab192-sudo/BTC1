@@ -31,8 +31,8 @@ class SecureSeedVault(context: Context) {
     fun containsSeed(): Boolean = vaultFile.isFile && vaultFile.length() > HEADER.size + IV_SIZE
 
     /**
-     * Encrypts and stores seed material. Replacing an existing seed is rejected
-     * unless [replaceExisting] is explicitly true after user confirmation.
+     * Encrypts and stores seed material. An existing wallet is always rejected;
+     * callers must explicitly delete it after user confirmation before replacement.
      */
     @Synchronized
     fun saveSeed(seed: ByteArray) {
