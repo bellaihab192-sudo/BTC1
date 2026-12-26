@@ -19,3 +19,15 @@ gradle assembleDebug
 Output: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 The debug APK is for direct installation/testing. A Play Store release requires a separately managed release keystore and signing process; no signing key is stored in this repository.
+
+
+## Local encrypted seed vault foundation
+
+`SecureSeedVault.kt` adds an Android Keystore-backed AES-256-GCM storage primitive:
+- The AES key is generated in Android Keystore and is not exported by this class.
+- Seed bytes are encrypted before being written to the app's no-backup private directory.
+- The vault rejects accidental replacement of an existing wallet unless the caller explicitly opts in.
+- Decryption returns seed bytes only to the calling process; callers must clear the byte array after use.
+- Deletion removes both the encrypted file and its Keystore key and must only follow explicit user confirmation.
+
+This is a storage primitive, not a complete wallet integration. The current WebView wallet does not yet call this class. Native derivation, transaction signing, PSBT signing, biometric/device-auth policy, and physical-device verification remain outstanding. No signing or broadcast is enabled by this change.
