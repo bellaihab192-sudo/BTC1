@@ -1,7 +1,7 @@
 const FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
 const PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
-const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+const WBNB = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
 
 function fail(message, status = 409) {
   throw Object.assign(new Error(message), { status });
