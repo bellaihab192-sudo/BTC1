@@ -502,12 +502,3 @@ class NativeWalletBridge(
         const val BACKUP_ITERATIONS = 310_000
     }
 }
-
-private fun NativeEd25519Signer.publicKeyFromVault(vault: SecureSeedVault): ByteArray {
-    val seed = vault.loadSeed()
-    return try {
-        NativeEd25519Signer.publicKey(seed)
-    } finally {
-        seed.fill(0)
-    }
-}
