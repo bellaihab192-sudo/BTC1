@@ -1,0 +1,60 @@
+package com.bitcoinmainnet.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class SecureSeedVaultTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val vault = SecureSeedVault(context)
+    private val vaultFile = File(context.noBackupFilesDir, "wallet-seed-v1.bin")
+
+    @After
+    fun cleanUp() {
+        vault.deleteSeed()
+    }
+
+    @Test
+    fun encryptsAndRestoresSeedFromKeystore() {
+        val seed = ByteArray(32) { it.toByte() }
+
+        vault.saveSeed(seed)
+
+        assertTrue(vault.containsSeed())
+        val restored = vault.loadSeed()
+        try {
+            assertArrayEquals(seed, restored)
+        } finally {
+            restored.fill(0)
+        }
+    }
+
+    @Test
+    fun refusesToOverwriteAnExistingWallet() {
+        vault.saveSeed(ByteArray(32) { 7 })
+
+        val error = runCatching { vault.saveSeed(ByteArray(32) { 9 }) }.exceptionOrNull()
+
+        assertTrue("Expected overwrite to be rejected", error is IllegalStateException)
+        assertArrayEquals(ByteArray(32) { 7 }, vault.loadSeed().also { it.fill(0) })
+    }
+
+    @Test
+    fun rejectsModifiedCiphertext() {
+        vault.saveSeed(ByteArray(32) { 3 })
+        val payload = vaultFile.readBytes()
+        payload[payload.lastIndex] = (payload.last().toInt() xor 0x01).toByte()
+        vaultFile.writeBytes(payload)
+
+        val error = runCatching { vault.loadSeed() }.exceptionOrNull()
+
+        assertTrue("Modified ciphertext must fail GCM authentication", error != null)
+    }
+}
