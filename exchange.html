@@ -135,13 +135,13 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <label for="pancakeSwapAmount">كمية الإدخال</label>
   <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
   <label for="pancakeSwapOutput">الحصول على</label>
-  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB الرسمي (Binance-Peg)</option></select>
+  <select id="pancakeSwapOutput"><option value="BNB">BNB (العملة الأصلية)</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB الرسمي (Binance-Peg)</option></select>
   <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
   <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
   <button type="button" class="tradebtn" id="pancakeSwapExecuteButton" disabled>تنفيذ التبديل من المحفظة</button>
   <div id="pancakeSwapStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ غير متاح قبل نجاح التحقق من زوج PancakeSwap والسيولة الفعلية.</div>
-  <div class="muted" style="font-size:11px;margin-top:8px">تنفّذ هذه الصفقة على BNB Mainnet فقط، وتشمل BTC وBTCB وWBNB وUSDT. لا تُحتسب احتياطيات Bitcoin Mainnet ضمن سيولة PancakeSwap؛ يجب إثبات رصيد كل زوج على BNB نفسها قبل تفعيل التنفيذ.</div>
+  <div class="muted" style="font-size:11px;margin-top:8px">تنفّذ هذه الصفقة على BNB Mainnet فقط، وتشمل BTC وBTCB وBNB وWBNB وUSDT. اختيار BNB يفك WBNB داخل Router ويرسل BNB الأصلية إلى محفظتك؛ اختيار WBNB يستلم الرمز المغلف. لا تُحتسب احتياطيات Bitcoin Mainnet ضمن سيولة PancakeSwap؛ يجب إثبات رصيد كل زوج على BNB نفسها قبل تفعيل التنفيذ.</div>
 </section>
 </main>
 <script>
@@ -501,7 +501,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 </script>
 
 <script type="module">
-import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, encodeExactInputSwapToNative, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
   const quoteButton = $("pancakeSwapQuoteButton");
@@ -519,6 +519,7 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
     BTC: { address: btcToken, decimals: null },
     BTCB: { address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", decimals: null },
     WBNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
+    BNB: { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", decimals: 18 },
     USDT: { address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
   };
   let prepared = null;
@@ -545,7 +546,7 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
     const query = new URLSearchParams({
       amountInBaseUnits: amountBase.toString(),
       tokenIn: inputSymbol,
-      tokenOut: outputSymbol
+      tokenOut: outputSymbol === "BNB" ? "WBNB" : outputSymbol
     });
     const response = await fetch("/api/v1/exchange/aggregator/quote?" + query.toString(), { cache: "no-store" });
     const data = await response.json();
@@ -665,13 +666,19 @@ import { assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, forma
       }
       const minOut = minAmountOut(refreshed.route.amountOutBaseUnits, prepared.slippageBps);
       const deadline = Math.floor(Date.now() / 1000) + 300;
-      const calldata = encodeExactInputSwap({
+      const swapArgs = {
         amountIn: prepared.amountBase,
         amountOutMin: minOut,
         path: refreshed.route.tokenPath,
         recipient: account,
         deadline
-      });
+      };
+      const calldata = prepared.output === "BNB"
+        ? encodeExactInputSwapToNative({
+            ...swapArgs,
+            wbnb: tokens.WBNB.address
+          })
+        : encodeExactInputSwap(swapArgs);
       await walletRpc("eth_call", [{ from: account, to: router, data: calldata, value: "0x0" }, "latest"]);
       await walletRpc("eth_estimateGas", [{ from: account, to: router, data: calldata, value: "0x0" }]);
       setStatus("المحاكاة نجحت. راجع كمية الإدخال والمخرجات ورسوم الغاز في محفظتك ثم وافق لإرسال التبديل إلى PancakeSwap V2.");
