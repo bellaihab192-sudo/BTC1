@@ -1,5 +1,6 @@
 package com.bitcoinmainnet.app
 
+import android.app.Activity
 import androidx.fragment.app.FragmentActivity
 import android.content.Intent
 import android.net.Uri
