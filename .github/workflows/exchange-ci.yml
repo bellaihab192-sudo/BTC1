@@ -2,7 +2,7 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/mainnet-exchange-pancakeswap-bridge]
     paths:
       - "exchange-*.js"
       - "account-api.js"
@@ -11,6 +11,23 @@ on:
       - "withdrawal-worker.js"
       - "withdrawal-worker-policy.js"
       - "withdrawal-worker.test.js"
+      - "bnb-*-verification.js"
+      - "bnb-*-verification.test.js"
+      - "bnb-bin-pool-indexer.js"
+      - "bnb-bin-pool-indexer.test.js"
+      - "pancakeswap-v2-swap.js"
+      - "pancakeswap-v2-swap.test.js"
+      - "pancakeswap-v2-liquidity-verification.js"
+      - "pancakeswap-v2-liquidity-verification.test.js"
+      - "pancakeswap-v2-pair-creation.js"
+      - "pancakeswap-v2-pair-creation.test.js"
+      - "pancakeswap-v2-configured-pair.js"
+      - "pancakeswap-v2-configured-pair.test.js"
+      - "gross-chain-aggregator.js"
+      - "gross-chain-aggregator.test.js"
+      - "contracts/**"
+      - "test/**"
+      - "foundry.toml"
       - "server.js"
       - "package.json"
       - "bun.lock*"
@@ -28,8 +45,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install
-      - name: Run exchange and withdrawal worker unit tests
-        run: bun test exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js withdrawal-worker.test.js
+      - name: Run Exchange, BNB, aggregator and withdrawal worker tests
+        run: |
+          bun test pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js withdrawal-worker.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -37,4 +55,26 @@ jobs:
           bun build ./bitcoin-mainnet-broadcast-auth.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./pancakeswap-v2-swap.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./pancakeswap-v2-liquidity-verification.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./pancakeswap-v2-pair-creation.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./pancakeswap-v2-configured-pair.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/exchange-ci
+
+  solidity-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Compile BNB Mainnet bridge scaffold
+        run: forge build --sizes
+      - name: Run bridge contract tests
+        run: forge test -vvv
