@@ -169,3 +169,20 @@ export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOu
   }
   return quote;
 }
+
+
+export function encodeRemoveLiquidityETH({ token, liquidity, amountTokenMin, amountETHMin, recipient, deadline }) {
+  const tokenAddress = address(token, "token");
+  const liquidityAmount = BigInt(liquidity);
+  const minToken = BigInt(amountTokenMin), minEth = BigInt(amountETHMin);
+  if (liquidityAmount <= 0n || minToken < 0n || minEth < 0n) fail("invalid removal amounts");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("liquidity deadline must be in the future");
+  return "0x02751cec" +
+    addressWord(tokenAddress) +
+    word(liquidityAmount) +
+    word(minToken) +
+    word(minEth) +
+    addressWord(recipient) +
+    word(deadlineValue);
+}
