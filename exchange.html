@@ -501,7 +501,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 </script>
 
 <script type="module">
-import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
   const swapAnnouncedProviders = [];
@@ -590,9 +590,17 @@ import { assertCrossVenueLiquidityLinked, encodeApprove, encodeExactInputSwap, f
           !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
         throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
-      const directBtcBtcbSwap = new Set([inputSymbol, outputSymbol]).size === 2 &&
-        ((inputSymbol === "BTC" && outputSymbol === "BTCB") || (inputSymbol === "BTCB" && outputSymbol === "BTC")) &&
-        route.path.length === 2;
+      const directBtcBtcbSwap = (inputSymbol === "BTC" && outputSymbol === "BTCB") ||
+        (inputSymbol === "BTCB" && outputSymbol === "BTC");
+      if (directBtcBtcbSwap) {
+        assertPancakeV2PairTradable({
+          route, liquidity,
+          tokenIn: tokens[inputSymbol].address,
+          tokenOut: tokens[outputSymbol].address,
+          btcToken: tokens.BTC.address,
+          btcbToken: tokens.BTCB.address
+        });
+      }
       if (bridgeAsset === "BTC" && !directBtcBtcbSwap) {
         const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
         const linkStatus = await linkResponse.json();
