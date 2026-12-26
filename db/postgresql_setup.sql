@@ -36,6 +36,7 @@ WHERE NOT EXISTS (
 -- Seed disabled assets and market catalogue entries after base tables exist.
 -- Catalogue entries do not imply prices, liquidity, or trading permission.
 \ir ../migrations/007_exchange_market_catalog.sql
+\ir ../migrations/007a_bitcoin_mainnet_network_registry.sql
 \ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
 \ir ../migrations/009_platform_chain_deposit_tracking.sql
 \ir ../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql
@@ -84,6 +85,12 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='exchange_assets'
          AND column_name='is_native'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM exchange_networks
+       WHERE id='bitcoin-mainnet' AND family='bitcoin' AND chain_id='mainnet'
+         AND native_asset_id='bitcoin-mainnet' AND confirmations_required >= 6
+         AND withdrawal_enabled=FALSE AND bridge_enabled=FALSE
      )
      OR NOT EXISTS (
        SELECT 1 FROM exchange_assets
