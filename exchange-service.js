@@ -356,6 +356,7 @@ export async function getExchangeHealth() {
     database: row.database_name, schema: "ready",
     trading: tradingReady ? "configured" : "disabled",
     orderEntryEnabled,
+    ammSwapEnabled: Bun.env.AMM_SWAPS_ENABLED === "true",
     activeMarkets: row.active_markets, tradingAssets: row.trading_assets,
     depositNetworks: row.deposit_networks, withdrawalNetworks: row.withdrawal_networks,
     bridgeNetworks: row.bridge_networks, activeStakingPrograms: row.active_staking_programs
