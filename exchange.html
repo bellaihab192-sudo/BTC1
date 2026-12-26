@@ -119,6 +119,22 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="bnbInfinityServerStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ فحص عقود ومجمعات PancakeSwap Infinity للقراءة فقط…</div>
   <div class="muted" style="margin-top:8px;font-size:12px">نتائج Bin الحالية فحص محدود لنطاق كتل وليست دليلاً على اكتمال اكتشاف المجمعات أو صحة السعر. لا تُفعّل المبادلات أو الإيداع قبل التحقق الكامل من السيولة والاقتباس والمحاكاة.</div>
 </section>
+<section class="panel" id="internalAmmPanel" style="margin-top:14px">
+  <h2>DEX / AMM الداخلي — مجمعات بورصة الشبكة</h2>
+  <p class="muted">هذا المسار ينفذ مبادلة داخل دفتر أرصدة الحساب بعد التحقق من حفظ الأصول واحتياطي المجمع. لا يرسل معاملة إلى BNB ولا يستخدم أرصدة PancakeSwap كأنها أرصدة داخلية.</p>
+  <label for="internalAmmPool">مجمع السيولة</label>
+  <select id="internalAmmPool"><option value="">جارٍ تحميل المجمعات…</option></select>
+  <label for="internalAmmAssetIn">الأصل المدفوع</label>
+  <select id="internalAmmAssetIn" disabled><option value="">اختر المجمع أولاً</option></select>
+  <label for="internalAmmAmountIn">كمية الإدخال</label>
+  <input id="internalAmmAmountIn" inputmode="decimal" placeholder="مثال: 0.25">
+  <button type="button" class="tab active" id="internalAmmQuoteButton">احسب عرض AMM</button>
+  <div id="internalAmmQuote" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم حساب عرض بعد.</div>
+  <label for="internalAmmMinOut">أقل ناتج تقبله (من عرض السعر)</label>
+  <input id="internalAmmMinOut" inputmode="decimal" placeholder="أدخل الحد الأدنى يدوياً بعد مراجعة العرض">
+  <button type="button" class="tradebtn" id="internalAmmExecuteButton" disabled>تنفيذ المبادلة من رصيد حسابي</button>
+  <div id="internalAmmExecution" class="notice" role="status" aria-live="polite" style="margin-top:10px">التنفيذ يتطلب تسجيل الدخول وتفعيل AMM بعد التحقق من الاحتياطي والحفظ.</div>
+</section>
 <section class="panel" id="grossChainQuotePanel" style="margin-top:14px">
   <h2>Gross Chain — توجيه موحّد إلى PancakeSwap V2</h2>
   <p class="muted">يقارن المجمع مسارات PancakeSwap V2 المتاحة على BNB Mainnet (56)، ثم يمرر المسار المختار إلى شاشة التبديل نفسها لتحديث السعر والسيولة والمحاكاة قبل توقيعك. هذا ليس جسراً بين BTC الأصلية وBEP-20.</p>
@@ -1103,6 +1119,86 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
     finally{button.disabled=false;}
   }
   button.addEventListener("click",refresh);refresh();
+})();
+</script>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const poolSelect=$("internalAmmPool"),assetSelect=$("internalAmmAssetIn");
+ const amount=$("internalAmmAmountIn"),minOut=$("internalAmmMinOut");
+ const quoteButton=$("internalAmmQuoteButton"),executeButton=$("internalAmmExecuteButton");
+ const quoteBox=$("internalAmmQuote"),executionBox=$("internalAmmExecution");
+ if(!poolSelect||!assetSelect||!amount||!minOut||!quoteButton||!executeButton)return;
+ let pools=[],currentQuote=null,authenticated=false;
+ const read=async path=>{const r=await fetch(path,{cache:"no-store",credentials:"same-origin"});const d=await r.json();if(!r.ok)throw Error(d.error||"HTTP "+r.status);return d;};
+ const selectedPool=()=>pools.find(p=>p.id===poolSelect.value);
+ function resetQuote(){currentQuote=null;executeButton.disabled=true;minOut.value="";}
+ function renderAssets(){
+  const p=selectedPool();assetSelect.replaceChildren();resetQuote();
+  if(!p){assetSelect.disabled=true;return;}
+  for(const [id,symbol] of [[p.asset0Id,p.asset0Symbol],[p.asset1Id,p.asset1Symbol]]){
+   const o=document.createElement("option");o.value=id;o.textContent=symbol;assetSelect.append(o);
+  }
+  assetSelect.disabled=false;
+ }
+ async function loadPools(){
+  try{
+   const d=await read("/api/v1/exchange/amm/pools");pools=d.pools||[];
+   poolSelect.replaceChildren();
+   for(const p of pools){
+    const o=document.createElement("option");o.value=p.id;
+    o.textContent=p.asset0Symbol+"/"+p.asset1Symbol+" · "+p.status+
+      " · reserves "+p.reserve0BaseUnits+"/"+p.reserve1BaseUnits;
+    poolSelect.append(o);
+   }
+   if(!pools.length){const o=document.createElement("option");o.value="";o.textContent="لا توجد مجمعات مسجلة";poolSelect.append(o);}
+   renderAssets();
+  }catch(e){poolSelect.replaceChildren();const o=document.createElement("option");o.value="";o.textContent="تعذر تحميل مجمعات AMM";poolSelect.append(o);executionBox.textContent=e.message;}
+ }
+ quoteButton.addEventListener("click",async()=>{
+  resetQuote();quoteButton.disabled=true;quoteBox.textContent="جارٍ حساب السعر من احتياطيات AMM المسجلة…";
+  try{
+   const p=selectedPool();if(!p||p.status!=="active")throw Error("اختر مجمعاً نشطاً.");
+   if(!assetSelect.value)throw Error("اختر أصل الإدخال.");
+   if(!amount.value.trim())throw Error("أدخل كمية الإدخال.");
+   const q=new URLSearchParams({poolId:p.id,assetInId:assetSelect.value,amountIn:amount.value.trim()});
+   currentQuote=await read("/api/v1/exchange/amm/quote?"+q.toString());
+   const outSymbol=assetSelect.value===p.asset0Id?p.asset1Symbol:p.asset0Symbol;
+   quoteBox.textContent="الناتج التقديري: "+currentQuote.amountOut+" "+outSymbol+
+    " · الرسوم: "+currentQuote.feeBps+" bps · رسم الإدخال base units: "+currentQuote.feeBaseUnits+
+    " · هذا سعر دفتر AMM الداخلي وليس سعر PancakeSwap.";
+   minOut.value=currentQuote.amountOut;executeButton.disabled=!authenticated;
+  }catch(e){quoteBox.textContent="تعذر التسعير: "+e.message;}
+  finally{quoteButton.disabled=false;}
+ });
+ executeButton.addEventListener("click",async()=>{
+  if(!currentQuote||!authenticated)return;
+  executeButton.disabled=true;executionBox.textContent="جارٍ إرسال طلب AMM والتحقق من الرصيد والحفظ…";
+  try{
+   if(!minOut.value.trim())throw Error("أدخل أقل ناتج مقبول.");
+   const p=selectedPool();
+   const r=await fetch("/api/v1/exchange/amm/swap",{method:"POST",credentials:"same-origin",
+    headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},
+    body:JSON.stringify({poolId:p.id,assetInId:assetSelect.value,amountIn:amount.value.trim(),minAmountOut:minOut.value.trim()})});
+   const d=await r.json();if(!r.ok)throw Error(d.error||"تعذر تنفيذ المبادلة.");
+   executionBox.textContent="تم تسجيل مبادلة AMM: "+d.swapId+" · الناتج base units: "+d.amountOutBaseUnits+
+    (d.replayed?" · إعادة استجابة لطلب سابق":"");
+   resetQuote();await loadPools();
+  }catch(e){executionBox.textContent="لم تنفذ المبادلة: "+e.message;}
+  finally{executeButton.disabled=!currentQuote||!authenticated;}
+ });
+ for(const el of [poolSelect,assetSelect,amount])el.addEventListener("change",resetQuote);
+ amount.addEventListener("input",resetQuote);
+ minOut.addEventListener("input",()=>{executeButton.disabled=!currentQuote||!authenticated||!minOut.value.trim();});
+ poolSelect.addEventListener("change",renderAssets);
+ (async()=>{
+  try{await read("/api/account/me");authenticated=true;}
+  catch{authenticated=false;}
+  executionBox.textContent=authenticated?
+   "الحساب مسجل الدخول. التنفيذ يبقى خاضعاً لبوابة التحقق من الاحتياطي والحفظ على الخادم.":
+   "سجّل الدخول إلى حساب البورصة لعرض إمكانية تنفيذ المبادلة.";
+  await loadPools();
+ })();
 })();
 </script>
 </body></html>
