@@ -495,13 +495,16 @@ class NativeWalletBridge(
         val fee = review.optString("fee", "").toLongOrNull()
             ?: error("Wallet fee is missing from transaction review")
         require(inputTotal in 1..MAX_SUPPLY_BASE_UNITS && fee > 0) {
-            "Wallet input total or fee is outside the allowed range"
+            "Verified Mainnet input total or fee is outside the allowed range"
         }
+        require(review.optLong("verifiedHeight", -1) >= 0 &&
+            review.optInt("verifiedInputCount", -1) == transaction.inputs.size
+        ) { "Native Mainnet verification metadata is missing or inconsistent" }
         val outputTotal = transaction.outputs.fold(0L) { total, output ->
             Math.addExact(total, output.value)
         }
         require(outputTotal in 1..MAX_SUPPLY_BASE_UNITS && inputTotal - outputTotal == fee) {
-            "Wallet-reported inputs, outputs and fee do not balance"
+            "Node-verified inputs, outputs and fee do not balance"
         }
         val outpoints = transaction.inputs.map { it.previous.txid + ":" + it.previous.index }
         require(outpoints.toSet().size == outpoints.size) { "Transaction contains duplicate inputs" }
