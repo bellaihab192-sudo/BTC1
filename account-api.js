@@ -333,13 +333,9 @@ export async function handleAccountRequest(req) {
       if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
-      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-      const nonceHash = await sha256(nonce);
-      await client`
-        INSERT INTO native_btc_deposit_address_challenges(user_id, nonce_hash, expires_at)
-        VALUES (${user.id}, ${nonceHash}, now() + interval '5 minutes')
-      `;
-      return json({ networkId: "btc-mainnet-v10", nonce, expiresInSeconds: 300 });
+      return json({
+        error: "Native BTC deposit addresses are temporarily disabled until V31 address derivation and ownership proofs are verified. Do not send funds to a generated address."
+      }, 503);
     }
 
     if (path === "/api/account/native-btc-deposit-addresses/register" && req.method === "POST") {
