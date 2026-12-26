@@ -35,8 +35,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Run Android Keystore instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle -p android connectedDebugAndroidTest
       - name: Build debug APK
-        run: gradle -p android assembleDebug assembleDebugAndroidTest
+        run: gradle -p android assembleDebug
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
