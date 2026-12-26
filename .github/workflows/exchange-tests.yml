@@ -18,6 +18,8 @@ on:
       - "migrations/023_bnb_official_btc_token_precision.sql"
       - "migrations/024_wallet_based_account_login.sql"
       - "migrations/025_native_btc_asset_branding.sql"
+      - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
+      - "scripts/test-mainnet-withdrawal-reservations.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
       - "native-btc-deposit-observer.js"
@@ -185,6 +187,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_native_btc_asset_branding.sql
+      - name: Apply atomic Mainnet withdrawal reservation schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/026_mainnet_withdrawal_balance_reservations.sql
+      - name: Test Mainnet withdrawal reservation idempotency and release
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f scripts/test-mainnet-withdrawal-reservations.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
