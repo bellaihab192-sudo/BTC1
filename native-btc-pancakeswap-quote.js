@@ -12,7 +12,7 @@ export function nativeBtcAmountToTokenUnits(amount, tokenDecimals) {
   if (!Number.isInteger(decimals) || decimals < 8 || decimals > 18) {
     fail("official BNB BTC token precision is not verified (expected 8–18 decimals)", 503);
   }
-  if (typeof amount !== "string" || !/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(amount)) {
+  if (typeof amount !== "string" || !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,8})?$/.test(amount)) {
     fail("native BTC amount must be a positive decimal with at most 8 places", 400);
   }
   const [whole, fraction = ""] = amount.split(".");
