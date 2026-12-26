@@ -140,7 +140,11 @@ class NativeWalletBridge(
                     .put("publicKey", Base64.encodeToString(publicKey, Base64.NO_WRAP))
                     .toString()
                     .toByteArray(Charsets.UTF_8)
-                cipher.doFinal(backupPayload)
+                try {
+                    cipher.doFinal(backupPayload)
+                } finally {
+                    backupPayload.fill(0)
+                }
             } finally {
                 keyBytes.fill(0)
             }
