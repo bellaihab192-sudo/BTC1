@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeAddLiquidity, encodeAddLiquidityETH, encodeApprove, encodeExactInputSwap, encodeExactInputSwapToNative, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeAddLiquidity, encodeAddLiquidityETH, encodeRemoveLiquidityETH, encodeApprove, encodeExactInputSwap, encodeExactInputSwapToNative, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -163,5 +163,30 @@ describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
       amountIn: 1n, amountOutMin: 1n, path: [BTC, BTCB],
       recipient: ACCOUNT, deadline, wbnb: WBNB
     })).toThrow("end in WBNB");
+  });
+});
+
+
+describe("PancakeSwap V2 remove-liquidity encoding", () => {
+  test("encodes removeLiquidityETH for the exact BTC token, LP amount, minima and wallet", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const data = encodeRemoveLiquidityETH({
+      token: BTC, liquidity: 123n, amountTokenMin: 45n,
+      amountETHMin: 67n, recipient: ACCOUNT, deadline
+    });
+    expect(data.slice(0, 10)).toBe("0x02751cec");
+    const words = data.slice(10).match(/.{64}/g);
+    expect(words).toHaveLength(6);
+    expect(words[0]).toBe(BTC.slice(2).toLowerCase().padStart(64, "0"));
+    expect(BigInt("0x" + words[1])).toBe(123n);
+    expect(BigInt("0x" + words[2])).toBe(45n);
+    expect(BigInt("0x" + words[3])).toBe(67n);
+    expect(words[4]).toBe(ACCOUNT.slice(2).padStart(64, "0"));
+    expect(BigInt("0x" + words[5])).toBe(BigInt(deadline));
+  });
+  test("rejects zero LP amount and expired deadline", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    expect(() => encodeRemoveLiquidityETH({token:BTC,liquidity:0n,amountTokenMin:0n,amountETHMin:0n,recipient:ACCOUNT,deadline})).toThrow("removal amounts");
+    expect(() => encodeRemoveLiquidityETH({token:BTC,liquidity:1n,amountTokenMin:0n,amountETHMin:0n,recipient:ACCOUNT,deadline:1})).toThrow("future");
   });
 });
