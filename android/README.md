@@ -47,9 +47,11 @@ Before a message or transaction signature:
 3. Android BiometricPrompt requires a strong biometric, or device credential on supported Android versions.
 4. Only the signature/public data or signed transaction is returned to the wallet page; the seed is never returned.
 
-For transaction review, recipients, amounts, change outputs and the wallet-reported fee are displayed. The fee arithmetic is checked against the wallet-provided input/output totals, but those input totals are not independently authenticated by the native signer.
+For transaction review, Android now fetches `/api/v1/wallet/balance` itself over HTTPS from the fixed official wallet origin; it does not accept a UTXO list or input total supplied by JavaScript. `MainnetUtxoVerifier.kt` checks the exact V31 network ID (`btc-mainnet-v10`), wallet address, live response status, every outpoint, ownership, native asset ID, positive value, reserve tags, duplicate inputs, pending/reserved exclusion through `spendable_utxos`, 100-block coinbase maturity, output totals and the fee derived from node-reported input values. The native dialog displays the node height and computed fee before biometric approval.
 
-**The Android native-wallet path does not broadcast signed transactions.** It can produce a locally signed transaction after approval, but the page deliberately stops before submitting it to the node. No real-money send is enabled by this integration.
+This is authenticated HTTPS node/API data, not a cryptographic UTXO inclusion proof. A compromised or misconfigured official API could still lie; production hardening should add independently verifiable state proofs or a separately operated trusted node endpoint. A transaction may also become stale after review, so the consensus node must revalidate all inputs when submitted.
+
+**Broadcast remains disabled.** Android can now produce a native signature only after the native UTXO checks, explicit Android confirmation and device authentication. The wallet page still does not submit that signed transaction to `/tx`; no live send is enabled by this integration.
 
 ## Build and release
 
@@ -68,7 +70,7 @@ A debug APK is for installation/testing only. A Play Store release requires a se
 
 - Android CI must pass for the native bridge and biometric integration.
 - Test wallet creation, restore, backup round-trip, login proof and transaction signing on the target physical Android phone.
-- Verify the generated signatures against a live V31 node verifier and independently generated cross-language vectors.
+- Verify the generated signatures and native UTXO review against a live V31 node, including stale/spent-input races and cross-language vectors.
 - Review lifecycle interruption, biometric cancellation, seed handling and backup recovery.
 - Keep transaction broadcast disabled until all gates pass.
 
@@ -80,4 +82,4 @@ The native signing bridge rejects AMM, liquidity-pool, LP-token and other non-st
 Native wallet creation and backup restoration also require a separate Android confirmation dialog before any seed is generated or imported into the Keystore vault.
 
 
-Current safety gate: `sign_transaction` is intentionally rejected in the Android bridge until native Mainnet UTXO ownership/value/fee verification is implemented and tested against the live V31 node. The Ed25519 and V31 signing primitives remain available to unit tests only; they are not exposed as a production signing capability.
+Current safety gate: `sign_transaction` requires a native HTTPS fetch and complete Mainnet UTXO verification before showing the Android approval dialog. The feature remains a release candidate until CI, live-node integration and physical-device checks pass. Broadcast remains disabled.
