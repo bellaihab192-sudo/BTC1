@@ -31,3 +31,12 @@ Migrations 021 and 022 create the BNB asset catalogue, per-user native deposit a
 ## Read-only BNB inventory verifier
 
 Run `bun run verify:bnb-inventory` only after configuring `BNB_MAINNET_RPC_URL`, `DATABASE_URL`, and `BNB_PAYOUT_INVENTORY_HOLDER_ADDRESS` with the actual funded BNB Mainnet custody holder. The verifier pins all `eth_getCode`, `eth_call`, and balance reads to one canonical head block after checking `eth_chainId == 56`. It checks the configured BTC/BTCB/WBNB/USDT token addresses, bytecode, `symbol()`, `decimals()`, ERC-20 `balanceOf(holder)`, and native BNB `eth_getBalance(holder)`. It writes the observed contract and inventory verification state to `bnb_mainnet_assets`; zero balances remain inventory-pending. It never signs, broadcasts, locks, swaps, or transfers. Do not configure the native BTC reserve wallet here unless that exact address is also the actual BNB Mainnet payout holder.
+
+
+## PancakeSwap V2 native BTC -> BNB quote path
+- The Exchange page now has a separate quote panel for the project's native `btc-mainnet-v10` BTC asset.
+- The server converts native satoshis to the verified official BTC BEP-20 token precision, then requests `getAmountsOut` from the PancakeSwap V2 Router for the exact BTC -> WBNB path.
+- The quote is accepted only when the Factory resolves the configured BTC/WBNB Pair `0xf0245493f058725c44e05515ce85d89467572093`, and a block-pinned liquidity snapshot confirms the Pair contract, both positive reserves, and token balances at the exact same canonical BNB block hash.
+- WBNB output is displayed as the equivalent native BNB output that PancakeSwap V2's `swapExactTokensForETH` route would unwrap. The quote includes a slippage-adjusted minimum.
+- This is explicitly quote-only. The 1:1 native BTC to official BTC BEP-20 representation is a bridge release target, not an active conversion. The escrow scaffold is not deployed, audited, or funded; the observer does not enqueue settlement; and no transaction is signed or broadcast. The execution control therefore remains disabled.
+- The PancakeSwap pool quote is market-derived and is not the user's separate fixed 92 BNB policy rate.
