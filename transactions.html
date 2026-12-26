@@ -62,7 +62,7 @@ async function refresh(){
    api("/api/v1/exchange/balances")
   ]);
   state.items=[];
-  (dep.deposits||[]).forEach(x=>add("deposit",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/1e8)+" "+(x.asset||""),status:x.status,network:x.network,date:x.first_seen_at,details:(x.confirmations??0)+"/"+(x.required_confirmations??6)+" تأكيد"}));
+  (dep.deposits||[]).forEach(x=>add("deposit",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/10**Number(x.decimals??8))+" "+(x.asset||""),status:x.status,network:x.network,date:x.first_seen_at,details:(x.confirmations??0)+"/"+(x.required_confirmations??6)+" تأكيد"}));
   (wd.withdrawals||[]).forEach(x=>add("withdrawal",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/1e8)+" "+(x.asset||""),status:x.status,network:x.network,destination:x.destination_address,date:x.created_at,details:x.destination_address}));
   (orders.orders||[]).forEach(x=>add("order",{id:x.orderId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" · "+x.side,status:x.status,network:"أمر "+(x.orderType||"limit")+" @ "+(x.price||"—"),date:x.createdAt,side:x.side}));
   (trades.trades||[]).forEach(x=>add("trade",{id:x.tradeId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" @ "+fmt(x.price),status:"filled",network:"رسوم "+(x.fee||"0"),date:x.createdAt,side:x.side}));
