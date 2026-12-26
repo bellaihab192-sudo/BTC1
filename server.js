@@ -4,7 +4,7 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
-import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, createMainnetWithdrawalRequest, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
@@ -663,6 +663,31 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({withdrawals:await listUserWithdrawals(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!isSameOriginBroadcastRequest(req,url)) return fail("same-origin request required",403);
+          const raw = await req.text();
+          if (raw.length > 4096) return fail("request too large",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const feeBaseUnits = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_FEE_BASE_UNITS;
+          if (typeof feeBaseUnits !== "string" || !/^(?:0|[1-9][0-9]{0,77})$/.test(feeBaseUnits)) {
+            return fail("Mainnet withdrawal fee policy is not configured",503);
+          }
+          try {
+            const result = await createMainnetWithdrawalRequest({
+              userId:auth.user.id,
+              destinationAddress:body.destinationAddress,
+              amountBaseUnits:body.amountBaseUnits,
+              feeBaseUnits,
+              idempotencyKey:req.headers.get("idempotency-key") || ""
+            });
+            return Response.json(result,{status:result.idempotentReplay?200:201,headers:noStore});
+          } catch(error) {
+            return fail(error?.message || "withdrawal request unavailable",error?.status || 503);
+          }
         }
         if (url.pathname === "/api/v1/exchange/staking/programs" && req.method === "GET") {
           return Response.json({programs:await listStakingPrograms()},{headers:noStore});
