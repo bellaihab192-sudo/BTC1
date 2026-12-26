@@ -4,11 +4,13 @@ import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 const ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const TOKEN = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const BTCB = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
+const FACTORY = "0xca143ce32fe78f1f7019d7d551a6402fc5350c73";
+const CONFIGURED_PAIR = "0xf0245493f058725c44e05515ce85d89467572093";
 function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
 function quoteResult(values) {
   return "0x" + word(32) + word(values.length) + values.map(word).join("");
 }
-function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0 } = {}) {
+function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR } = {}) {
   const calls = [];
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
@@ -17,8 +19,11 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     else if (req.method === "eth_blockNumber") result = "0x123";
     else if (req.method === "eth_getBlockByNumber") result = { number: req.params[0], hash: "0x" + "a".repeat(64) };
     else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
+    else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
+      result = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
+    }
     else if (req.method === "eth_call") {
-      const routeIndex = calls.filter(call => call.method === "eth_call").length;
+      const routeIndex = calls.filter(call => call.method === "eth_call" && call.params[0].to.toLowerCase() === ROUTER.toLowerCase()).length;
       const pathLength = Number(BigInt("0x" + req.params[0].data.slice(10 + 128, 10 + 192)));
       result = routeIndex === failRouteIndex ? "0x" : quoteResult(pathLength === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]);
     }
@@ -107,6 +112,19 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.executionEnabled).toBe(false);
     expect(calls.filter(call => call.method === "eth_call")).toHaveLength(1);
   });
+  test("does not ask Router for a BTC/BTCB quote when Factory has no pair", async () => {
+    const { fetchImpl, calls } = mockRpc({ pairAddress: "0x0000000000000000000000000000000000000000" });
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "100000000", tokenInSymbol: "BTC", tokenOutSymbol: "BTCB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(0);
+    expect(result.failedRoutes[0].reason).toContain("pair does not exist");
+    expect(calls.filter(call => call.method === "eth_call" && call.params[0].to.toLowerCase() === FACTORY)).toHaveLength(1);
+    expect(calls.filter(call => call.method === "eth_call" && call.params[0].to.toLowerCase() === ROUTER.toLowerCase())).toHaveLength(0);
+    expect(result.tradingEnabled).toBe(false);
+  });
+
 
   test("quotes BTCB-to-USDT directly and through WBNB when pools exist", async () => {
     const { fetchImpl } = mockRpc();
