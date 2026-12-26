@@ -388,7 +388,7 @@ $("saveMiningPayoutAddress").addEventListener("click",async()=>{
  finally{button.disabled=!authenticated;}
 });
 
-async function refreshAccount(){try{const me=await read("/api/account/me");authenticated=true;$("accountState").textContent="تم تسجيل الدخول عبر محفظة BTC.";$("generateDepositAddress").disabled=false;const b=await read("/api/v1/exchange/balances");$("accountBalances").textContent="أرصدة دفتر التداول: "+((b.balances||[]).map(x=>x.symbol+" متاح "+x.availableBaseUnits+" / محجوز "+x.lockedBaseUnits).join(" · ")||"لا توجد أرصدة ممولة");}catch{authenticated=false;$("accountState").textContent="غير مسجل الدخول";$("generateDepositAddress").disabled=true;$("accountBalances").textContent="";}updateForm();await loadMiningPayoutAddress();await loadMiningPayoutLedger();}
+async function refreshAccount(){try{const me=await read("/api/account/me");authenticated=true;$("accountState").textContent="تم تسجيل الدخول عبر محفظة BTC.";$("generateDepositAddress").disabled=false;const b=await read("/api/v1/exchange/balances");$("accountBalances").textContent="أرصدة دفتر التداول: "+((b.balances||[]).map(x=>x.symbol+" متاح "+x.availableBaseUnits+" / محجوز "+x.lockedBaseUnits).join(" · ")||"لا توجد أرصدة ممولة");}catch{authenticated=false;$("accountState").textContent="غير مسجل الدخول";$("generateDepositAddress").disabled=true;$("accountBalances").textContent="";}updateForm();await loadNativeBtcAsset();await loadMiningPayoutAddress();await loadMiningPayoutLedger();}
 
 refreshAccount().then(loadHistory);load();loadHealth();loadBitcoinReserveStatus();$("generateDepositAddress").addEventListener("click",async()=>{
 if(!authenticated){$("depositAddressMessage").textContent="سجّل الدخول أولاً لإنشاء عنوان خاص بحسابك.";return;}
