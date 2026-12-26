@@ -76,3 +76,5 @@ A debug APK is for installation/testing only. A Play Store release requires a se
 Current native transaction-signing scope is deliberately limited to ordinary native-BTC transfers with no AMM or liquidity metadata. The Android wallet UI reports the locally generated TXID but does not submit the signed transaction to `/tx`.
 
 The native signing bridge rejects AMM, liquidity-pool, LP-token and other non-standard transaction metadata; those flows require a separate native review and are not signed by this release candidate.
+
+Native wallet creation and backup restoration also require a separate Android confirmation dialog before any seed is generated or imported into the Keystore vault.
