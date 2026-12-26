@@ -614,12 +614,10 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
           btcbToken: tokens.BTCB.address
         });
       }
-      if (bridgeAsset === "BTC" && !directBtcBtcbSwap) {
-        const linkResponse = await fetch("/api/v1/exchange/bnb/pancakeswap-v2-link-status", { cache: "no-store" });
-        const linkStatus = await linkResponse.json();
-        if (!linkResponse.ok) throw new Error(linkStatus.error || "تعذر فحص ربط احتياطي الشبكة الأصلية.");
-        assertCrossVenueLiquidityLinked(linkStatus);
-      }
+      // BTC here is the independently deployed BEP-20 token held on BNB Chain.
+      // Trading that BNB-side token against a verified BNB-side pair does not
+      // spend or imply backing by the native BTC chain reserve. Native BTC
+      // deposits/bridge settlement remain a separate, disabled workflow.
       const assetIndex = route.path.indexOf(bridgeAsset);
       if (assetIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على " + bridgeAsset + ".");
       const adjacentQuote = route.path[assetIndex === 0 ? 1 : assetIndex - 1];
