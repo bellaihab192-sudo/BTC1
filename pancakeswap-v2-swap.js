@@ -112,3 +112,60 @@ export function encodeAddLiquidityETH({ token, amountTokenDesired, amountTokenMi
     addressWord(recipient) +
     word(deadlineValue);
 }
+
+
+/**
+ * Encode a direct PancakeSwap V2 token-to-native-BNB swap.
+ * The final path token must be the canonical WBNB contract; the router
+ * unwraps WBNB and sends native BNB to the wallet recipient.
+ */
+export function encodeExactInputSwapToNative({ amountIn, amountOutMin, path, recipient, deadline, wbnb }) {
+  if (!Array.isArray(path) || path.length !== 2) fail("native BNB output requires a direct two-token path");
+  const normalizedPath = path.map((item, index) => address(item, "path token " + index));
+  if (normalizedPath[1] !== address(wbnb, "WBNB contract")) fail("native BNB output route must end in WBNB");
+  if (normalizedPath[0] === normalizedPath[1]) fail("cyclic token path is not allowed");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("swap deadline must be in the future");
+  const array = word(normalizedPath.length) + normalizedPath.map(addressWord).join("");
+  return "0x791ac947" +
+    word(amountIn) +
+    word(amountOutMin) +
+    word(160n) +
+    addressWord(recipient) +
+    word(deadlineValue) +
+    array;
+}
+
+/**
+ * Permit execution only against the exact directly verified BTC/BTCB pair.
+ * This checks BNB-side pool facts only; it never asserts native-chain backing.
+ */
+export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut, btcToken, btcbToken }) {
+  if (!route || !Array.isArray(route.tokenPath) || route.tokenPath.length !== 2) {
+    fail("only a directly verified PancakeSwap V2 pair is enabled");
+  }
+  if (!liquidity || liquidity.chainId !== 56 || !Array.isArray(liquidity.assets) ||
+      !Number.isSafeInteger(Number(liquidity.blockNumber))) {
+    fail("BNB Mainnet liquidity snapshot is unavailable");
+  }
+  const btc = address(btcToken, "BTC token");
+  const btcb = address(btcbToken, "BTCB token");
+  const input = address(tokenIn, "input token");
+  const output = address(tokenOut, "output token");
+  if (!((input === btc && output === btcb) || (input === btcb && output === btc))) {
+    fail("execution supports the exact BTC/BTCB pair only");
+  }
+  const path = route.tokenPath.map((item, index) => address(item, "route token " + index));
+  if (path[0] !== input || path[1] !== output) fail("quoted route does not match selected token pair");
+  const asset = liquidity.assets.find(item => address(item.address, "snapshot asset") === input);
+  const quote = asset?.pairs?.find(item => address(item.quoteToken, "quote token") === output);
+  if (!asset || asset.contractCodePresent !== true || !quote ||
+      quote.pairContractVerified !== true || quote.liquidityVerified !== true ||
+      quote.reservesPositive !== true || quote.balancesCoverReserves !== true ||
+      !/^0x[0-9a-f]{40}$/i.test(quote.pair || "") ||
+      Number(quote.blockNumber) !== Number(liquidity.blockNumber) ||
+      BigInt(quote.reserveAssetRaw || "0") <= 0n || BigInt(quote.reserveQuoteRaw || "0") <= 0n) {
+    fail("the exact BTC/BTCB pair has no verified two-sided PancakeSwap liquidity");
+  }
+  return quote;
+}

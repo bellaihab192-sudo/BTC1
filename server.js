@@ -14,6 +14,7 @@ import { readConfiguredPancakeV2Pair } from "./pancakeswap-v2-configured-pair.js
 import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
+import { buildNativeBtcPancakeV2Quote, nativeBtcAmountToTokenUnits } from "./native-btc-pancakeswap-quote.js";
 import { getNativeMainnetBtcBtcbPool } from "./native-mainnet-btc-btcb-pool.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
@@ -332,6 +333,56 @@ Bun.serve({
             },{headers:noStore});
           } catch (error) {
             return fail(error.message || "invalid conversion quote");
+          }
+        }
+        if (url.pathname === "/api/v1/exchange/bridge/pancakeswap-v2-quote" && req.method === "POST") {
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+            return fail("application/json required",415);
+          }
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON"); }
+          try {
+            const sourceAmount = typeof payload?.sourceAmount === "string" ? payload.sourceAmount.trim() : "";
+            const slippageBps = payload?.slippageBps === undefined ? 100 : Number(payload.slippageBps);
+            const latestLiquidity = await readPancakeV2LiquidityStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined});
+            const latestPair = (latestLiquidity.pairs || []).find(pair =>
+              pair.asset === "BTC" && pair.quoteAsset === "WBNB" &&
+              String(pair.pair || "").toLowerCase() === "0xf0245493f058725c44e05515ce85d89467572093"
+            );
+            if (latestLiquidity.chainId !== 56 || latestLiquidity.factory?.toLowerCase() !== "0xca143ce32fe78f1f7019d7d551a6402fc5350c73" ||
+                latestPair?.pairContractVerified !== true || latestPair?.liquidityVerified !== true ||
+                latestPair?.reservesPositive !== true || latestPair?.balancesCoverReserves !== true) {
+              return fail("the configured BTC/WBNB PancakeSwap V2 Pair has no verified two-sided liquidity",409);
+            }
+            const converted = nativeBtcAmountToTokenUnits(sourceAmount, latestPair.assetDecimals);
+            const marketQuote = await getGrossChainPancakeQuotes({
+              amountInBaseUnits: converted.tokenBaseUnits.toString(),
+              tokenInSymbol:"BTC", tokenOutSymbol:"WBNB",
+              rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined
+            });
+            if (!marketQuote.bestRoute) return fail("PancakeSwap V2 returned no BTC/WBNB route",409);
+            const pinnedLiquidity = await readPancakeV2LiquidityStatus({
+              rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined,
+              blockNumber:marketQuote.blockNumber
+            });
+            const quote = buildNativeBtcPancakeV2Quote({
+              sourceAmount, tokenDecimals:latestPair.assetDecimals,
+              marketQuote, liquiditySnapshot:pinnedLiquidity, slippageBps
+            });
+            return Response.json({
+              ...quote,
+              bridgeStatus: {
+                deployed:false,
+                escrowAddress:null,
+                sourceFinalityRequired:6,
+                releaseEnabled:false,
+                settlementEnabled:false
+              }
+            },{headers:noStore});
+          } catch (error) {
+            return fail(error.message || "could not quote native BTC to BNB through PancakeSwap V2",error.status || 409);
           }
         }
         if (url.pathname === "/api/v1/exchange/aggregator/quote" && req.method === "GET") {

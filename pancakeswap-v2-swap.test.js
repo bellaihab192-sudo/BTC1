@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertCrossVenueLiquidityLinked, encodeAddLiquidity, encodeAddLiquidityETH, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
+import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeAddLiquidity, encodeAddLiquidityETH, encodeApprove, encodeExactInputSwap, encodeExactInputSwapToNative, formatTokenAmount, minAmountOut, parseTokenAmount } from "./pancakeswap-v2-swap.js";
 
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
@@ -97,5 +97,71 @@ describe("PancakeSwap V2 addLiquidityETH encoding", () => {
     expect(BigInt("0x"+words[3])).toBe(198n);
     expect(words[4]).toBe(ACCOUNT.slice(2).padStart(64,"0"));
     expect(BigInt("0x"+words[5])).toBe(BigInt(deadline));
+  });
+});
+
+
+describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
+  const BTCB = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
+  const verifiedPair = {
+    quoteAsset: "BTCB", quoteToken: BTCB, pair: "0x2222222222222222222222222222222222222222",
+    pairContractVerified: true, liquidityVerified: true, reservesPositive: true,
+    balancesCoverReserves: true, reserveAssetRaw: "1000", reserveQuoteRaw: "2000",
+    blockNumber: 12345
+  };
+  const snapshot = {
+    chainId: 56, blockNumber: 12345, blockHash: "0x" + "a".repeat(64),
+    assets: [{ symbol: "BTC", address: BTC, contractCodePresent: true, pairs: [verifiedPair] }]
+  };
+  const args = {
+    route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
+    tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+  };
+
+  test("accepts the exact nested verifier snapshot for BTC/BTCB", () => {
+    expect(assertPancakeV2PairTradable(args)).toBe(verifiedPair);
+  });
+
+  test("rejects absent, empty, one-sided, mismatched and stale pair evidence", () => {
+    for (const patch of [
+      { liquidityVerified: false }, { reservesPositive: false },
+      { balancesCoverReserves: false }, { pairContractVerified: false },
+      { reserveAssetRaw: "0" }, { blockNumber: 12344 }
+    ]) {
+      expect(() => assertPancakeV2PairTradable({
+        ...args, liquidity: { ...snapshot, assets: [{ ...snapshot.assets[0], pairs: [{ ...verifiedPair, ...patch }] }] }
+      })).toThrow("two-sided");
+    }
+  });
+
+  test("rejects wrong chain, unsupported token pair, route mismatch and indirect paths", () => {
+    expect(() => assertPancakeV2PairTradable({
+      ...args, liquidity: { ...snapshot, chainId: 1 }
+    })).toThrow("BNB Mainnet");
+    expect(() => assertPancakeV2PairTradable({
+      ...args, tokenOut: WBNB
+    })).toThrow("exact BTC/BTCB");
+    expect(() => assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, BTC] }
+    })).toThrow("route does not match");
+    expect(() => assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTC, WBNB, BTCB] }
+    })).toThrow("directly verified");
+  });
+
+  test("encodes native BNB output only through canonical WBNB", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const data = encodeExactInputSwapToNative({
+      amountIn: 100n, amountOutMin: 90n, path: [BTC, WBNB],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    });
+    expect(data.slice(0, 10)).toBe("0x791ac947");
+    expect(BigInt("0x" + data.slice(10, 74))).toBe(100n);
+    expect(BigInt("0x" + data.slice(74, 138))).toBe(90n);
+    expect(data.slice(202, 266)).toBe(ACCOUNT.slice(2).padStart(64, "0"));
+    expect(() => encodeExactInputSwapToNative({
+      amountIn: 1n, amountOutMin: 1n, path: [BTC, BTCB],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    })).toThrow("end in WBNB");
   });
 });
