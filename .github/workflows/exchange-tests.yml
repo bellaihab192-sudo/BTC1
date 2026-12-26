@@ -20,6 +20,7 @@ on:
       - "migrations/025_native_btc_asset_branding.sql"
       - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
       - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
+      - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
       - "scripts/test-mainnet-withdrawal-reservations.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -196,6 +197,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql
+      - name: Bind Mainnet withdrawal approvals and cancellations to reservations
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
       - name: Test Mainnet withdrawal reservation idempotency and release
         env:
           PGPASSWORD: btc-ci-password
