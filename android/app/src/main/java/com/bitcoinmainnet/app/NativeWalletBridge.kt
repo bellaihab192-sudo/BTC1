@@ -303,6 +303,7 @@ class NativeWalletBridge(
 
         networkExecutor.execute {
             try {
+                verifyLiveMainnetIdentity()
                 val nodeState = fetchMainnetBalance(walletAddress)
                 val verified = MainnetUtxoVerifier.verify(transaction, nodeState, walletAddress)
                 val trustedReview = JSONObject()
@@ -323,6 +324,66 @@ class NativeWalletBridge(
                     reply(errorReply(requestId, error.message ?: "Mainnet UTXO verification failed"))
                 }
             }
+        }
+    }
+
+    private fun verifyLiveMainnetIdentity() {
+        val identity = fetchOfficialJson("/api/v1/network/identity")
+        require(identity.optString("chain_id") == MainnetUtxoVerifier.NETWORK_ID &&
+            identity.optString("asset_id") == MainnetUtxoVerifier.NATIVE_ASSET_ID &&
+            identity.optString("symbol") == "BTC" &&
+            identity.optInt("decimals", -1) == 8 &&
+            identity.optString("proof_of_work") == "double_sha256"
+        ) { "Official node identity does not match the V31 native BTC profile" }
+        require(identity.optString("network_status") == "mainnet_active" &&
+            identity.optInt("active_peer_count") >= 1 &&
+            identity.optInt("synchronized_peer_count") >= 1
+        ) { "Mainnet is not active with a synchronized peer; signing is blocked" }
+        require(identity.optString("genesis_hash").matches(Regex("[0-9a-fA-F]{64}"))) {
+            "Official node did not provide a valid canonical genesis hash"
+        }
+    }
+
+    private fun fetchOfficialJson(path: String): JSONObject {
+        require(path.startsWith("/") && !path.startsWith("//")) { "Invalid official API path" }
+        val url = URL("https://$TRUSTED_WALLET_HOST$path")
+        require(url.protocol == "https" && url.host == TRUSTED_WALLET_HOST) {
+            "Refusing a non-official Mainnet API endpoint"
+        }
+        val connection = (url.openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 12_000
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "BTCMainnetAndroid/1")
+        }
+        try {
+            val status = connection.responseCode
+            require(status == HttpURLConnection.HTTP_OK) {
+                "Official Mainnet identity endpoint returned HTTP $status"
+            }
+            require(connection.contentType?.lowercase()?.contains("application/json") == true) {
+                "Official Mainnet identity endpoint returned an unexpected content type"
+            }
+            val body = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_NODE_RESPONSE_BYTES) { "Mainnet API response is too large" }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            return JSONObject(String(body, Charsets.UTF_8))
+        } finally {
+            connection.disconnect()
         }
     }
 
