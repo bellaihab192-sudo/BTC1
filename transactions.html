@@ -30,6 +30,7 @@ main{max-width:1320px;margin:auto;padding:26px 18px 60px}.heading{display:flex;j
  <article class="action-card"><h3>استقبال BTC</h3><p>اعرض عنوان الاستقبال الخاص بمحفظتك وانسخه لمشاركته مع المرسل.</p><a href="/wallet#address">عرض عنوان الاستقبال</a><span class="action-state">تحقق من الشبكة قبل مشاركة العنوان.</span></article>
  <article class="action-card"><h3>إيداع الأصول</h3><p>إنشاء أو عرض عناوين الإيداع المخصصة لحسابك ومتابعة التأكيدات.</p><a href="/exchange#generateDepositAddress">إدارة عناوين الإيداع</a><span class="action-state">لا يُضاف الرصيد قبل تحقق التأكيدات والتسوية.</span></article>
  <article class="action-card"><h3>السحوبات</h3><p>تابع طلبات السحب وحالاتها من السجل الموحد. إنشاء السحب والتنفيذ غير متاحين من هذه الشاشة حالياً.</p><a href="#balances">عرض الأرصدة والسجل</a><span class="action-state">عامل السحب والتوقيع والبث ما زالت مقفلة.</span></article>
+ <article class="action-card"><h3>تبديل داخلي · DEX / AMM</h3><p>افتح مجمعات السيولة الداخلية، احسب عرض المبادلة وحدد أقل ناتج قبل طلب التنفيذ من رصيد الحساب.</p><a href="/exchange#internalAmmPanel">فتح DEX / AMM</a><span class="action-state">يتطلب جلسة حساب ومجمعاً نشطاً واحتياطياً متحققاً.</span></article>
  <article class="action-card"><h3>تبديل العملات · PancakeSwap</h3><p>افتح شاشة عروض الأسعار والسيولة على BNB Mainnet، ثم راجع تفاصيل المحفظة والمعاملة.</p><a href="/exchange#pancakeSwapExecutionPanel">فتح شاشة التبديل</a><span class="action-state">زر التنفيذ يبقى مقفلاً ما لم تنجح شروط التحقق والسيولة والتوقيع.</span></article>
  <article class="action-card"><h3>التداول الفوري</h3><p>افتح دفتر السوق ونموذج أوامر Limit وسجل الصفقات.</p><a href="/exchange#submitOrder">فتح شاشة التداول</a><span class="action-state">محرك إدخال الأوامر معطّل حالياً حتى اجتياز تحقق الإنتاج.</span></article>
 </div>
@@ -75,7 +76,7 @@ async function refresh(){
   ]);
   state.items=[];
   (dep.deposits||[]).forEach(x=>add("deposit",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/10**Number(x.decimals??8))+" "+(x.asset||""),status:x.status,network:x.network,date:x.first_seen_at,details:(x.confirmations??0)+"/"+(x.required_confirmations??6)+" تأكيد"}));
-  (wd.withdrawals||[]).forEach(x=>add("withdrawal",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/1e8)+" "+(x.asset||""),status:x.status,network:x.network,destination:x.destination_address,date:x.created_at,details:x.destination_address}));
+  (wd.withdrawals||[]).forEach(x=>add("withdrawal",{id:x.id,txid:x.txid,asset:x.asset,amount:fmt(Number(x.amount_base_units||0)/10**Number(x.decimals??8))+" "+(x.asset||""),status:x.status,network:x.network,destination:x.destination_address,date:x.created_at,details:x.destination_address}));
   (orders.orders||[]).forEach(x=>add("order",{id:x.orderId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" · "+x.side,status:x.status,network:"أمر "+(x.orderType||"limit")+" @ "+(x.price||"—"),date:x.createdAt,side:x.side}));
   (trades.trades||[]).forEach(x=>add("trade",{id:x.tradeId,asset:x.baseSymbol+"/"+x.quoteSymbol,market:x.baseSymbol+"/"+x.quoteSymbol,amount:fmt(x.quantity)+" @ "+fmt(x.price),status:"filled",network:"رسوم "+(x.fee||"0"),date:x.createdAt,side:x.side}));
   state.balances=bal.balances||[];drawBalances();
