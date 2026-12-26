@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildBtcBinInitializeFilters, decodeBinInitializeLog, isLogsRpcRateLimitedError, isPermanentLogsRpcError } from "./bnb-bin-pool-indexer.js";
+import { buildBtcBinInitializeFilters, decodeBinInitializeLog, isLogsRpcRateLimitedError, isPermanentLogsRpcError, shouldFallbackToGeneralLogsRpc } from "./bnb-bin-pool-indexer.js";
 
 const MANAGER = "0xc697d2898e0d09264376196696c51d7abbbaa4a9";
 const BTC = "0x5542ba9116f2888615be7be1f082d712896ef047";
@@ -85,5 +85,15 @@ describe("resumable BNB Bin Initialize event decoding", () => {
 
   test("rejects malformed block identity instead of persisting an unverifiable log", () => {
     expect(() => decodeBinInitializeLog(sampleLog({ blockHash: "0x1234" }))).toThrow("identity or fields are invalid");
+  });
+});
+
+
+describe("BNB historical logs RPC fallback", () => {
+  test("falls back to the general Mainnet RPC only when a distinct logs RPC is rate limited", () => {
+    const limited = new Error("BNB RPC eth_getLogs returned HTTP 429");
+    expect(shouldFallbackToGeneralLogsRpc(limited, "https://logs.example", "https://general.example")).toBe(true);
+    expect(shouldFallbackToGeneralLogsRpc(limited, "https://same.example", "https://same.example")).toBe(false);
+    expect(shouldFallbackToGeneralLogsRpc(new Error("BNB RPC eth_getLogs returned HTTP 403"), "https://logs.example", "https://general.example")).toBe(false);
   });
 });
