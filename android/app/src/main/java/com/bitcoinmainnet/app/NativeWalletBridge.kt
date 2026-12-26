@@ -47,7 +47,7 @@ class NativeWalletBridge(
                     }
                 }
                 "sign_message" -> confirmMessageSignature(request, requestId, reply)
-                "sign_transaction" -> confirmTransactionSignature(request, requestId, reply)
+                "sign_transaction" -> reply(errorReply(requestId, "Native signing is locked until the Android app independently verifies every input UTXO, ownership, amount and fee against the Mainnet node"))
                 else -> reply(errorReply(requestId, "Unsupported native wallet action"))
             }
         } catch (error: Exception) {
