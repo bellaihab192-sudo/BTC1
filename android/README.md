@@ -49,3 +49,28 @@ Added:
 - Fixed compatibility tests for the V31 signing-byte payload, transaction ID, and native Ed25519 signature.
 
 **Important:** these codec and signer classes are not yet connected to `MainActivity`, `SecureSeedVault`, or the wallet page. The WebView still owns its current Web Crypto key lifecycle. No signing bridge, automatic signing, transaction broadcast, or real-money sending is enabled by these classes alone. Next integration work must add explicit native confirmation UI, strict trusted-origin messaging, secure create/import/restore, seed zeroization, and physical-device tests before any broadcast can be considered.
+
+
+## Native Android wallet bridge integration milestone
+
+The Android app now installs an AndroidX WebMessageListener restricted to the exact HTTPS origin `https://btc-official-web-mainnet.up.railway.app` and rejects messages from subframes or any other origin. It does not use `addJavascriptInterface`.
+
+The wallet page uses this bridge in the Android app for:
+- Native wallet creation and restore into the encrypted Android Keystore vault.
+- Deriving the public address and key without returning the seed to JavaScript.
+- Native encrypted backup export in the existing `btc-wallet-backup-v1` format.
+- Login and deposit-address proof signatures after an Android-native confirmation and device biometric/device-credential authentication.
+- V31 transaction signing after an Android-native review of recipients, amounts, change outputs and the wallet-reported fee.
+
+The browser version continues to use its existing Web Crypto flow. The Android app identifies itself with a dedicated user-agent marker and refuses wallet creation/import if the secure WebMessageListener feature is unavailable.
+
+**Broadcast remains disabled in the Android native-wallet path.** A transaction can be reviewed and signed locally after explicit confirmation, but the page intentionally does not submit the signed transaction to the node. This gate remains until physical-device testing and an independent V31 end-to-end verification pass. The fee shown in the native review is derived from wallet-provided UTXO data and is labelled as not independently verified by the signing bridge.
+
+Native message and transaction signatures require Android BiometricPrompt authentication (strong biometric, or device credential on supported Android versions). If the device has no supported secure authenticator enrolled, signing is refused.
+
+Still outstanding before any real-money release:
+- Complete Android CI for this integration and resolve all compiler/test failures.
+- Test create, restore, backup round-trip, login proof and transaction signing on the target physical phone.
+- Validate native signatures against a live V31 node verifier and independently generated cross-language vectors.
+- Complete review of seed zeroization, activity lifecycle, backup recovery and app-release signing.
+- Keep broadcast disabled until all of the above pass.
