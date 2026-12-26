@@ -14,7 +14,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
-import android.app.Activity
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
