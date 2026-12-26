@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.security.SecureRandom
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
