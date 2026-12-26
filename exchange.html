@@ -1191,7 +1191,7 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
     (d.replayed?" · إعادة استجابة لطلب سابق":"");
    resetQuote();await loadPools();
   }catch(e){executionBox.textContent="لم تنفذ المبادلة: "+e.message;}
-  finally{executeButton.disabled=!currentQuote||!authenticated;}
+  finally{updateExecutionAvailability();}
  });
  for(const el of [poolSelect,assetSelect,amount])el.addEventListener("change",resetQuote);
  amount.addEventListener("input",resetQuote);
