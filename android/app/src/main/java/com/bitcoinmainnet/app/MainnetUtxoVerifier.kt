@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /**
  * Validates transaction inputs against the native Mainnet wallet-balance response.
- * The response must be fetched by native code over the pinned HTTPS origin;
+ * The response must be fetched by native code over the fixed HTTPS origin;
  * callers must not pass a response supplied by JavaScript.
  */
 object MainnetUtxoVerifier {
