@@ -4,7 +4,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +42,12 @@ class SecureSeedVaultTest {
         val error = runCatching { vault.saveSeed(ByteArray(32) { 9 }) }.exceptionOrNull()
 
         assertTrue("Expected overwrite to be rejected", error is IllegalStateException)
-        assertArrayEquals(ByteArray(32) { 7 }, vault.loadSeed().also { it.fill(0) })
+        val restored = vault.loadSeed()
+        try {
+            assertArrayEquals(ByteArray(32) { 7 }, restored)
+        } finally {
+            restored.fill(0)
+        }
     }
 
     @Test
