@@ -45,7 +45,7 @@ async function getCachedBnbInfinityStatus() {
   }
   if (!bnbInfinityInFlight) {
     const rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || undefined;
-    bnbInfinityInFlight = readBnbInfinityDeploymentStatus({ rpcUrl })
+    bnbInfinityInFlight = readBnbInfinityDeploymentStatus({ rpcUrl, logsRpcUrl: Bun.env.BNB_MAINNET_LOGS_RPC_URL || undefined })
       .then(result => {
         bnbInfinityCache = result;
         bnbInfinityCacheAt = Date.now();
