@@ -1,5 +1,28 @@
 import { describe, expect, test } from "bun:test";
-import { toBaseUnits, listExchangeMarkets, listExchangeAssets } from "./exchange-service.js";
+import { toBaseUnits, listExchangeMarkets, listExchangeAssets, validateMainnetWithdrawalRequest } from "./exchange-service.js";
+
+describe("Bitcoin Mainnet withdrawal request validation", () => {
+  test("accepts a valid Mainnet destination and integer base units", () => {
+    const request = validateMainnetWithdrawalRequest({
+      destinationAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      amountBaseUnits: "100000000",
+      feeBaseUnits: "1000",
+      idempotencyKey: "withdrawal-request-0001"
+    });
+    expect(request.amountBaseUnits).toBe("100000000");
+    expect(request.destinationAddress).toStartWith("bc1q");
+  });
+  test("rejects non-integer amounts and missing idempotency keys", () => {
+    expect(() => validateMainnetWithdrawalRequest({
+      destinationAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      amountBaseUnits: "1.5", feeBaseUnits: "0", idempotencyKey: "withdrawal-request-0001"
+    })).toThrow("positive integer");
+    expect(() => validateMainnetWithdrawalRequest({
+      destinationAddress: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+      amountBaseUnits: "1", feeBaseUnits: "0", idempotencyKey: ""
+    })).toThrow("idempotency key");
+  });
+});
 
 describe("exchange settlement units", () => {
   test("converts 18-decimal quantities to integer BTC base units", () => {
