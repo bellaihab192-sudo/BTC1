@@ -8,6 +8,7 @@ import android.view.View
 import android.webkit.SslErrorHandler
 import android.net.http.SslError
 import android.webkit.WebChromeClient
+import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,6 +42,8 @@ class MainActivity : Activity() {
         setContentView(root)
 
         webView.settings.javaScriptEnabled = true
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.allowFileAccess = false
