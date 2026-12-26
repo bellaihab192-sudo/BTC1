@@ -76,25 +76,13 @@ async function sha256(value) {
   return Buffer.from(digest);
 }
 
-export async function verifyNativeDepositAddressProof({ userId, nonce, address, publicKeyHex, signatureHex }) {
-  if (typeof userId !== "string" || !userId ||
-      typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
-      typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
-      typeof publicKeyHex !== "string" || !/^[0-9a-f]{64}$/i.test(publicKeyHex) ||
-      typeof signatureHex !== "string" || !/^[0-9a-f]{128}$/i.test(signatureHex)) return false;
-  const publicKey = Buffer.from(publicKeyHex, "hex");
-  const signature = Buffer.from(signatureHex, "hex");
-  const addressDigest = Buffer.from(await crypto.subtle.digest("SHA-256", publicKey)).toString("hex");
-  if ("btc" + addressDigest !== address) return false;
-  try {
-    const key = await crypto.subtle.importKey("raw", publicKey, { name: "Ed25519" }, false, ["verify"]);
-    const message = "BTC-NATIVE-DEPOSIT-ADDRESS-V1|" + userId + "|" + nonce + "|" + address;
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, signature, new TextEncoder().encode(message));
-  } catch {
-    return false;
-  }
+export async function verifyNativeDepositAddressProof() {
+  // The former "btc" + SHA256(Ed25519 public key) format is not a Bitcoin
+  // Mainnet address and must never be accepted for real deposits. Address
+  // derivation and ownership proof must use the chain's reviewed secp256k1 /
+  // Bitcoin-compatible address implementation before this can be enabled.
+  return false;
 }
-
 
 export async function verifyWalletLoginProof({ address, nonce, publicKeyHex, signatureHex }) {
   if (typeof address !== "string" || !/^btc[0-9a-f]{64}$/.test(address) ||
