@@ -31,3 +31,12 @@ The debug APK is for direct installation/testing. A Play Store release requires 
 - Deletion removes both the encrypted file and its Keystore key and must only follow explicit user confirmation.
 
 This is a storage primitive, not a complete wallet integration. The current WebView wallet does not yet call this class. Native derivation, transaction signing, PSBT signing, biometric/device-auth policy, and physical-device verification remain outstanding. No signing or broadcast is enabled by this change.
+
+
+## Native-chain signing compatibility checkpoint
+
+The current native BTC wallet code in `wallet.html` creates/imports an Ed25519 keypair with Web Crypto. Its native transaction signature payload is the UTF-8 encoding of `JSON.stringify({tx: unsigned, input: i})`, and each input is signed independently. The address is `btc` followed by the SHA-256 digest of the raw Ed25519 public key. This is the independent BTC network's current wallet format; it must not be replaced with Bitcoin Mainnet's secp256k1/PSBT format.
+
+The Android Keystore vault is currently a standalone storage primitive and is **not yet connected** to the WebView key lifecycle. The wallet page still holds its active signing key in Web Crypto memory. Do not claim Android hardware-backed key custody until an origin-restricted native bridge is implemented and the create/import/restore/sign flows use it.
+
+The Android CI workflow now launches an API 35 emulator and runs `connectedDebugAndroidTest` against the vault tests before building the debug APK. This tests storage behavior on an emulator; it is not a real-money transaction test and does not authorize transaction broadcast.
