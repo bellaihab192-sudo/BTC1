@@ -76,6 +76,14 @@ async function sha256(value) {
   return Buffer.from(digest);
 }
 
+export function nativeDepositAddressListing() {
+  return {
+    addresses: [],
+    enabled: false,
+    warning: "Native BTC deposits are disabled until V31 address derivation and on-chain ownership verification are complete. Do not send funds to previously generated addresses."
+  };
+}
+
 export async function verifyNativeDepositAddressProof() {
   // The former "btc" + SHA256(Ed25519 public key) format is not a Bitcoin
   // Mainnet address and must never be accepted for real deposits. Address
@@ -320,13 +328,9 @@ export async function handleAccountRequest(req) {
     if (path === "/api/account/native-btc-deposit-addresses" && req.method === "GET") {
       const user = await currentUser(req, client);
       if (!user) return json({ error: "authentication required" }, 401);
-      const rows = await client`
-        SELECT id, network_id, address, status, created_at
-          FROM native_btc_deposit_addresses
-         WHERE user_id = ${user.id} AND status = 'active'
-         ORDER BY created_at DESC
-      `;
-      return json({ addresses: rows });
+      // Never display legacy addresses as deposit destinations while their
+      // derivation and on-chain script ownership remain unverified.
+      return json(nativeDepositAddressListing());
     }
 
     if (path === "/api/account/native-btc-deposit-addresses/challenge" && req.method === "POST") {

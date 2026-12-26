@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { handleAccountRequest, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
+import { handleAccountRequest, nativeDepositAddressListing, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
 
 describe("account API routing", () => {
   test("does not intercept unrelated paths", async () => {
@@ -13,6 +13,16 @@ describe("account API routing", () => {
     expect(response?.status).toBe(503);
     expect(await response?.json()).toEqual({
       error: "account service unavailable: DATABASE_URL is not configured"
+    });
+  });
+});
+
+describe("native BTC deposit address listing", () => {
+  test("never returns legacy addresses as deposit destinations", () => {
+    expect(nativeDepositAddressListing()).toEqual({
+      addresses: [],
+      enabled: false,
+      warning: "Native BTC deposits are disabled until V31 address derivation and on-chain ownership verification are complete. Do not send funds to previously generated addresses."
     });
   });
 });
