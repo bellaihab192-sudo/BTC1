@@ -119,12 +119,25 @@ function hexQuantity(value) {
   return "0x" + BigInt(value).toString(16);
 }
 
+export function shouldFallbackToGeneralLogsRpc(error, requestedEndpoint, generalEndpoint) {
+  if (!requestedEndpoint || !generalEndpoint || requestedEndpoint === generalEndpoint) return false;
+  return isLogsRpcRateLimitedError(error);
+}
+
 async function fetchLogsAdaptive(filter, depth = 0) {
   try {
     const result = await rpc("eth_getLogs", [filter], LOGS_RPC_URL);
     if (!Array.isArray(result)) throw new Error("BNB RPC returned a non-array eth_getLogs result");
     return result;
   } catch (error) {
+    // A dedicated historical-log provider can be throttled while the general
+    // BNB Mainnet RPC remains available. Retry this read-only range once there
+    // before deferring the worker; never alter the persisted scan cursor here.
+    if (shouldFallbackToGeneralLogsRpc(error, LOGS_RPC_URL, RPC_URL)) {
+      const fallback = await rpc("eth_getLogs", [filter], RPC_URL);
+      if (!Array.isArray(fallback)) throw new Error("BNB fallback RPC returned a non-array eth_getLogs result");
+      return fallback;
+    }
     const message = String(error?.message || error || "");
     const rangeLimited = /HTTP 413|(?:code\s*[:=]\s*)?-32005|limit exceeded|response size|too many results/i.test(message);
     const from = BigInt(filter.fromBlock);
