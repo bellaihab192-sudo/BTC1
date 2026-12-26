@@ -36,8 +36,8 @@ class NativeWalletBridge(
         try {
             when (request.optString("action")) {
                 "status" -> reply(success(requestId, walletStatus()))
-                "create_wallet" -> reply(success(requestId, createWallet()))
-                "import_backup" -> reply(success(requestId, importBackup(request.getJSONObject("backup"), request.optString("password"))))
+                "create_wallet" -> confirmWalletCreation(requestId, reply)
+                "import_backup" -> confirmWalletImport(request, requestId, reply)
                 "export_backup" -> authenticateUser("تأكيد تصدير نسخة احتياطية مشفرة") { authenticated, error ->
                     if (!authenticated) reply(errorReply(requestId, error))
                     else try {
@@ -53,6 +53,55 @@ class NativeWalletBridge(
         } catch (error: Exception) {
             reply(errorReply(requestId, error.message ?: "Native wallet operation failed"))
         }
+    }
+
+    private fun confirmWalletCreation(requestId: String, reply: (String) -> Unit) {
+        check(!vault.containsSeed()) { "A native wallet already exists on this device" }
+        val body = TextView(activity).apply {
+            text = "سيتم إنشاء محفظة Bitcoin Mainnet جديدة على هذا الهاتف. ستُحفظ البذرة مشفرة في Android Keystore ولن تُرسل إلى الموقع أو العقدة. احفظ نسخة احتياطية مشفرة بعد الإنشاء."
+            textSize = 16f
+            setPadding(32, 24, 32, 24)
+        }
+        showConfirmation(
+            title = "تأكيد إنشاء محفظة جديدة",
+            body = body,
+            positive = "إنشاء على هذا الهاتف",
+            negative = "إلغاء",
+            onApprove = {
+                try {
+                    reply(success(requestId, createWallet()))
+                } catch (error: Exception) {
+                    reply(errorReply(requestId, error.message ?: "Wallet creation failed"))
+                }
+            },
+            onCancel = { reply(errorReply(requestId, "Wallet creation cancelled")) }
+        )
+    }
+
+    private fun confirmWalletImport(request: JSONObject, requestId: String, reply: (String) -> Unit) {
+        check(!vault.containsSeed()) { "A native wallet already exists on this device" }
+        val body = TextView(activity).apply {
+            text = "سيتم فك تشفير النسخة الاحتياطية داخل التطبيق واستعادة المحفظة إلى التخزين المشفر في Android Keystore. لن تُعرض البذرة على صفحة الويب. تأكد من أنك اخترت النسخة الصحيحة."
+            textSize = 16f
+            setPadding(32, 24, 32, 24)
+        }
+        showConfirmation(
+            title = "تأكيد استعادة المحفظة",
+            body = body,
+            positive = "استعادة المحفظة",
+            negative = "إلغاء",
+            onApprove = {
+                try {
+                    reply(success(requestId, importBackup(
+                        request.getJSONObject("backup"),
+                        request.optString("password")
+                    )))
+                } catch (error: Exception) {
+                    reply(errorReply(requestId, error.message ?: "Wallet restore failed"))
+                }
+            },
+            onCancel = { reply(errorReply(requestId, "Wallet restore cancelled")) }
+        )
     }
 
     private fun walletStatus(): JSONObject {
