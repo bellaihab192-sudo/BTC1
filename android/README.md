@@ -71,3 +71,6 @@ A debug APK is for installation/testing only. A Play Store release requires a se
 - Verify the generated signatures against a live V31 node verifier and independently generated cross-language vectors.
 - Review lifecycle interruption, biometric cancellation, seed handling and backup recovery.
 - Keep transaction broadcast disabled until all gates pass.
+
+
+Current native transaction-signing scope is deliberately limited to ordinary native-BTC transfers with no AMM or liquidity metadata. The Android wallet UI reports the locally generated TXID but does not submit the signed transaction to `/tx`.
