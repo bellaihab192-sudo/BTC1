@@ -127,9 +127,9 @@ class MainActivity : FragmentActivity() {
                     isMainFrame: Boolean,
                     replyProxy: JavaScriptReplyProxy
                 ) {
-                    val currentUrl = view.url?.let(Uri::parse)
+                    val currentUrl = view.url?.let { Uri.parse(it) }
                     if (!isMainFrame || sourceOrigin.scheme != "https" || sourceOrigin.host != trustedHost ||
-                        currentUrl?.scheme != "https" || currentUrl.host != trustedHost || currentUrl.path != "/wallet"
+                        currentUrl?.scheme != "https" || currentUrl?.host != trustedHost || currentUrl?.path != "/wallet"
                     ) {
                         return
                     }
