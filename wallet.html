@@ -191,6 +191,16 @@ async function loadNativeDepositAddresses(){
   const d=await r.json();if(!r.ok)throw Error(d.error||'تعذر تحميل عناوين الإيداع');
   box.replaceChildren();
   const sourceSelect=$('crossChainSourceAddress');sourceSelect.replaceChildren();
+  const registerButton=$('registerNativeDepositAddress');
+  if(d.enabled===false){
+   box.textContent=d.warning||'إيداعات BTC معطلة مؤقتاً حتى اكتمال التحقق من عناوين V31.';
+   sourceSelect.disabled=true;
+   sourceSelect.add(new Option('إيداع BTC غير متاح حالياً',''));
+   if(registerButton){registerButton.disabled=true;registerButton.textContent='إيداع BTC غير متاح حالياً'}
+   return
+  }
+  sourceSelect.disabled=false;
+  if(registerButton){registerButton.disabled=false;registerButton.textContent='تسجيل عنوان الإيداع'}
   if(!Array.isArray(d.addresses)||!d.addresses.length){
    box.textContent='لا يوجد عنوان محفظة مسجل لهذا الحساب.';
    sourceSelect.add(new Option('سجّل عنوان المحفظة أولاً',''));return
