@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertSafePolicy, isMainnetApprovedWithdrawal, readWorkerPolicy } from "./withdrawal-worker-policy.js";
+import { assertSafePolicy, isMainnetApprovedWithdrawal, isSafeMainnetNetworkConfiguration, readWorkerPolicy } from "./withdrawal-worker-policy.js";
 
 describe("withdrawal worker policy", () => {
   test("defaults to safe idle with signing and broadcast disabled", () => {
@@ -10,6 +10,36 @@ describe("withdrawal worker policy", () => {
     expect(policy.canSign).toBe(false);
     expect(policy.canBroadcast).toBe(false);
     expect(assertSafePolicy(policy)).toBe(true);
+  });
+
+  test("accepts only the disabled, six-confirmation Bitcoin Mainnet registry", () => {
+    expect(isSafeMainnetNetworkConfiguration({
+      id: "bitcoin-mainnet",
+      family: "bitcoin",
+      chain_id: "mainnet",
+      native_asset_id: "bitcoin-mainnet",
+      confirmations_required: 6,
+      withdrawal_enabled: false,
+      bridge_enabled: false
+    })).toBe(true);
+    expect(isSafeMainnetNetworkConfiguration({
+      id: "bitcoin-mainnet",
+      family: "bitcoin",
+      chain_id: "mainnet",
+      native_asset_id: "bitcoin-mainnet",
+      confirmations_required: 6,
+      withdrawal_enabled: true,
+      bridge_enabled: false
+    })).toBe(false);
+    expect(isSafeMainnetNetworkConfiguration({
+      id: "testnet",
+      family: "bitcoin",
+      chain_id: "testnet",
+      native_asset_id: "bitcoin-mainnet",
+      confirmations_required: 6,
+      withdrawal_enabled: false,
+      bridge_enabled: false
+    })).toBe(false);
   });
 
   test("allows only approved Bitcoin Mainnet withdrawals into the read-only queue", () => {

@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { readWorkerPolicy, assertSafePolicy, WITHDRAWAL_NETWORK, WITHDRAWAL_ASSET } from "./withdrawal-worker-policy.js";
+import { readWorkerPolicy, assertSafePolicy, isSafeMainnetNetworkConfiguration, WITHDRAWAL_NETWORK, WITHDRAWAL_ASSET } from "./withdrawal-worker-policy.js";
 
 const PORT = Number(Bun.env.PORT || 8082);
 const POLL_MS = Math.max(5000, Math.min(60000, Number(Bun.env.WITHDRAWAL_POLL_MS) || 15000));
@@ -32,11 +32,15 @@ async function inspectQueue() {
       throw new Error("withdrawal queue schema is not installed");
     }
     const [network] = await client`
-      SELECT id, withdrawal_enabled
+      SELECT id, family, chain_id, native_asset_id, confirmations_required,
+        withdrawal_enabled, bridge_enabled
       FROM exchange_networks
       WHERE id = ${WITHDRAWAL_NETWORK}
       LIMIT 1
     `;
+    if (!isSafeMainnetNetworkConfiguration(network)) {
+      throw new Error("Bitcoin Mainnet network registry is missing or unsafe");
+    }
     const [countResult] = await client`
       SELECT COUNT(*)::text AS approved_queue_count
       FROM multichain_withdrawal_requests
@@ -59,7 +63,11 @@ async function inspectQueue() {
     lastCheck = {
       network: WITHDRAWAL_NETWORK,
       asset: WITHDRAWAL_ASSET,
+      ready: true,
+      observerReady: true,
       networkConfigured: Boolean(network),
+      networkConfigurationValid: isSafeMainnetNetworkConfiguration(network),
+      requiredConfirmations: Number(network.confirmations_required),
       withdrawalsEnabledInDatabase: network?.withdrawal_enabled === true,
       approvedQueueCount: Number(countResult?.approved_queue_count || 0),
       returnedQueueRows: rows.length,

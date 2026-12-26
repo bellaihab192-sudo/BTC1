@@ -17,6 +17,17 @@ export function readWorkerPolicy(env = {}) {
   });
 }
 
+export function isSafeMainnetNetworkConfiguration(row) {
+  return Boolean(row &&
+    row.id === WITHDRAWAL_NETWORK &&
+    row.family === "bitcoin" &&
+    row.chain_id === "mainnet" &&
+    row.native_asset_id === WITHDRAWAL_ASSET &&
+    Number(row.confirmations_required) >= 6 &&
+    row.withdrawal_enabled === false &&
+    row.bridge_enabled === false);
+}
+
 export function isMainnetApprovedWithdrawal(row) {
   return Boolean(row &&
     row.network_id === WITHDRAWAL_NETWORK &&
