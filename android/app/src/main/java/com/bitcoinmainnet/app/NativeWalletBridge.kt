@@ -1,7 +1,10 @@
 package com.bitcoinmainnet.app
 
-import android.app.Activity
 import android.app.AlertDialog
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -22,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec
  * signed transactions only; the seed is never returned to JavaScript.
  */
 class NativeWalletBridge(
-    private val activity: Activity,
+    private val activity: FragmentActivity,
     private val vault: SecureSeedVault
 ) {
     fun handle(rawMessage: String, reply: (String) -> Unit) {
@@ -39,7 +42,14 @@ class NativeWalletBridge(
                 "status" -> reply(success(requestId, walletStatus()))
                 "create_wallet" -> reply(success(requestId, createWallet()))
                 "import_wallet" -> reply(success(requestId, importWallet(request)))
-                "export_backup" -> reply(success(requestId, exportBackup(request.optString("password"))))
+                "export_backup" -> authenticateUser("تأكيد تصدير نسخة احتياطية مشفرة") { authenticated, error ->
+                    if (!authenticated) reply(errorReply(requestId, error))
+                    else try {
+                        reply(success(requestId, exportBackup(request.optString("password"))))
+                    } catch (failure: Exception) {
+                        reply(errorReply(requestId, failure.message ?: "Backup export failed"))
+                    }
+                }
                 "sign_message" -> confirmMessageSignature(request, requestId, reply)
                 "sign_transaction" -> confirmTransactionSignature(request, requestId, reply)
                 else -> reply(errorReply(requestId, "Unsupported native wallet action"))
@@ -161,20 +171,26 @@ class NativeWalletBridge(
             positive = "تأكيد التوقيع",
             negative = "إلغاء",
             onApprove = {
-                try {
-                    val seed = vault.loadSeed()
-                    val signature = try {
-                        NativeEd25519Signer.sign(seed, message.toByteArray(Charsets.UTF_8))
-                    } finally {
-                        seed.fill(0)
+                authenticateUser(purpose) { authenticated, authError ->
+                    if (!authenticated) {
+                        reply(errorReply(requestId, authError))
+                    } else try {
+                        val seed = vault.loadSeed()
+                        val signature: ByteArray
+                        val publicKey: ByteArray
+                        try {
+                            signature = NativeEd25519Signer.sign(seed, message.toByteArray(Charsets.UTF_8))
+                            publicKey = NativeEd25519Signer.publicKey(seed)
+                        } finally {
+                            seed.fill(0)
+                        }
+                        reply(success(requestId, JSONObject()
+                            .put("signature", signature.toHex())
+                            .put("publicKey", publicKey.toHex())
+                            .put("address", NativeEd25519Signer.address(publicKey))))
+                    } catch (error: Exception) {
+                        reply(errorReply(requestId, error.message ?: "Message signing failed"))
                     }
-                    val publicKey = NativeEd25519Signer.publicKeyFromVault(vault)
-                    reply(success(requestId, JSONObject()
-                        .put("signature", signature.toHex())
-                        .put("publicKey", publicKey.toHex())
-                        .put("address", NativeEd25519Signer.address(publicKey))))
-                } catch (error: Exception) {
-                    reply(errorReply(requestId, error.message ?: "Message signing failed"))
                 }
             },
             onCancel = { reply(errorReply(requestId, "Signing cancelled by user")) }
@@ -200,21 +216,25 @@ class NativeWalletBridge(
             positive = "أوافق وأوقّع على الهاتف",
             negative = "رفض المعاملة",
             onApprove = {
-                try {
-                    val seed = vault.loadSeed()
-                    val signed = try {
-                        NativeV31TransactionSigner.signAllInputs(seed, transaction)
-                    } finally {
-                        seed.fill(0)
+                authenticateUser("تأكيد توقيع معاملة BTC") { authenticated, authError ->
+                    if (!authenticated) {
+                        reply(errorReply(requestId, authError))
+                    } else try {
+                        val seed = vault.loadSeed()
+                        val signed = try {
+                            NativeV31TransactionSigner.signAllInputs(seed, transaction)
+                        } finally {
+                            seed.fill(0)
+                        }
+                        val signedJson = JSONObject(V31TransactionCodec.transactionJson(signed.transaction))
+                        reply(success(requestId, JSONObject()
+                            .put("transaction", signedJson)
+                            .put("txid", signed.transactionId)
+                            .put("publicKey", signed.publicKeyHex)
+                            .put("address", NativeEd25519Signer.address(hexToBytes(signed.publicKeyHex)))))
+                    } catch (error: Exception) {
+                        reply(errorReply(requestId, error.message ?: "Transaction signing failed"))
                     }
-                    val signedJson = JSONObject(V31TransactionCodec.transactionJson(signed.transaction))
-                    reply(success(requestId, JSONObject()
-                        .put("transaction", signedJson)
-                        .put("txid", signed.transactionId)
-                        .put("publicKey", signed.publicKeyHex)
-                        .put("address", NativeEd25519Signer.address(hexToBytes(signed.publicKeyHex)))))
-                } catch (error: Exception) {
-                    reply(errorReply(requestId, error.message ?: "Transaction signing failed"))
                 }
             },
             onCancel = { reply(errorReply(requestId, "Transaction signing rejected by user")) }
@@ -328,6 +348,39 @@ class NativeWalletBridge(
             }
         }
         dialog.show()
+    }
+
+    private fun authenticateUser(reason: String, callback: (Boolean, String) -> Unit) {
+        val authenticators = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
+        val manager = BiometricManager.from(activity)
+        val availability = manager.canAuthenticate(authenticators)
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            callback(false, "فعّل قفل الجهاز أو بصمة قوية قبل استخدام التوقيع الأصلي (رمز الحالة: $availability)")
+            return
+        }
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    callback(true, "")
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    callback(false, errString.toString())
+                }
+            }
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("مصادقة محفظة BTC")
+            .setSubtitle(reason)
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(promptInfo)
     }
 
     private fun success(requestId: String, data: JSONObject): String =
