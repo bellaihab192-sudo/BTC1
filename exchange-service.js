@@ -78,6 +78,19 @@ async function availableBalance(tx, accountId, assetId) {
   return BigInt(rows[0].balance);
 }
 
+export async function listExchangeAssets() {
+  const client = db();
+  return client`
+    SELECT id, name, symbol, network, decimals,
+      logo_url AS "logoUrl", is_native AS "isNative",
+      trading_enabled AS "tradingEnabled",
+      deposit_enabled AS "depositEnabled",
+      withdrawal_enabled AS "withdrawalEnabled"
+    FROM exchange_assets
+    ORDER BY is_native DESC, symbol ASC
+  `;
+}
+
 export async function listExchangeMarkets() {
   const client = db();
   return client`
@@ -99,7 +112,9 @@ export async function listExchangeMarketCatalog() {
       b.deposit_enabled AS base_deposit_enabled,
       q.deposit_enabled AS quote_deposit_enabled,
       b.withdrawal_enabled AS base_withdrawal_enabled,
-      q.withdrawal_enabled AS quote_withdrawal_enabled
+      q.withdrawal_enabled AS quote_withdrawal_enabled,
+      b.logo_url AS base_logo_url, q.logo_url AS quote_logo_url,
+      b.is_native AS base_is_native, q.is_native AS quote_is_native
     FROM exchange_markets m
     JOIN exchange_assets b ON b.id = m.base_asset_id
     JOIN exchange_assets q ON q.id = m.quote_asset_id
