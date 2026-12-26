@@ -513,27 +513,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 })();
 </script>
 
-<script>
-(() => {
-  const button=document.getElementById("grossChainQuoteButton");
-  const input=document.getElementById("grossChainAmount");
-  const status=document.getElementById("grossChainQuoteStatus");
-  if(!button||!input||!status)return;
-  button.addEventListener("click",async()=>{
-    const amount=input.value.trim();
-    if(!/^[1-9][0-9]*$/.test(amount)){status.textContent="أدخل عدداً صحيحاً موجباً بوحدات العقد الأساسية.";return;}
-    button.disabled=true;status.textContent="جارٍ طلب عرض قراءة فقط من PancakeSwap V2…";
-    try{
-      const response=await fetch("/api/v1/exchange/aggregator/quote?amountInBaseUnits="+encodeURIComponent(amount),{cache:"no-store"});
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"تعذر الحصول على عرض السعر");
-      const routes=(data.routes||[]).map(route=>route.path.join(" → ")+" : "+route.amountOutBaseUnits+" base units").join(" | ");
-      status.textContent="الكتلة "+data.blockNumber+" · أفضل مسار: "+(data.bestRoute?.path?.join(" → ")||"غير متاح")+" · الناتج "+(data.bestRoute?.amountOutBaseUnits||"—")+" base units. المسارات: "+(routes||"لا توجد مسارات قابلة للتسعير")+" · التنفيذ: متوقف.";
-    }catch(error){status.textContent="فشل الاستعلام: "+error.message+" · التداول لا يزال متوقفاً.";}
-    finally{button.disabled=false;}
-  });
-})();
-</script>
+
 
 <script type="module">
 import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
