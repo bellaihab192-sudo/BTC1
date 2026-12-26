@@ -120,13 +120,23 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div class="muted" style="margin-top:8px;font-size:12px">نتائج Bin الحالية فحص محدود لنطاق كتل وليست دليلاً على اكتمال اكتشاف المجمعات أو صحة السعر. لا تُفعّل المبادلات أو الإيداع قبل التحقق الكامل من السيولة والاقتباس والمحاكاة.</div>
 </section>
 <section class="panel" id="grossChainQuotePanel" style="margin-top:14px">
-  <h2>Gross Chain — أسعار PancakeSwap V2</h2>
-  <p class="muted">استعلام قراءة فقط من BNB Smart Chain Mainnet. أدخل كمية BTC المغلف بوحدات العقد الأساسية (base units)؛ لا تفترض هذه الشاشة أن الرمز مدعوم باحتياطي BTC الأصلي.</p>
-  <label for="grossChainAmount">كمية الإدخال (base units)</label>
-  <input id="grossChainAmount" inputmode="numeric" pattern="[0-9]*" value="100000000" placeholder="عدد صحيح موجب">
-  <button type="button" class="tab active" id="grossChainQuoteButton">جلب أفضل مسار</button>
-  <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">لم يتم طلب عرض سعر بعد.</div>
-  <p class="muted" style="font-size:11px">النتيجة ليست صفقة ولا تثبت ملكية BTC أو احتياطي الجسر. لا توجد موافقات محفظة أو معاملات أو تسوية؛ التنفيذ والتداول متوقفان.</p>
+  <h2>Gross Chain — توجيه موحّد إلى PancakeSwap V2</h2>
+  <p class="muted">يقارن المجمع مسارات PancakeSwap V2 المتاحة على BNB Mainnet (56)، ثم يمرر المسار المختار إلى شاشة التبديل نفسها لتحديث السعر والسيولة والمحاكاة قبل توقيعك. هذا ليس جسراً بين BTC الأصلية وBEP-20.</p>
+  <label for="grossChainInputToken">الأصل الذي ستدفعه</label>
+  <select id="grossChainInputToken"><option value="BTC">BTC الرسمي BEP-20</option><option value="BTCB">BTCB</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <label for="grossChainAmount">كمية الإدخال</label>
+  <input id="grossChainAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
+  <label for="grossChainOutputToken">الأصل الذي تريد استلامه</label>
+  <select id="grossChainOutputToken"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي BEP-20</option><option value="BTCB">BTCB</option></select>
+  <button type="button" class="tab active" id="grossChainQuoteButton">جلب أفضل مسار من المجمع</button>
+  <button type="button" class="tradebtn" id="grossChainContinueButton" disabled>متابعة إلى تنفيذ PancakeSwap</button>
+  <div id="grossChainQuoteStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">اختر الأصلين والكمية لبدء فحص المسارات.</div>
+  <p class="muted" style="font-size:11px">سيُطلب عرض جديد داخل شاشة PancakeSwap قبل التنفيذ. لا تُستخدم أرصدة بورصة الشبكة الداخلية كأنها أرصدة محفظة BNB، ولا يتم اعتبار BTC الأصلية مغطاة بهذا الرمز.</p>
+</section>
+<section class="panel" id="crossVenueStatusPanel" style="margin-top:14px">
+  <h2>حالة ربط بورصة الشبكة مع PancakeSwap</h2>
+  <button type="button" class="tab active" id="refreshCrossVenueStatus">تحديث حالة البورصة وAMM وPancakeSwap</button>
+  <div id="crossVenueStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">جارٍ التحقق من دفتر الأوامر ومجمعات AMM وحالة السيولة الخارجية…</div>
 </section>
 <section class="panel" id="nativeBtcToBnbPancakePanel" style="margin-top:14px">
   <h2>تبديل BTC الأصلية على شبكتنا إلى BNB عبر PancakeSwap V2</h2>
@@ -503,27 +513,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 })();
 </script>
 
-<script>
-(() => {
-  const button=document.getElementById("grossChainQuoteButton");
-  const input=document.getElementById("grossChainAmount");
-  const status=document.getElementById("grossChainQuoteStatus");
-  if(!button||!input||!status)return;
-  button.addEventListener("click",async()=>{
-    const amount=input.value.trim();
-    if(!/^[1-9][0-9]*$/.test(amount)){status.textContent="أدخل عدداً صحيحاً موجباً بوحدات العقد الأساسية.";return;}
-    button.disabled=true;status.textContent="جارٍ طلب عرض قراءة فقط من PancakeSwap V2…";
-    try{
-      const response=await fetch("/api/v1/exchange/aggregator/quote?amountInBaseUnits="+encodeURIComponent(amount),{cache:"no-store"});
-      const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"تعذر الحصول على عرض السعر");
-      const routes=(data.routes||[]).map(route=>route.path.join(" → ")+" : "+route.amountOutBaseUnits+" base units").join(" | ");
-      status.textContent="الكتلة "+data.blockNumber+" · أفضل مسار: "+(data.bestRoute?.path?.join(" → ")||"غير متاح")+" · الناتج "+(data.bestRoute?.amountOutBaseUnits||"—")+" base units. المسارات: "+(routes||"لا توجد مسارات قابلة للتسعير")+" · التنفيذ: متوقف.";
-    }catch(error){status.textContent="فشل الاستعلام: "+error.message+" · التداول لا يزال متوقفاً.";}
-    finally{button.disabled=false;}
-  });
-})();
-</script>
+
 
 <script type="module">
 import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
@@ -1005,6 +995,114 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
       executeButton.disabled = true;
     }
   });
+})();
+</script>
+ 
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const input = $("grossChainInputToken"), output = $("grossChainOutputToken");
+  const amount = $("grossChainAmount"), quote = $("grossChainQuoteButton");
+  const proceed = $("grossChainContinueButton"), status = $("grossChainQuoteStatus");
+  if (!input || !output || !amount || !quote || !proceed || !status) return;
+  const decimals = symbol => {
+    if (symbol === "BTC") {
+      const d = Number(window.__btcTokenDecimals);
+      if (!Number.isInteger(d) || d < 0 || d > 18) throw new Error("اربط محفظة BNB أولاً للتحقق من دقة عقد BTC الرسمي.");
+      return d;
+    }
+    return 18;
+  };
+  const toBaseUnits = (value, d) => {
+    const text = String(value).trim();
+    if (!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(text)) throw new Error("أدخل كمية عشرية صحيحة وموجبة.");
+    const [whole, fraction = ""] = text.split(".");
+    if (fraction.length > d) throw new Error("الكمية تتجاوز دقة الرمز المحددة على العقد.");
+    const units = BigInt(whole) * (10n ** BigInt(d)) + BigInt((fraction + "0".repeat(d)).slice(0,d) || "0");
+    if (units <= 0n) throw new Error("الكمية يجب أن تكون أكبر من صفر.");
+    return units;
+  };
+  let prepared = null;
+  quote.addEventListener("click", async () => {
+    prepared = null; proceed.disabled = true; quote.disabled = true;
+    try {
+      if (input.value === output.value) throw new Error("اختر أصلين مختلفين.");
+      const amountBase = toBaseUnits(amount.value, decimals(input.value));
+      status.textContent = "جارٍ مقارنة مسارات Gross Chain على BNB Mainnet…";
+      const params = new URLSearchParams({amountInBaseUnits:amountBase.toString(),tokenIn:input.value,tokenOut:output.value});
+      const response = await fetch("/api/v1/exchange/aggregator/quote?" + params.toString(), {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر الحصول على عروض المسارات.");
+      if (data.chainId !== 56 || data.network !== "bnb-smart-chain-mainnet" || !data.bestRoute) {
+        throw new Error("لا يوجد مسار قابل للتسعير على PancakeSwap V2 لهذه الكمية.");
+      }
+      prepared = {input:input.value,output:output.value,amount:amount.value.trim(),route:data.bestRoute,block:data.blockNumber};
+      status.textContent = "أفضل مسار: " + data.bestRoute.path.join(" → ") +
+        " · الناتج: " + data.bestRoute.amountOutBaseUnits + " base units" +
+        " · عدد المسارات الصالحة: " + (data.routes||[]).length +
+        " · الكتلة: " + data.blockNumber +
+        " · فشل/غياب مسارات: " + (data.failedRoutes||[]).length +
+        " · هذه نتيجة تسعير وليست معاملة منفذة.";
+      proceed.disabled = false;
+    } catch (error) {
+      status.textContent = "تعذر تجهيز المسار: " + error.message;
+    } finally { quote.disabled = false; }
+  });
+  proceed.addEventListener("click", () => {
+    if (!prepared) return;
+    const inputSelect = $("pancakeSwapInput"), outputSelect = $("pancakeSwapOutput");
+    const swapAmount = $("pancakeSwapAmount"), swapQuote = $("pancakeSwapQuoteButton");
+    if (!inputSelect || !outputSelect || !swapAmount || !swapQuote) {
+      status.textContent = "شاشة تنفيذ PancakeSwap غير متاحة في هذه النسخة.";
+      return;
+    }
+    inputSelect.value = prepared.input; outputSelect.value = prepared.output;
+    swapAmount.value = prepared.amount;
+    inputSelect.dispatchEvent(new Event("change",{bubbles:true}));
+    outputSelect.dispatchEvent(new Event("change",{bubbles:true}));
+    swapAmount.dispatchEvent(new Event("input",{bubbles:true}));
+    $("pancakeSwapExecutionPanel")?.scrollIntoView({behavior:"smooth",block:"start"});
+    swapQuote.click();
+    status.textContent = "تم تمرير اختيار Gross Chain إلى شاشة PancakeSwap. يُعاد فحص السعر والسيولة الآن؛ راجع تفاصيل الصفقة قبل أي توقيع.";
+    prepared = null; proceed.disabled = true;
+  });
+  for (const el of [input,output,amount]) el.addEventListener("input",()=>{prepared=null;proceed.disabled=true;});
+  for (const el of [input,output]) el.addEventListener("change",()=>{prepared=null;proceed.disabled=true;});
+})();
+</script>
+<script>
+(() => {
+  const button=document.getElementById("refreshCrossVenueStatus");
+  const target=document.getElementById("crossVenueStatus");
+  if(!button||!target)return;
+  const json=async path=>{const r=await fetch(path,{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||path+" unavailable");return d;};
+  async function refresh(){
+    button.disabled=true;target.textContent="جارٍ قراءة حالة بورصة الشبكة ومجمعات AMM وPancakeSwap عند أحدث حالة متاحة…";
+    try{
+      const [health,catalog,pools,link,liquidity]=await Promise.all([
+        json("/api/v1/exchange/health"),
+        json("/api/v1/exchange/market-catalog"),
+        json("/api/v1/exchange/amm/pools"),
+        json("/api/v1/exchange/bnb/pancakeswap-v2-link-status"),
+        json("/api/v1/exchange/bnb/pancakeswap-v2-liquidity")
+      ]);
+      const activeMarkets=(catalog.markets||[]).filter(m=>m.status==="active"&&m.base_trading_enabled&&m.quote_trading_enabled).length;
+      const fundedPools=(pools.pools||[]).filter(p=>p.status==="active"&&BigInt(p.reserve0BaseUnits||"0")>0n&&BigInt(p.reserve1BaseUnits||"0")>0n).length;
+      const livePairs=(liquidity.pairs||[]).filter(p=>p.pairContractVerified&&p.liquidityVerified);
+      const lines=[
+        "بورصة الشبكة: "+health.trading+" · إدخال الأوامر: "+(health.orderEntryEnabled?"مسموح برمجياً":"موقوف")+
+          " · الأسواق النشطة: "+activeMarkets+" · الأصول المفعّلة: "+health.tradingAssets,
+        "AMM الداخلي: "+(pools.pools||[]).length+" مجمعاً مسجلاً · "+fundedPools+" مجمعات لها احتياطيات دفترية موجبة؛ لا تعني وحدها إثبات الحفظ الفعلي.",
+        "PancakeSwap V2: "+livePairs.length+" زوجاً تم التحقق من عقده واحتياطياته على BNB Mainnet · block "+liquidity.blockNumber,
+        "الربط بين السيولة الداخلية والخارجية: "+(link.crossVenueLiquidityLinked?"متحقق":"غير متحقق")+
+          " · تنفيذ Cross-Venue: "+(link.externalTradingEnabled?"مفعّل":"متوقف"),
+        "السبب: "+(link.note||"لا توجد مصادقة على ربط الأصول والتسوية بين الشبكتين.")
+      ];
+      target.textContent=lines.join("\\n");
+    }catch(error){target.textContent="تعذر إكمال فحص الربط: "+error.message+" · لم يتم تفعيل تداول بين الشبكتين افتراضياً.";}
+    finally{button.disabled=false;}
+  }
+  button.addEventListener("click",refresh);refresh();
 })();
 </script>
 </body></html>
