@@ -38,10 +38,12 @@ BEGIN
      fee_base_units,status,idempotency_key)
   VALUES
     (request_id,test_user,'bitcoin-mainnet','bitcoin-mainnet',
-     'bc1qreservationtest',70000,5000,'approved','ci-reserve-' || request_id::text),
+     'bc1qreservationtest',70000,5000,'requested','ci-reserve-' || request_id::text),
     (insufficient_request_id,other_user,'bitcoin-mainnet','bitcoin-mainnet',
-     'bc1qreservationtest2',70000,5000,'approved','ci-reserve-' || insufficient_request_id::text);
+     'bc1qreservationtest2',70000,5000,'requested','ci-reserve-' || insufficient_request_id::text);
 
+  -- Approval itself must atomically create the balance reservation.
+  UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=request_id;
   reserve_id := reserve_mainnet_withdrawal_balance(request_id);
   reserve_again_id := reserve_mainnet_withdrawal_balance(request_id);
   IF reserve_id <> reserve_again_id THEN
@@ -89,11 +91,17 @@ BEGIN
   END IF;
 
   BEGIN
+    -- Insufficient funds must prevent approval and roll back the status change.
+    UPDATE multichain_withdrawal_requests SET status='approved' WHERE id=insufficient_request_id;
     PERFORM reserve_mainnet_withdrawal_balance(insufficient_request_id);
     RAISE EXCEPTION 'insufficient balance reservation unexpectedly succeeded';
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
+
+  IF (SELECT status FROM multichain_withdrawal_requests WHERE id=insufficient_request_id) <> 'requested' THEN
+    RAISE EXCEPTION 'failed approval did not roll back the request status';
+  END IF;
 
   IF EXISTS (SELECT 1 FROM mainnet_withdrawal_reservations
               WHERE withdrawal_request_id=insufficient_request_id) THEN
