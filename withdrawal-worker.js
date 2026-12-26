@@ -68,8 +68,12 @@ async function inspectQueue() {
     lastCheck = {
       network: WITHDRAWAL_NETWORK,
       asset: WITHDRAWAL_ASSET,
+      // This process only inspects the database queue; it is not a chain observer
+      // and is never ready to execute payouts in this release.
       ready: true,
-      observerReady: true,
+      queueInspectionReady: true,
+      observerReady: false,
+      withdrawalExecutionReady: false,
       networkConfigured: Boolean(network),
       networkConfigurationValid: isSafeMainnetNetworkConfiguration(network),
       requiredConfirmations: Number(network.confirmations_required),
@@ -114,7 +118,9 @@ Bun.serve({
       return Response.json({
         ok: true,
         service: "btc-withdrawal-worker",
+        role: "queue-observer",
         network: WITHDRAWAL_NETWORK,
+        withdrawalExecutionReady: false,
         signingEnabled: false,
         broadcastEnabled: false
       }, { headers: { "cache-control": "no-store" } });
