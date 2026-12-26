@@ -202,7 +202,12 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
-      - name: Freeze reserved Mainnet withdrawal terms\n        env:\n          PGPASSWORD: btc-ci-password\n        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql\n      - name: Test Mainnet withdrawal reservation idempotency and release\n        env:
+      - name: Freeze reserved Mainnet withdrawal terms
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
+      - name: Test Mainnet withdrawal reservation idempotency and release
+        env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f scripts/test-mainnet-withdrawal-reservations.sql
       - uses: oven-sh/setup-bun@v2
