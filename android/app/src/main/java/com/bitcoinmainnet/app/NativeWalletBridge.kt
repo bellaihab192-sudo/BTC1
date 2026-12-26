@@ -387,47 +387,8 @@ class NativeWalletBridge(
         }
     }
 
-    private fun fetchMainnetBalance(address: String): JSONObject {
-        val url = URL("https://$TRUSTED_WALLET_HOST/api/v1/wallet/balance?address=" + Uri.encode(address))
-        require(url.protocol == "https" && url.host == TRUSTED_WALLET_HOST) {
-            "Refusing a non-official Mainnet node endpoint"
-        }
-        val connection = (url.openConnection() as HttpsURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 12_000
-            useCaches = false
-            instanceFollowRedirects = false
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-store")
-            setRequestProperty("User-Agent", "BTCMainnetAndroid/1")
-        }
-        try {
-            val status = connection.responseCode
-            require(status == HttpURLConnection.HTTP_OK) {
-                "Official Mainnet node UTXO endpoint returned HTTP $status"
-            }
-            require(connection.contentType?.lowercase()?.contains("application/json") == true) {
-                "Official Mainnet node returned an unexpected content type"
-            }
-            val body = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= MAX_NODE_RESPONSE_BYTES) { "Mainnet UTXO response is too large" }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
-            }
-            return JSONObject(String(body, Charsets.UTF_8))
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private fun fetchMainnetBalance(address: String): JSONObject =
+        fetchOfficialJson("/api/v1/wallet/balance?address=" + Uri.encode(address))
 
     private fun confirmTransactionSignature(
         request: JSONObject,
