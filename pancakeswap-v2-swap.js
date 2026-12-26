@@ -56,6 +56,27 @@ export function encodeExactInputSwap({ amountIn, amountOutMin, path, recipient, 
     array;
 }
 
+/**
+ * PancakeSwap V2 unwraps the WBNB output and transfers native BNB to recipient.
+ * The route must still end at the canonical WBNB contract.
+ */
+export function encodeExactInputSwapToNative({ amountIn, amountOutMin, path, recipient, deadline, wbnb }) {
+  if (!Array.isArray(path) || path.length !== 2) fail("native BNB withdrawal requires a directly verified two-token path");
+  const normalizedPath = path.map((item, index) => address(item, "path token " + index));
+  if (normalizedPath[1] !== address(wbnb, "WBNB contract")) fail("native BNB output route must end in WBNB");
+  if (normalizedPath[0] === normalizedPath[1]) fail("cyclic token path is not allowed");
+  const deadlineValue = BigInt(deadline);
+  if (deadlineValue <= BigInt(Math.floor(Date.now() / 1000))) fail("swap deadline must be in the future");
+  const array = word(normalizedPath.length) + normalizedPath.map(addressWord).join("");
+  return "0x791ac947" +
+    word(amountIn) +
+    word(amountOutMin) +
+    word(160n) +
+    addressWord(recipient) +
+    word(deadlineValue) +
+    array;
+}
+
 export function formatTokenAmount(baseUnits, decimals, maxFraction = 8) {
   const d = Number(decimals);
   if (!Number.isInteger(d) || d < 0 || d > 18) fail("unsupported token decimals");
