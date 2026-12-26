@@ -1,6 +1,6 @@
 package com.bitcoinmainnet.app
 
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -20,7 +20,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-class MainActivity : Activity() {
+class MainActivity : FragmentActivity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var nativeWalletBridge: NativeWalletBridge
@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         setContentView(root)
 
         webView.settings.javaScriptEnabled = true
+        webView.settings.userAgentString = webView.settings.userAgentString + " BTCMainnetAndroid/1"
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView.settings.domStorageEnabled = true
