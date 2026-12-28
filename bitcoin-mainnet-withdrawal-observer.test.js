@@ -20,7 +20,7 @@ describe("Bitcoin Mainnet withdrawal confirmation observer", () => {
     const h = harness({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: true, inMempool: true });
     const result = await h.observe();
     expect(result.outcomes[0].state).toBe("broadcast");
-    expect(h.calls[0].values[4]).toBe(true);
+    expect(h.calls[1].values[4]).toBe(true);
   });
 
   it("records canonical confirmations", async () => {
