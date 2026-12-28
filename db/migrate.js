@@ -51,6 +51,7 @@ try {
     new URL("../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql", import.meta.url),
     new URL("../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql", import.meta.url),
     new URL("../migrations/030_bitcoin_mainnet_utxo_reservations.sql", import.meta.url),
+    new URL("../migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
