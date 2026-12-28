@@ -143,7 +143,7 @@ Bun.serve({
              AND w.asset_id='btc-native'
         `;
         if (!request || request.status !== "approved" || request.execution_status !== "approved" || request.destination_address !== body.destination || request.amount_base_units !== body.amountSats) {
-          throw new Error("approved withdrawal and held user balance reservation do not match quote");
+          throw new Error("approved withdrawal and canonical atomic reservations do not match quote");
         }
         const amountSats = body.amountSats;
         if (typeof amountSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(amountSats)) {
