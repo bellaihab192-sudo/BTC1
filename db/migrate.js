@@ -45,6 +45,7 @@ try {
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
     new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
     new URL("../migrations/025_native_btc_asset_branding.sql", import.meta.url),
+    new URL("../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -63,6 +64,8 @@ try {
       to_regclass('public.platform_chain_deposits') IS NOT NULL AS platform_chain_deposits,
       to_regclass('public.exchange_networks') IS NOT NULL AS exchange_networks,
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
+      to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_withdrawal_utxo_reservations,
+      to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NOT NULL AS bitcoin_withdrawal_executions,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
       to_regclass('public.staking_positions') IS NOT NULL AS staking_positions,
