@@ -25,13 +25,13 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
     const secondUser = crypto.randomUUID();
     const suffix = crypto.randomUUID();
     try {
-      await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals)
-        VALUES ('bitcoin-mainnet','Bitcoin Mainnet',${"BTC-MAINNET-" + suffix.slice(0,8)},'bitcoin-mainnet',8)
-        ON CONFLICT(id) DO UPDATE SET decimals=8`;
+      await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals,is_native)
+        VALUES ('btc-native','Bitcoin Mainnet','BTC','btc-native',8,TRUE)
+        ON CONFLICT(id) DO UPDATE SET decimals=8,is_native=TRUE`;
       await sql`INSERT INTO exchange_networks(id,display_name,family,chain_id,native_asset_id,confirmations_required)
-        VALUES ('bitcoin-mainnet','Bitcoin Mainnet','bitcoin','mainnet','bitcoin-mainnet',6)
+        VALUES ('bitcoin-mainnet','Bitcoin Mainnet','bitcoin','mainnet','btc-native',6)
         ON CONFLICT(id) DO UPDATE SET family='bitcoin',chain_id='mainnet',
-          native_asset_id='bitcoin-mainnet',confirmations_required=6`;
+          native_asset_id='btc-native',confirmations_required=6`;
       await sql`INSERT INTO app_users(id,email,password_hash)
         VALUES (${firstUser},${firstUser + "@deposit-ci.invalid"},'test-hash'),
                (${secondUser},${secondUser + "@deposit-ci.invalid"},'test-hash')`;
@@ -72,16 +72,16 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
     const blockHash = crypto.randomUUID().replaceAll("-", "").padEnd(64, "1").slice(0, 64);
     let previousAssetFlag = false, previousNetworkFlag = false;
     try {
-      await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals,deposit_enabled)
-        VALUES ('bitcoin-mainnet','Bitcoin Mainnet',${"BTC-MAINNET-" + suffix.slice(0,8)},'bitcoin-mainnet',8,FALSE)
-        ON CONFLICT(id) DO UPDATE SET decimals=8`;
+      await sql`INSERT INTO exchange_assets(id,name,symbol,network,decimals,deposit_enabled,is_native)
+        VALUES ('btc-native','Bitcoin Mainnet','BTC','btc-native',8,FALSE,TRUE)
+        ON CONFLICT(id) DO UPDATE SET decimals=8,is_native=TRUE`;
       await sql`INSERT INTO exchange_networks(id,display_name,family,chain_id,native_asset_id,confirmations_required,deposit_enabled)
-        VALUES ('bitcoin-mainnet','Bitcoin Mainnet','bitcoin','mainnet','bitcoin-mainnet',6,FALSE)
+        VALUES ('bitcoin-mainnet','Bitcoin Mainnet','bitcoin','mainnet','btc-native',6,FALSE)
         ON CONFLICT(id) DO UPDATE SET family='bitcoin',chain_id='mainnet',
-          native_asset_id='bitcoin-mainnet',confirmations_required=6`;
+          native_asset_id='btc-native',confirmations_required=6`;
       const flags = await sql`SELECT a.deposit_enabled AS asset_flag,n.deposit_enabled AS network_flag
         FROM exchange_assets a JOIN exchange_networks n ON n.native_asset_id=a.id
-        WHERE a.id='bitcoin-mainnet' AND n.id='bitcoin-mainnet'`;
+        WHERE a.id='btc-native' AND n.id='bitcoin-mainnet'`;
       previousAssetFlag = flags[0]?.asset_flag ?? false;
       previousNetworkFlag = flags[0]?.network_flag ?? false;
       await sql`INSERT INTO app_users(id,email,password_hash)
@@ -101,7 +101,7 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       expect(deposits[0]?.status).toBe("confirming");
       expect(deposits[0]?.ledger_journal_id).toBeNull();
 
-      await sql`UPDATE exchange_assets SET deposit_enabled=TRUE WHERE id='bitcoin-mainnet'`;
+      await sql`UPDATE exchange_assets SET deposit_enabled=TRUE WHERE id='btc-native'`;
       await sql`UPDATE exchange_networks SET deposit_enabled=TRUE WHERE id='bitcoin-mainnet'`;
       await reconcileBitcoinMainnetDepositsOnce();
       deposits = await sql`SELECT status,ledger_journal_id FROM chain_deposits WHERE txid=${txid}`;
@@ -111,7 +111,7 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       await reconcileBitcoinMainnetDepositsOnce();
       const creditedBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
         FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
-        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+        WHERE a.owner_user_id=${userId} AND a.asset_id='btc-native'
           AND a.account_type='user_available'`;
       expect(BigInt(creditedBalance[0].balance)).toBe(12345n);
 
@@ -125,7 +125,7 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       expect(deposits[0]?.status).toBe("credited");
       const transientBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
         FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
-        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+        WHERE a.owner_user_id=${userId} AND a.asset_id='btc-native'
           AND a.account_type='user_available'`;
       expect(BigInt(transientBalance[0].balance)).toBe(12345n);
 
@@ -138,11 +138,11 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       expect(deposits[0]?.status).toBe("reorged");
       const reversedBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
         FROM ledger_accounts a JOIN ledger_postings p ON p.account_id=a.id
-        WHERE a.owner_user_id=${userId} AND a.asset_id='bitcoin-mainnet'
+        WHERE a.owner_user_id=${userId} AND a.asset_id='btc-native'
           AND a.account_type='user_available'`;
       expect(BigInt(reversedBalance[0].balance)).toBe(0n);
     } finally {
-      await sql`UPDATE exchange_assets SET deposit_enabled=${previousAssetFlag} WHERE id='bitcoin-mainnet'`;
+      await sql`UPDATE exchange_assets SET deposit_enabled=${previousAssetFlag} WHERE id='btc-native'`;
       await sql`UPDATE exchange_networks SET deposit_enabled=${previousNetworkFlag} WHERE id='bitcoin-mainnet'`;
       if (previousXpub === undefined) delete Bun.env.BTC_MAINNET_DEPOSIT_XPUB;
       else Bun.env.BTC_MAINNET_DEPOSIT_XPUB = previousXpub;
