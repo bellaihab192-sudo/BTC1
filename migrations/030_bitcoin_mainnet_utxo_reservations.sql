@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS bitcoin_mainnet_withdrawal_quotes (
   total_input_satoshis NUMERIC(78,0) NOT NULL CHECK (total_input_satoshis >= amount_satoshis + fee_satoshis),
   fee_rate_sat_vbyte NUMERIC(20,6) NOT NULL CHECK (fee_rate_sat_vbyte > 0),
   estimated_vbytes INTEGER NOT NULL CHECK (estimated_vbytes > 0),
+  selected_outpoints JSONB NOT NULL CHECK (jsonb_typeof(selected_outpoints) = 'array'),
   expires_at TIMESTAMPTZ NOT NULL,
   status TEXT NOT NULL DEFAULT 'quoted'
     CHECK (status IN ('quoted','reserved','expired','released','consumed')),
@@ -106,26 +107,24 @@ BEGIN
 
   SELECT * INTO existing FROM bitcoin_mainnet_withdrawal_quotes
    WHERE id = p_quote_id FOR UPDATE;
-  IF FOUND THEN
-    IF existing.withdrawal_request_id <> p_request_id
-       OR existing.destination_address <> p_destination
-       OR existing.amount_satoshis <> p_amount_satoshis
-       OR existing.fee_satoshis <> p_fee_satoshis THEN
-      RAISE EXCEPTION 'quote identifier was already used with different terms';
-    END IF;
-    IF existing.status = 'reserved' THEN RETURN existing.id; END IF;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'quote was not issued by the server';
+  END IF;
+  IF existing.withdrawal_request_id <> p_request_id
+     OR existing.destination_address <> p_destination
+     OR existing.amount_satoshis <> p_amount_satoshis
+     OR existing.fee_satoshis <> p_fee_satoshis
+     OR existing.total_input_satoshis <> p_total_input_satoshis
+     OR existing.fee_rate_sat_vbyte <> p_fee_rate_sat_vbyte
+     OR existing.estimated_vbytes <> p_estimated_vbytes
+     OR existing.expires_at <> p_expires_at
+     OR existing.selected_outpoints <> p_outpoints THEN
+    RAISE EXCEPTION 'reservation terms do not match the issued quote';
+  END IF;
+  IF existing.status = 'reserved' THEN RETURN existing.id; END IF;
+  IF existing.status <> 'quoted' OR existing.expires_at <= now() THEN
     RAISE EXCEPTION 'quote is no longer reservable';
   END IF;
-
-  INSERT INTO bitcoin_mainnet_withdrawal_quotes
-    (id, withdrawal_request_id, destination_address, amount_satoshis,
-     fee_satoshis, total_input_satoshis, fee_rate_sat_vbyte,
-     estimated_vbytes, expires_at)
-  VALUES
-    (p_quote_id, p_request_id, p_destination, p_amount_satoshis,
-     p_fee_satoshis, p_total_input_satoshis, p_fee_rate_sat_vbyte,
-     p_estimated_vbytes, p_expires_at);
-
   UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
      SET status = 'released', updated_at = now()
    WHERE status = 'reserved' AND expires_at <= now();
