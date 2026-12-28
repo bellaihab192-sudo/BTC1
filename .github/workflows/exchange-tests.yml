@@ -18,6 +18,11 @@ on:
       - "migrations/023_bnb_official_btc_token_precision.sql"
       - "migrations/024_wallet_based_account_login.sql"
       - "migrations/025_native_btc_asset_branding.sql"
+      - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
+      - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
+      - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
+      - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
+      - "scripts/test-mainnet-withdrawal-reservations.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
       - "native-btc-deposit-observer.js"
@@ -45,6 +50,7 @@ on:
       - "migrations/002_multichain_custody_staking.sql"
       - "migrations/005_bitcoin_mainnet_deposit_derivation.sql"
       - "migrations/006_bitcoin_deposit_settlement.sql"
+      - "migrations/007a_bitcoin_mainnet_network_registry.sql"
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-observer-sync.js"
       - "bitcoin-deposit-address.js"
@@ -62,6 +68,7 @@ on:
       - "feature/bitcoin-mainnet-deposit-settlement"
       - "feature/bnb-bin-btc-history-indexer"
       - "fix/bnb-bin-indexer-rpc-backoff"
+      - "feature/v31-mainnet-withdrawal-worker"
 
 jobs:
   exchange-engine:
@@ -131,6 +138,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
+      - name: Register Bitcoin Mainnet network with withdrawals disabled
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007a_bitcoin_mainnet_network_registry.sql
       - name: Create native reserve address registry
         env:
           PGPASSWORD: btc-ci-password
@@ -179,6 +190,26 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_native_btc_asset_branding.sql
+      - name: Apply atomic Mainnet withdrawal reservation schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/026_mainnet_withdrawal_balance_reservations.sql
+      - name: Harden Mainnet withdrawal broadcast guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql
+      - name: Bind Mainnet withdrawal approvals and cancellations to reservations
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
+      - name: Freeze reserved Mainnet withdrawal terms
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
+      - name: Test Mainnet withdrawal reservation idempotency and release
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f scripts/test-mainnet-withdrawal-reservations.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest

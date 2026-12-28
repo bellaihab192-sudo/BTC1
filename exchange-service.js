@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { matchLimitOrder } from "./exchange-engine.js";
 import { deriveBitcoinMainnetDepositAddress } from "./bitcoin-deposit-address.js";
+import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SCALE = 10n ** 18n;
@@ -596,3 +597,77 @@ export async function listUserExchangeTrades(userId, limit = 50) {
   `;
 }
 
+
+
+// Create a Mainnet withdrawal request only. Approval atomically reserves funds
+// through migration 028; this API never signs or broadcasts transactions.
+export function validateMainnetWithdrawalRequest({ destinationAddress, amountBaseUnits, feeBaseUnits, idempotencyKey }) {
+  if (typeof destinationAddress !== "string") throw Object.assign(new Error("Bitcoin Mainnet destination is required"),{status:400});
+  const destination = inspectBitcoinMainnetAddress(destinationAddress);
+  if (typeof amountBaseUnits !== "string" || !/^[1-9][0-9]{0,77}$/.test(amountBaseUnits)) {
+    throw Object.assign(new Error("amountBaseUnits must be a positive integer string"),{status:400});
+  }
+  if (typeof feeBaseUnits !== "string" || !/^(?:0|[1-9][0-9]{0,77})$/.test(feeBaseUnits)) {
+    throw Object.assign(new Error("feeBaseUnits must be a non-negative integer string"),{status:400});
+  }
+  if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    throw Object.assign(new Error("a valid idempotency key is required"),{status:400});
+  }
+  return { destinationAddress: destination.address, amountBaseUnits, feeBaseUnits, idempotencyKey };
+}
+
+export async function createMainnetWithdrawalRequest({ userId, destinationAddress, amountBaseUnits, feeBaseUnits, idempotencyKey }) {
+  const input = validateMainnetWithdrawalRequest({ destinationAddress, amountBaseUnits, feeBaseUnits, idempotencyKey });
+  const client = db();
+  return client.begin(async tx => {
+    const [config] = await tx`
+      SELECT n.id AS network_id, n.family, n.chain_id, n.native_asset_id,
+        n.confirmations_required, n.withdrawal_enabled AS network_withdrawal_enabled,
+        n.bridge_enabled, a.decimals, a.withdrawal_enabled AS asset_withdrawal_enabled
+      FROM exchange_networks n
+      JOIN exchange_assets a ON a.id = n.native_asset_id
+      WHERE n.id = 'bitcoin-mainnet' AND a.id = 'bitcoin-mainnet'
+      FOR SHARE OF n, a
+    `;
+    if (!config || config.family !== "bitcoin" || config.chain_id !== "mainnet" ||
+        config.native_asset_id !== "bitcoin-mainnet" || Number(config.confirmations_required) < 6 ||
+        config.network_withdrawal_enabled !== false || config.bridge_enabled !== false ||
+        Number(config.decimals) !== 8 || config.asset_withdrawal_enabled !== false) {
+      throw Object.assign(new Error("Bitcoin Mainnet withdrawals are not enabled for execution; request intake is unavailable until the Mainnet registry is verified"),{status:503});
+    }
+    const inserted = await tx`
+      INSERT INTO multichain_withdrawal_requests
+        (user_id, asset_id, network_id, destination_address, amount_base_units,
+         fee_base_units, status, idempotency_key)
+      VALUES
+        (${userId}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${input.destinationAddress},
+         ${input.amountBaseUnits}, ${input.feeBaseUnits}, 'requested', ${input.idempotencyKey})
+      ON CONFLICT (user_id, idempotency_key) DO NOTHING
+      RETURNING id::text, destination_address, amount_base_units::text,
+        fee_base_units::text, status, created_at
+    `;
+    if (inserted[0]) {
+      await tx`
+        INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+        VALUES ('withdrawal',${inserted[0].id},'withdrawal_request_created','accepted',
+          ${tx.json({network:"bitcoin-mainnet",amountBaseUnits:input.amountBaseUnits,feeBaseUnits:input.feeBaseUnits})})
+      `;
+      return { ...inserted[0], network: "bitcoin-mainnet", idempotentReplay: false,
+        signingEnabled: false, broadcastEnabled: false };
+    }
+    const [existing] = await tx`
+      SELECT id::text, destination_address, amount_base_units::text,
+        fee_base_units::text, status, created_at
+      FROM multichain_withdrawal_requests
+      WHERE user_id=${userId} AND idempotency_key=${input.idempotencyKey}
+      FOR UPDATE
+    `;
+    if (!existing || existing.destination_address !== input.destinationAddress ||
+        existing.amount_base_units !== input.amountBaseUnits ||
+        existing.fee_base_units !== input.feeBaseUnits) {
+      throw Object.assign(new Error("idempotency key was already used for a different withdrawal request"),{status:409});
+    }
+    return { ...existing, network: "bitcoin-mainnet", idempotentReplay: true,
+      signingEnabled: false, broadcastEnabled: false };
+  });
+}

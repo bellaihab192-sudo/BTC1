@@ -36,6 +36,7 @@ WHERE NOT EXISTS (
 -- Seed disabled assets and market catalogue entries after base tables exist.
 -- Catalogue entries do not imply prices, liquidity, or trading permission.
 \ir ../migrations/007_exchange_market_catalog.sql
+\ir ../migrations/007a_bitcoin_mainnet_network_registry.sql
 \ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
 \ir ../migrations/009_platform_chain_deposit_tracking.sql
 \ir ../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql
@@ -48,6 +49,12 @@ WHERE NOT EXISTS (
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 \ir ../migrations/025_native_btc_asset_branding.sql
+\ir ../migrations/026_mainnet_withdrawal_balance_reservations.sql
+\ir ../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql
+\ir ../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
+\ir ../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
+\ir ../migrations/030_bitcoin_mainnet_utxo_reservations.sql
+\ir ../migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql
 
 DO $$
 BEGIN
@@ -69,6 +76,9 @@ BEGIN
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
      OR to_regclass('public.staking_rewards') IS NULL
+     OR to_regclass('public.mainnet_withdrawal_reservations') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_quotes') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
      OR to_regclass('public.platform_chain_deposits') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NULL
@@ -84,6 +94,12 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='exchange_assets'
          AND column_name='is_native'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM exchange_networks
+       WHERE id='bitcoin-mainnet' AND family='bitcoin' AND chain_id='mainnet'
+         AND native_asset_id='bitcoin-mainnet' AND confirmations_required >= 6
+         AND withdrawal_enabled=FALSE AND bridge_enabled=FALSE
      )
      OR NOT EXISTS (
        SELECT 1 FROM exchange_assets

@@ -26,6 +26,7 @@ try {
     new URL("../migrations/005_bitcoin_mainnet_deposit_derivation.sql", import.meta.url),
     new URL("../migrations/006_bitcoin_deposit_settlement.sql", import.meta.url),
     new URL("../migrations/007_exchange_market_catalog.sql", import.meta.url),
+    new URL("../migrations/007a_bitcoin_mainnet_network_registry.sql", import.meta.url),
     new URL("../migrations/008_shared_bitcoin_platform_deposit_address.sql", import.meta.url),
     new URL("../migrations/009_platform_chain_deposit_tracking.sql", import.meta.url),
     new URL("../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql", import.meta.url),
@@ -45,6 +46,12 @@ try {
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
     new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
     new URL("../migrations/025_native_btc_asset_branding.sql", import.meta.url),
+    new URL("../migrations/026_mainnet_withdrawal_balance_reservations.sql", import.meta.url),
+    new URL("../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql", import.meta.url),
+    new URL("../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql", import.meta.url),
+    new URL("../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql", import.meta.url),
+    new URL("../migrations/030_bitcoin_mainnet_utxo_reservations.sql", import.meta.url),
+    new URL("../migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -77,6 +84,9 @@ try {
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
+      to_regclass('public.mainnet_withdrawal_reservations') IS NOT NULL AS mainnet_withdrawal_reservations,
+      to_regclass('public.bitcoin_mainnet_withdrawal_quotes') IS NOT NULL AS bitcoin_mainnet_withdrawal_quotes,
+      to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_mainnet_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,
       to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NOT NULL AS bitcoin_mainnet_mining_payout_requests,

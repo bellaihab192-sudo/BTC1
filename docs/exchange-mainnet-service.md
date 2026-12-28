@@ -34,3 +34,9 @@ Deposits, withdrawals, AMM swaps, cross-venue settlement and external trading re
 ## Deployment blocker
 
 Railway currently rejects provisioning another service in the production project because its Free-plan resource limit is exhausted. This configuration prepares the independent service but does not bypass that limit. Preserve the existing BTC service and its persistent volume.
+
+## Bitcoin Mainnet withdrawal request intake (queue only)
+
+The authenticated endpoint `POST /api/v1/exchange/withdrawals` accepts a JSON body containing `destinationAddress` and `amountBaseUnits`, plus a unique `Idempotency-Key` header. Amounts and fees are integer satoshi strings; the server obtains the fee only from `BITCOIN_MAINNET_WITHDRAWAL_FEE_BASE_UNITS`, never from the client. The request is validated as a Bitcoin Mainnet address and inserted with status `requested`. Reusing an idempotency key with identical request terms returns the original request; reusing it with different terms returns HTTP 409.
+
+This endpoint does not approve the request or reserve funds. An authorized review process must transition it to `approved`; migration 028 then reserves amount plus fee atomically. Network and asset withdrawal flags must remain disabled for execution, and the current worker remains queue-only. No signing or broadcast is performed. Configure the fee variable in satoshis before enabling request intake; if absent or invalid, the endpoint returns HTTP 503.

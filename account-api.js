@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { address as btcAddress, networks as btcNetworks } from "bitcoinjs-lib";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -175,6 +176,18 @@ async function readBnbMainnetQuoteBlock() {
   }
 }
 
+async function callMainnetWithdrawalWorker(route, body) {
+  const raw = Bun.env.WITHDRAWAL_WORKER_URL || "";
+  const token = Bun.env.WITHDRAWAL_WORKER_STATUS_TOKEN || "";
+  if (!raw || !token) throw Object.assign(new Error("Bitcoin Mainnet withdrawal service is not configured"), { status:503 });
+  let base;
+  try { base = new URL(raw); } catch { throw Object.assign(new Error("Bitcoin Mainnet withdrawal service URL is invalid"), { status:503 }); }
+  if (base.protocol !== "http:" || !base.hostname.endsWith(".railway.internal") || base.username || base.password || base.search || base.hash) throw Object.assign(new Error("Bitcoin Mainnet withdrawal service must use a private Railway URL"), { status:503 });
+  const response = await fetch(new URL(route, base.origin), { method:"POST", redirect:"error", signal:AbortSignal.timeout(15000), headers:{ authorization:"Bearer " + token, "content-type":"application/json", accept:"application/json" }, body:JSON.stringify(body) });
+  const payload = await response.json().catch(() => ({ error:"withdrawal worker returned invalid JSON" }));
+  if (!response.ok) throw Object.assign(new Error(payload.error || "Bitcoin Mainnet withdrawal service rejected the request"), { status:response.status });
+  return payload;
+}
 export async function handleAccountRequest(req) {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -185,6 +198,89 @@ export async function handleAccountRequest(req) {
 
   try {
 
+    if (path === "/api/account/bitcoin-mainnet/withdrawal/request" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error:"same-origin request required" },403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error:"authentication required" },401);
+      const body = await readJson(req);
+      if (body.error) return json({ error:body.error },400);
+      if (!body || Object.keys(body).some(k => !["destination","amountSats","idempotencyKey"].includes(k)) ||
+          typeof body.destination !== "string" || typeof body.amountSats !== "string" ||
+          !/^[1-9][0-9]{0,14}$/.test(body.amountSats) ||
+          !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey || "")) {
+        return json({ error:"invalid Bitcoin Mainnet withdrawal request" },400);
+      }
+      try { btcAddress.toOutputScript(body.destination, btcNetworks.bitcoin); }
+      catch { return json({ error:"destination is not a valid Bitcoin Mainnet address" },400); }
+      const result = await client.begin(async tx => {
+        const [network] = await tx`
+          SELECT n.id FROM exchange_networks n
+          JOIN exchange_assets a ON a.id=n.native_asset_id
+          WHERE n.id='bitcoin-mainnet' AND n.family='bitcoin'
+            AND n.chain_id='mainnet' AND n.native_asset_id='bitcoin-mainnet'
+            AND n.withdrawal_enabled=FALSE AND n.bridge_enabled=FALSE
+            AND a.id='bitcoin-mainnet' AND a.decimals=8
+        `;
+        if (!network) return { error:"Bitcoin Mainnet withdrawal request registry is unavailable or unsafe", status:503 };
+        const [existing] = await tx`
+          SELECT id::text, destination_address, amount_base_units::text, status
+          FROM multichain_withdrawal_requests
+          WHERE user_id=${user.id} AND idempotency_key=${body.idempotencyKey}
+          FOR UPDATE
+        `;
+        if (existing) {
+          if (existing.destination_address !== body.destination || existing.amount_base_units !== body.amountSats) {
+            return { error:"idempotency key was already used with different withdrawal terms", status:409 };
+          }
+          return { requestId:existing.id, status:existing.status, alreadyExists:true };
+        }
+        const [created] = await tx`
+          INSERT INTO multichain_withdrawal_requests
+            (user_id, asset_id, network_id, destination_address,
+             amount_base_units, fee_base_units, status, idempotency_key)
+          VALUES
+            (${user.id}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${body.destination},
+             ${body.amountSats}::numeric, 0, 'requested', ${body.idempotencyKey})
+          RETURNING id::text, status
+        `;
+        return { requestId:created.id, status:created.status, alreadyExists:false };
+      });
+      if (result.error) return json({ error:result.error },result.status);
+      return json({
+        ...result, network:"bitcoin-mainnet", destination:body.destination,
+        amountSats:body.amountSats, approvalRequired:true, quoteReady:false,
+        signingEnabled:false, broadcastEnabled:false,
+        notice:"Request created only. A reviewer must approve the request and set the exact network fee before a quote or reservation is available. No funds were moved and no transaction was signed or broadcast."
+      }, result.alreadyExists ? 200 : 201);
+    }
+
+    if (path === "/api/account/bitcoin-mainnet/withdrawal/quote" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error:"same-origin request required" },403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error:"authentication required" },401);
+      const body = await readJson(req);
+      if (body.error) return json({ error:body.error },400);
+      if (Object.keys(body).some(k => !["requestId","destination","amountSats"].includes(k)) || !/^[0-9a-f-]{36}$/i.test(body.requestId || "") || typeof body.destination !== "string" || typeof body.amountSats !== "string") return json({ error:"invalid Bitcoin Mainnet quote request" },400);
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      if (!owned) return json({ error:"withdrawal request not found" },404);
+      const quote = await callMainnetWithdrawalWorker("/quote", { network:"bitcoin-mainnet", requestId:body.requestId, destination:body.destination, amountSats:body.amountSats });
+      return json(quote);
+    }
+
+    if (path === "/api/account/bitcoin-mainnet/withdrawal/reserve" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error:"same-origin request required" },403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error:"authentication required" },401);
+      const body = await readJson(req);
+      if (body.error) return json({ error:body.error },400);
+      if (!/^[0-9a-f-]{36}$/i.test(body.requestId || "") || !/^[0-9a-f-]{36}$/i.test(body.quoteId || "")) return json({ error:"invalid reservation identifiers" },400);
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      if (!owned) return json({ error:"withdrawal request not found" },404);
+      const allowed = ["requestId","quoteId","destination","amountSats","feeSats","totalInputSats","feeRateSatVbyte","estimatedVbytes","quoteExpiresAt","selectedOutpoints"];
+      if (Object.keys(body).some(k => !allowed.includes(k))) return json({ error:"unexpected reservation fields" },400);
+      const result = await callMainnetWithdrawalWorker("/reserve", body);
+      return json(result);
+    }
     if (path === "/api/account/wallet-login/challenge" && req.method === "POST") {
       if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
