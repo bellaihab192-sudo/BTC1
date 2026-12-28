@@ -23,6 +23,8 @@ on:
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql"
       - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/029_bitcoin_mainnet_withdrawal_six_confirmation_guard.sql"
+      - "tests/sql/029_bitcoin_mainnet_withdrawal_six_confirmation_guard.test.sql"
       - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -217,6 +219,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql
+      - name: Enforce six confirmations in atomic withdrawal approval
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_bitcoin_mainnet_withdrawal_six_confirmation_guard.sql
+      - name: Verify approval selector and maturity trigger both require six confirmations
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/029_bitcoin_mainnet_withdrawal_six_confirmation_guard.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
