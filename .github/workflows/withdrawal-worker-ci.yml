@@ -6,6 +6,7 @@ on:
       - "feature/v31-mainnet-withdrawal-worker"
     paths:
       - "withdrawal-worker.js"
+      - "account-api.js"
       - "withdrawal-worker-policy.js"
       - "withdrawal-worker.test.js"
       - "bitcoin-mainnet-rpc.js"
@@ -41,5 +42,6 @@ jobs:
       - name: Check worker and RPC adapter syntax
         run: |
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/withdrawal-worker-ci
+          bun build ./account-api.js --target=bun --outdir=/tmp/withdrawal-worker-ci
           bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/withdrawal-worker-ci
           bun build ./bitcoin-mainnet-quote.js --target=bun --outdir=/tmp/withdrawal-worker-ci
