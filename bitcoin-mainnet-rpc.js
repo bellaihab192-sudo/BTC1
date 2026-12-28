@@ -1,0 +1,89 @@
+const SATOSHIS_PER_BTC = 100_000_000n;
+const BTC_DECIMAL_RE = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,8}))?$/;
+
+function btcToSatoshis(value) {
+  const decimal = typeof value === "number" ? String(value) : String(value);
+  const match = BTC_DECIMAL_RE.exec(decimal);
+  if (!match) throw new Error("Bitcoin Core returned an invalid BTC amount");
+  const whole = BigInt(match[1]);
+  const fraction = BigInt((match[2] ?? "").padEnd(8, "0") || "0");
+  return (whole * SATOSHIS_PER_BTC + fraction).toString();
+}
+
+/**
+ * Minimal, fail-closed Bitcoin Core JSON-RPC adapter for Bitcoin Mainnet.
+ * Credentials are supplied by the runtime secret manager and are never logged.
+ */
+export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = fetch, timeoutMs = 10_000 }) {
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new Error("Bitcoin Core RPC URL is required");
+  if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
+    throw new Error("Bitcoin Core RPC credentials are required");
+  }
+  if (typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 100) {
+    throw new Error("valid Bitcoin Core RPC transport and timeout are required");
+  }
+
+  let requestId = 0;
+  async function call(method, params = []) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
+        },
+        body: JSON.stringify({ jsonrpc: "1.0", id: ++requestId, method, params }),
+        signal: controller.signal,
+      });
+      if (!response || !response.ok) throw new Error(`Bitcoin Core RPC HTTP failure (${response?.status ?? "no response"})`);
+      const payload = await response.json();
+      if (!payload || payload.error) throw new Error(`Bitcoin Core RPC method failed: ${payload?.error?.code ?? "unknown"}`);
+      return payload.result;
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error("Bitcoin Core RPC request timed out");
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return Object.freeze({
+    async verifyMainnet() {
+      const info = await call("getblockchaininfo");
+      if (!info || info.chain !== "main") throw new Error("Bitcoin Core is not on Bitcoin Mainnet");
+      return Object.freeze({ chain: info.chain, blocks: info.blocks, bestBlockHash: info.bestblockhash });
+    },
+    async getTxOut(txid, vout) {
+      if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isSafeInteger(vout) || vout < 0) {
+        throw new Error("invalid Bitcoin Mainnet outpoint");
+      }
+      const result = await call("gettxout", [txid, vout, true]);
+      if (result === null) return null;
+      if (!result || !result.scriptPubKey?.hex || !Number.isSafeInteger(result.confirmations)) {
+        throw new Error("Bitcoin Core returned incomplete gettxout data");
+      }
+      return Object.freeze({
+        spent: false,
+        valueSatoshis: btcToSatoshis(result.value),
+        scriptPubKeyHex: String(result.scriptPubKey.hex).toLowerCase(),
+        confirmations: result.confirmations,
+      });
+    },
+    async testMempoolAccept(rawTxHex) {
+      if (typeof rawTxHex !== "string" || rawTxHex.length % 2 !== 0 || !/^(?:[0-9a-f]{2})+$/i.test(rawTxHex)) {
+        throw new Error("invalid signed transaction hex");
+      }
+      const results = await call("testmempoolaccept", [[rawTxHex]]);
+      if (!Array.isArray(results) || results.length !== 1 || typeof results[0]?.allowed !== "boolean") {
+        throw new Error("Bitcoin Core returned an invalid testmempoolaccept response");
+      }
+      return Object.freeze({
+        allowed: results[0].allowed,
+        txid: results[0].txid ?? null,
+        rejectReason: results[0]["reject-reason"] ?? null,
+      });
+    },
+  });
+}
