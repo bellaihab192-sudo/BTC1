@@ -143,8 +143,9 @@ export function createBitcoinMainnetWithdrawalSigningStage({
     throw new Error("isolated custody PSBT signer is not installed");
   }
   if (!rpc || typeof rpc.verifyMainnet !== "function" ||
-      typeof rpc.getTxOut !== "function") {
-    throw new Error("verified Bitcoin Mainnet RPC adapter is not installed");
+      typeof rpc.getTxOut !== "function" ||
+      typeof rpc.testMempoolAccept !== "function") {
+    throw new Error("verified Bitcoin Mainnet RPC adapter with testmempoolaccept is not installed");
   }
 
   return async function signAndPersist(withdrawalId) {
@@ -230,6 +231,11 @@ export function createBitcoinMainnetWithdrawalSigningStage({
         reservedUtxos,
         treasuryAddresses,
       });
+      const mempoolCheck = await rpc.testMempoolAccept(validated.rawTxHex);
+      if (!mempoolCheck || mempoolCheck.allowed !== true ||
+          (mempoolCheck.txid && mempoolCheck.txid !== validated.txid)) {
+        throw new Error("Bitcoin Core testmempoolaccept rejected the signed transaction or returned a mismatched TXID");
+      }
 
       await tx`
         SELECT persist_bitcoin_mainnet_signed_withdrawal(
