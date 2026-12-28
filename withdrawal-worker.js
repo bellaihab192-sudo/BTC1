@@ -225,6 +225,29 @@ Bun.serve({
       }
     }
     if (req.method !== "GET") return Response.json({ error: "GET required" }, { status: 405 });
+    if (url.pathname === "/mainnet-readiness") {
+      if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
+      try {
+        const rpc = createBitcoinMainnetRpc({ env: Bun.env });
+        const [node, fee, utxos] = await Promise.all([
+          rpc.verifyMainnet(),
+          rpc.estimateFee(6),
+          rpc.listTreasuryUtxos(1)
+        ]);
+        const eligible = utxos.filter(x => x.eligible);
+        const eligibleSatoshis = eligible.reduce((sum, item) => sum + BigInt(item.satoshis), 0n);
+        return Response.json({
+          ready: true, network: "bitcoin-mainnet", chain: node.chain,
+          height: node.blocks, bestBlockHash: node.bestBlockHash,
+          feeRateSatVbyte: fee.satPerVbyte, feeTargetBlocks: fee.estimatedBlocks,
+          treasuryUtxoCount: utxos.length, eligibleUtxoCount: eligible.length,
+          eligibleSatoshis: eligibleSatoshis.toString(),
+          coinbaseMaturity: 100, signingEnabled: false, broadcastEnabled: false
+        }, { headers: { "cache-control": "no-store" } });
+      } catch (error) {
+        return Response.json({ ready:false, network:"bitcoin-mainnet", signingEnabled:false, broadcastEnabled:false, error:error?.message || "Bitcoin Core readiness check failed" }, { status:503, headers:{ "cache-control":"no-store" } });
+      }
+    }
     if (url.pathname === "/health") {
       return Response.json({
         ok: true,
