@@ -62,7 +62,7 @@ async function recordPlatformDepositObservation(tx, observation) {
        amount_satoshis, state, confirmations, block_hash, block_height,
        proof_verified, status, first_observed_at, last_observed_at)
     VALUES
-      ('bitcoin-mainnet', 'bitcoin-mainnet', ${address.id}, ${observation.txid},
+      ('bitcoin-mainnet', 'btc-native', ${address.id}, ${observation.txid},
        ${observation.vout}, ${observation.amount_satoshis ?? null},
        ${observation.state}, ${observation.confirmations},
        ${observation.block_hash || null}, ${observation.block_height ?? null},
@@ -125,7 +125,7 @@ async function postJournal(tx, referenceType, referenceId, postings) {
     await tx`
       INSERT INTO ledger_postings (id, journal_id, account_id, asset_key, amount_base_units)
       VALUES (${uuid()}, ${journalId}, ${posting.accountId},
-        'bitcoin-mainnet', ${String(posting.amount)})
+        'btc-native', ${String(posting.amount)})
     `;
   }
   await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
@@ -141,7 +141,7 @@ async function reverseDeposit(tx, deposit) {
       FROM ledger_postings WHERE journal_id=${deposit.ledger_journal_id}
       ORDER BY id
     `;
-    if (original.length < 2 || original.some(p => p.asset_key !== "bitcoin-mainnet")) {
+    if (original.length < 2 || original.some(p => p.asset_key !== "btc-native")) {
       throw new Error("credited Bitcoin deposit journal is incomplete or contains an unexpected asset");
     }
     const reversalPostings = original.map(p => ({
@@ -276,7 +276,7 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
              amount_base_units, confirmations, required_confirmations, status,
              block_hash, block_height, proof_verified)
           VALUES
-            (${match.user_id}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${match.address_id},
+            (${match.user_id}, 'btc-native', 'bitcoin-mainnet', ${match.address_id},
              ${observation.txid}, ${observation.output_index}, ${amount.toString()},
              ${observation.confirmations}, ${match.confirmations_required},
              ${observation.state === "confirmed_observation" ? "confirming" : "detected"},
