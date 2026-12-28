@@ -65,4 +65,61 @@ describe("Bitcoin Mainnet JSON-RPC adapter", () => {
     });
     await expect(rpc.verifyMainnet()).rejects.toThrow("RPC method failed");
   });
+
+  test("normalizes tiny scientific-notation BTC values to exact satoshis", async () => {
+    const rpc = createBitcoinMainnetRpc({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: fakeFetch({ value: 1e-8, confirmations: 6, scriptPubKey: { hex: "0014abcd" } }),
+    });
+    expect((await rpc.getTxOut("ab".repeat(32), 0)).valueSatoshis).toBe("1");
+  });
+
+  test("requires HTTPS for remote RPC credentials", () => {
+    expect(() => createBitcoinMainnetRpc({
+      url: "http://example.com:8332", username: "u", password: "p",
+    })).toThrow("require HTTPS");
+  });
+
+  test("requires synchronized txindex for observer readiness", async () => {
+    const rpc = createBitcoinMainnetRpc({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: fakeFetch({ txindex: { synced: true, best_block_height: 900000 } }),
+    });
+    expect((await rpc.verifyObserverReady()).txindexSynced).toBe(true);
+  });
+
+  test("fails closed when txindex is not synchronized", async () => {
+    const rpc = createBitcoinMainnetRpc({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: fakeFetch({ txindex: { synced: false } }),
+    });
+    await expect(rpc.verifyObserverReady()).rejects.toThrow("txindex must be enabled");
+  });
+
+  test("observes mempool transactions without calling them reorgs", async () => {
+    const methods = [];
+    const rpc = createBitcoinMainnetRpc({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: async (_url, options) => {
+        const method = JSON.parse(options.body).method;
+        methods.push(method);
+        const result = method === "getrawtransaction" ? { txid: "ab".repeat(32), confirmations: 0 } : {};
+        return { ok: true, status: 200, json: async () => ({ result, error: null }) };
+      },
+    });
+    const result = await rpc.getTransactionObservation("ab".repeat(32));
+    expect(result.canonical).toBe(true);
+    expect(result.inMempool).toBe(true);
+    expect(result.confirmations).toBe(0);
+    expect(methods).toEqual(["getrawtransaction", "getmempoolentry"]);
+  });
+
+  test("rejects invalid TXID returned from sendrawtransaction", async () => {
+    const rpc = createBitcoinMainnetRpc({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: fakeFetch("not-a-txid"),
+    });
+    await expect(rpc.sendRawTransaction("02000000")).rejects.toThrow("invalid broadcast TXID");
+  });
+
 });
