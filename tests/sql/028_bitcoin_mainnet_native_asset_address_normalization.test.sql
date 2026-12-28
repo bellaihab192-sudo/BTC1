@@ -12,6 +12,17 @@ BEGIN
     RAISE EXCEPTION 'Bitcoin Mainnet network identity is not canonical';
   END IF;
 
+
+  IF NOT EXISTS (
+    SELECT 1 FROM platform_deposit_addresses
+     WHERE network_id='bitcoin-mainnet'
+       AND asset_id='btc-native'
+       AND address='1PN1Wm3WyqBjsfWyMBifVihXWBFSaAeKLJ'
+       AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'shared Bitcoin Mainnet platform address is not registered against btc-native';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM platform_deposit_addresses
      WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'
