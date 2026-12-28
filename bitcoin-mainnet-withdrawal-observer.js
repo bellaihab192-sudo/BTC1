@@ -7,6 +7,7 @@ export function createBitcoinMainnetWithdrawalObserver({ sql, rpc, batchSize = 2
     throw new Error("persistent PostgreSQL client is required");
   }
   if (!rpc || typeof rpc.verifyMainnet !== "function" ||
+      typeof rpc.verifyObserverReady !== "function" ||
       typeof rpc.getTransactionObservation !== "function") {
     throw new Error("Bitcoin Mainnet canonical transaction observer RPC is required");
   }
@@ -17,6 +18,7 @@ export function createBitcoinMainnetWithdrawalObserver({ sql, rpc, batchSize = 2
   return async function observePendingWithdrawals() {
     const node = await rpc.verifyMainnet();
     if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
+    await rpc.verifyObserverReady();
 
     return sql.begin(async (tx) => {
       const rows = await tx`
