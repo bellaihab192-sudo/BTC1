@@ -66,6 +66,7 @@ DECLARE
   outpoint_count INTEGER := 0;
   sum_inputs NUMERIC(78,0) := 0;
   reservation_id UUID;
+  claimed_txid TEXT;
 BEGIN
   -- Serialize competing quote reservations and expired-slot reclamation.
   PERFORM pg_advisory_xact_lock(hashtext('bitcoin-mainnet-utxo-reservations'));
@@ -140,7 +141,20 @@ BEGIN
        amount_satoshis, expires_at)
     VALUES
       (item->>'txid', (item->>'vout')::bigint, p_quote_id, p_request_id,
-       (item->>'satoshis')::bigint, p_expires_at);
+       (item->>'satoshis')::bigint, p_expires_at)
+    ON CONFLICT (txid, output_index) DO UPDATE
+       SET quote_id = EXCLUDED.quote_id,
+           withdrawal_request_id = EXCLUDED.withdrawal_request_id,
+           amount_satoshis = EXCLUDED.amount_satoshis,
+           status = 'reserved',
+           expires_at = EXCLUDED.expires_at,
+           updated_at = now()
+     WHERE bitcoin_mainnet_withdrawal_utxo_reservations.status = 'released'
+    RETURNING txid INTO claimed_txid;
+    IF claimed_txid IS NULL THEN
+      RAISE EXCEPTION 'selected Bitcoin Mainnet UTXO is already reserved by another withdrawal'
+        USING ERRCODE = '23505';
+    END IF;
     inserted_count := inserted_count + 1;
     sum_inputs := sum_inputs + (item->>'satoshis')::numeric;
   END LOOP;
