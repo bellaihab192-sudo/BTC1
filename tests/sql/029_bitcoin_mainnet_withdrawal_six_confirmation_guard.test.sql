@@ -20,6 +20,7 @@ DECLARE
   v_locked_balance numeric(78,0);
   approval_definition text;
   maturity_definition text;
+  normalized_maturity_definition text;
 BEGIN
   SELECT pg_get_functiondef('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)'::regprocedure)
     INTO approval_definition;
@@ -30,7 +31,8 @@ BEGIN
 
   SELECT pg_get_functiondef('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()'::regprocedure)
     INTO maturity_definition;
-  IF position('COALESCE(v_confirmations,0)<6' IN maturity_definition) = 0 THEN
+  normalized_maturity_definition := regexp_replace(maturity_definition, '[[:space:]]', '', 'g');
+  IF position('COALESCE(v_confirmations,0)<6' IN normalized_maturity_definition) = 0 THEN
     RAISE EXCEPTION 'Bitcoin Mainnet reservation maturity trigger is missing the six-confirmation floor';
   END IF;
 
