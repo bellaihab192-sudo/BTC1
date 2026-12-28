@@ -1,4 +1,4 @@
-import { address as btcAddress } from "bitcoinjs-lib";
+import { address as btcAddress, networks as btcNetworks } from "bitcoinjs-lib";
 
 const MAX_MONEY_SAT = 2_100_000_000_000_000n;
 const DUST_SAT = 546n;
@@ -34,7 +34,7 @@ export function validateBitcoinMainnetAddress(destination) {
   }
   let script;
   try {
-    script = btcAddress.toOutputScript(destination, btcAddress.networks.bitcoin);
+    script = btcAddress.toOutputScript(destination, btcNetworks.bitcoin);
   } catch {
     throw new Error("Destination is not a valid Bitcoin Mainnet address");
   }
