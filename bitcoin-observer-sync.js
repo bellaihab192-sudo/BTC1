@@ -150,11 +150,11 @@ async function scanCustomerDepositAddressesOnce(){
  const client=db();
  const addresses=await client`
   SELECT address,script_pub_key FROM user_deposit_addresses
-   WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet' AND status='active'
+   WHERE network_id='bitcoin-mainnet' AND asset_id='btc-native' AND status='active'
      AND script_pub_key IS NOT NULL
   UNION
   SELECT address,script_pub_key FROM platform_deposit_addresses
-   WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet' AND status='active'
+   WHERE network_id='bitcoin-mainnet' AND asset_id='btc-native' AND status='active'
   ORDER BY address LIMIT 100
  `;
  const events=[];
