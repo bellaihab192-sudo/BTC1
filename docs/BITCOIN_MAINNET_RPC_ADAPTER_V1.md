@@ -32,3 +32,15 @@ The adapter rejects public RPC hosts, URL-embedded credentials, URL paths, and m
 - No live Railway RPC credentials have been configured or tested by this commit.
 
 Before the adapter can feed an Android quote, the service must atomically reserve the selected outpoints with the user's V31 balance hold, bind the quote to destination/amount/fee cap/expiry, and recheck every outpoint before the isolated signer runs. The Android app must display the server-issued quote and require explicit approval. A fee quote alone is not authorization to spend treasury funds.
+
+
+## Approved withdrawal quote and UTXO reservation
+
+The withdrawal worker now exposes two internal, bearer-token protected POST routes:
+
+- `/quote`: requires `network=bitcoin-mainnet`, the approved `requestId`, destination, and integer `amountSats`. It requires an existing `approved` withdrawal and a matching `held` ledger reservation. The request destination and amount must match the database record. The current Bitcoin Core fee estimate must exactly match the fee already approved in the request. It returns a 60-second indicative quote and selected outpoints.
+- `/reserve`: accepts the quote fields plus `requestId` and selected outpoints. Before touching PostgreSQL it re-reads eligible treasury UTXOs and calls `gettxout` for each selected outpoint. PostgreSQL then serializes reservation attempts, checks that the user balance reservation is still held and that destination/amount/fee match the approved request, and atomically claims every outpoint. A conflicting or stale outpoint rejects the whole transaction.
+
+Migrations 026-031 provide the balance hold/release lifecycle, immutable approved withdrawal terms, quote persistence, unique outpoint locks, expiry, and cancellation release. They are included in both `db/migrate.js` and `db/postgresql_setup.sql`.
+
+The routes are internal worker APIs; do not expose the worker bearer token to Android or a browser. The authenticated account API must call the worker server-to-server after establishing the user's session. This release still has no signer, no raw transaction builder, no broadcast path, and no confirmation settlement worker. Quote/reservation success is not a payment.
