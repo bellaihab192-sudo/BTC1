@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";\nimport { address as btcAddress, networks as btcNetworks } from "bitcoinjs-lib";
+import { describe, expect, test } from "bun:test";
+import { address as btcAddress, networks as btcNetworks } from "bitcoinjs-lib";
 import { selectBitcoinMainnetUtxos, validateBitcoinMainnetAddress } from "./bitcoin-mainnet-quote.js";
 
 const p2wpkh = "0014" + "11".repeat(20);
@@ -11,8 +12,10 @@ const destination = "0014" + "33".repeat(20);
 
 describe("Bitcoin Mainnet quote and UTXO selection", () => {
   test("accepts a valid mainnet bech32 address and rejects testnet", () => {
-    const validAddress = btcAddress.fromOutputScript(Buffer.from("0014" + "11".repeat(20), "hex"), btcNetworks.bitcoin);\n    expect(validateBitcoinMainnetAddress(validAddress)).toMatch(/^0014/);
-    expect(() => validateBitcoinMainnetAddress("tb1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh")).toThrow(/Mainnet/);
+    const validAddress = btcAddress.fromOutputScript(Buffer.from("0014" + "11".repeat(20), "hex"), btcNetworks.bitcoin);
+    expect(validateBitcoinMainnetAddress(validAddress)).toMatch(/^0014/);
+    const testnetAddress = btcAddress.fromOutputScript(Buffer.from("0014" + "11".repeat(20), "hex"), btcNetworks.testnet);
+    expect(() => validateBitcoinMainnetAddress(testnetAddress)).toThrow(/Mainnet/);
     expect(() => validateBitcoinMainnetAddress("not-an-address")).toThrow(/Mainnet/);
   });
 
