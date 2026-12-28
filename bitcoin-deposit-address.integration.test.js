@@ -39,7 +39,10 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       const first = await createUserBitcoinMainnetDepositAddress(firstUser);
       const replay = await createUserBitcoinMainnetDepositAddress(firstUser);
       const second = await createUserBitcoinMainnetDepositAddress(secondUser);
+      const [firstIdentity] = await sql`SELECT asset_id,network_id FROM user_deposit_addresses WHERE id=${first.id}`;
 
+      expect(firstIdentity.asset_id).toBe('btc-native');
+      expect(firstIdentity.network_id).toBe('bitcoin-mainnet');
       expect(first.created).toBe(true);
       expect(replay.created).toBe(false);
       expect(replay.address).toBe(first.address);
