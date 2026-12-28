@@ -13,6 +13,8 @@ on:
       - "withdrawal-worker.test.js"
       - "bitcoin-mainnet-rpc.js"
       - "bitcoin-mainnet-rpc.test.js"
+      - "bitcoin-mainnet-quote.js"
+      - "bitcoin-mainnet-quote.test.js"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - "migrations/007a_bitcoin_mainnet_network_registry.sql"
@@ -70,6 +72,7 @@ jobs:
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-quote.js --target=bun --outdir=/tmp/exchange-ci
 
   solidity-build:
     runs-on: ubuntu-latest
