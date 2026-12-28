@@ -126,8 +126,8 @@ Bun.serve({
         const rawBody = await req.text();
         if (rawBody.length > 4096) return Response.json({ error: "request too large" }, { status: 413 });
         const body = JSON.parse(rawBody);
-        if (!body || Object.keys(body).some(k => !["network","destination","amountSats"].includes(k)) ||
-            body.network !== "bitcoin-mainnet") {
+        if (!body || Object.keys(body).some(k => !["network","requestId","destination","amountSats"].includes(k)) ||
+            body.network !== "bitcoin-mainnet" || !/^[0-9a-f-]{36}$/i.test(body.requestId || "")) {
           return Response.json({ error: "Only Bitcoin Mainnet destination and amount are accepted" }, { status: 400 });
         }
         const destinationScript = validateBitcoinMainnetAddress(body.destination);
