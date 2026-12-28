@@ -44,3 +44,8 @@ The withdrawal worker now exposes two internal, bearer-token protected POST rout
 Migrations 026-031 provide the balance hold/release lifecycle, immutable approved withdrawal terms, quote persistence, unique outpoint locks, expiry, and cancellation release. They are included in both `db/migrate.js` and `db/postgresql_setup.sql`.
 
 The routes are internal worker APIs; do not expose the worker bearer token to Android or a browser. The authenticated account API now proxies these operations at `/api/account/bitcoin-mainnet/withdrawal/quote` and `/api/account/bitcoin-mainnet/withdrawal/reserve` after verifying the signed-in user owns the withdrawal request. Configure `WITHDRAWAL_WORKER_URL` (private Railway URL) and the same `WITHDRAWAL_WORKER_STATUS_TOKEN` on the account API service and worker service. Keep the Bitcoin Core RPC credentials only on the worker service. This release still has no signer, no raw transaction builder, no broadcast path, and no confirmation settlement worker. Quote/reservation success is not a payment.
+
+
+## Live node readiness endpoint
+
+The worker also provides an authenticated `GET /mainnet-readiness` endpoint for internal operations. It independently verifies Bitcoin Core's `chain=main` and canonical genesis hash, obtains the six-block fee estimate, and reads the configured treasury wallet's UTXOs. The response contains only the node height/hash, fee rate, UTXO counts, and aggregate eligible satoshis; it never returns treasury addresses, outpoints, or RPC credentials. It is diagnostic only and explicitly reports signing and broadcast as disabled. A successful readiness response proves RPC connectivity and eligible UTXOs, not that user balances have been reconciled with V31 or that a withdrawal can safely be executed.
