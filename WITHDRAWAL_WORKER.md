@@ -1,6 +1,6 @@
 # BTC V31 Mainnet Withdrawal Worker
 
-This service is isolated from the BTC node and public website. It is restricted in code to the `bitcoin-mainnet` network and `bitcoin-mainnet` asset identifiers. It does not accept Testnet jobs.
+This service is isolated from the BTC node and public website. It is restricted in code to the `bitcoin-mainnet` network and `btc-native` asset identifiers. It does not accept Testnet jobs.
 
 ## Current implementation boundary
 
@@ -29,4 +29,4 @@ Do not copy a database credential into source control. Configure secrets only th
 
 ## Before real withdrawals can be enabled
 
-A separately reviewed custody adapter is still required. It must validate destinations and amounts, reserve ledger funds atomically, enforce idempotency and approval policy, sign with isolated custody infrastructure, broadcast only to Bitcoin Mainnet, persist TXIDs, and reconcile confirmations/reorgs. Add independent tests for replay, concurrency, fee bounds, key isolation, and broadcast network identity. No real-money broadcast is enabled by this PR.
+A separately reviewed custody adapter is still required. It must validate destinations and amounts, use the canonical atomic approval function to reserve ledger funds and verified treasury UTXOs, enforce idempotency and approval policy, sign with isolated custody infrastructure, broadcast only to Bitcoin Mainnet, persist TXIDs, and reconcile confirmations/reorgs. Add independent tests for replay, concurrency, fee bounds, key isolation, and broadcast network identity. No real-money broadcast is enabled by this PR.
