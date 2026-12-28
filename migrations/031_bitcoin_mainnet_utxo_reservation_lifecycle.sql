@@ -60,7 +60,7 @@ BEGIN
 
   UPDATE bitcoin_mainnet_withdrawal_quotes
      SET status = 'expired'
-   WHERE status = 'reserved' AND expires_at <= now();
+   WHERE status IN ('quoted','reserved') AND expires_at <= now();
   RETURN expired_count;
 END;
 $$;
