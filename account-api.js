@@ -175,6 +175,18 @@ async function readBnbMainnetQuoteBlock() {
   }
 }
 
+async function callMainnetWithdrawalWorker(route, body) {
+  const raw = Bun.env.WITHDRAWAL_WORKER_URL || "";
+  const token = Bun.env.WITHDRAWAL_WORKER_STATUS_TOKEN || "";
+  if (!raw || !token) throw Object.assign(new Error("Bitcoin Mainnet withdrawal service is not configured"), { status:503 });
+  let base;
+  try { base = new URL(raw); } catch { throw Object.assign(new Error("Bitcoin Mainnet withdrawal service URL is invalid"), { status:503 }); }
+  if (base.protocol !== "http:" || !base.hostname.endsWith(".railway.internal") || base.username || base.password || base.search || base.hash) throw Object.assign(new Error("Bitcoin Mainnet withdrawal service must use a private Railway URL"), { status:503 });
+  const response = await fetch(new URL(route, base.origin), { method:"POST", redirect:"error", signal:AbortSignal.timeout(15000), headers:{ authorization:"Bearer " + token, "content-type":"application/json", accept:"application/json" }, body:JSON.stringify(body) });
+  const payload = await response.json().catch(() => ({ error:"withdrawal worker returned invalid JSON" }));
+  if (!response.ok) throw Object.assign(new Error(payload.error || "Bitcoin Mainnet withdrawal service rejected the request"), { status:response.status });
+  return payload;
+}
 export async function handleAccountRequest(req) {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -185,6 +197,33 @@ export async function handleAccountRequest(req) {
 
   try {
 
+    if (path === "/api/account/bitcoin-mainnet/withdrawal/quote" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error:"same-origin request required" },403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error:"authentication required" },401);
+      const body = await readJson(req);
+      if (body.error) return json({ error:body.error },400);
+      if (Object.keys(body).some(k => !["requestId","destination","amountSats"].includes(k)) || !/^[0-9a-f-]{36}$/i.test(body.requestId || "") || typeof body.destination !== "string" || typeof body.amountSats !== "string") return json({ error:"invalid Bitcoin Mainnet quote request" },400);
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      if (!owned) return json({ error:"withdrawal request not found" },404);
+      const quote = await callMainnetWithdrawalWorker("/quote", { network:"bitcoin-mainnet", requestId:body.requestId, destination:body.destination, amountSats:body.amountSats });
+      return json(quote);
+    }
+
+    if (path === "/api/account/bitcoin-mainnet/withdrawal/reserve" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error:"same-origin request required" },403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error:"authentication required" },401);
+      const body = await readJson(req);
+      if (body.error) return json({ error:body.error },400);
+      if (!/^[0-9a-f-]{36}$/i.test(body.requestId || "") || !/^[0-9a-f-]{36}$/i.test(body.quoteId || "")) return json({ error:"invalid reservation identifiers" },400);
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      if (!owned) return json({ error:"withdrawal request not found" },404);
+      const allowed = ["requestId","quoteId","destination","amountSats","feeSats","totalInputSats","feeRateSatVbyte","estimatedVbytes","quoteExpiresAt","selectedOutpoints"];
+      if (Object.keys(body).some(k => !allowed.includes(k))) return json({ error:"unexpected reservation fields" },400);
+      const result = await callMainnetWithdrawalWorker("/reserve", body);
+      return json(result);
+    }
     if (path === "/api/account/wallet-login/challenge" && req.method === "POST") {
       if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
       if (rateLimited(clientKey(req))) return json({ error: "too many attempts; retry later" }, 429);
