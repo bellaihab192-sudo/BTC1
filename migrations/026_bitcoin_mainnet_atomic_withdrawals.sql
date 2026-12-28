@@ -116,7 +116,7 @@ BEGIN
       FROM bitcoin_mainnet_reserve_utxos r
      WHERE r.status = 'confirmed_unspent'
        AND r.proof_verified = true
-       AND r.confirmations >= 1
+       AND r.confirmations >= 6
        AND r.spent_by_txid IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM bitcoin_mainnet_withdrawal_utxo_reservations x
