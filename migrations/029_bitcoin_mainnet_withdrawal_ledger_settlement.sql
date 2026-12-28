@@ -72,7 +72,10 @@ BEGIN
   END IF;
   IF p_actual_fee_satoshis IS NULL OR p_actual_fee_satoshis < 0
      OR p_actual_fee_satoshis <> trunc(p_actual_fee_satoshis) THEN
-    RAISE EXCEPTION 'validated actual transaction fee is missing or invalid';
+    INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+    VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_settlement','deferred',
+      jsonb_build_object('reason','validated_actual_fee_missing'));
+    RETURN NULL;
   END IF;
   IF NOT FOUND OR e.status <> 'confirmed' OR w.status <> 'confirmed'
      OR e.confirmations < 1 OR e.block_hash IS NULL OR e.block_height IS NULL
@@ -108,7 +111,10 @@ BEGIN
    WHERE owner_user_id=w.user_id AND asset_id='btc-native'
      AND account_type='user_available' FOR UPDATE;
   IF locked_account IS NULL OR available_account IS NULL THEN
-    RAISE EXCEPTION 'user BTC locked/available ledger accounts are missing';
+    INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+    VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_settlement','deferred',
+      jsonb_build_object('reason','user_ledger_account_missing'));
+    RETURN NULL;
   END IF;
 
   INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
@@ -122,7 +128,12 @@ BEGIN
     FROM ledger_postings
    WHERE account_id=locked_account AND asset_key='btc-native';
   IF locked_balance < w.amount_base_units + w.fee_base_units THEN
-    RAISE EXCEPTION 'locked BTC ledger balance is insufficient for withdrawal settlement';
+    INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+    VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_settlement','deferred',
+      jsonb_build_object('reason','locked_balance_below_reserved_amount',
+        'locked_balance_satoshis',locked_balance,
+        'required_satoshis',w.amount_base_units+w.fee_base_units));
+    RETURN NULL;
   END IF;
 
   fee_refund := w.fee_base_units - p_actual_fee_satoshis;
