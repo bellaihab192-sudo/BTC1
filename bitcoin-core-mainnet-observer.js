@@ -4,6 +4,7 @@ const BITCOIN_MAINNET_GENESIS =
 const READ_ONLY_METHODS = new Set([
   "getblockchaininfo",
   "getblockhash",
+  "getblockheader",
   "getblockcount",
   "getmempoolinfo",
   "getnetworkinfo",
@@ -81,6 +82,55 @@ export function createBitcoinCoreMainnetObserver({
     }
   }
 
+  async function inspectTransaction(txid, previousBlockHash = null) {
+    if (typeof txid !== "string" || !/^[0-9a-f]{64}$/.test(txid)) {
+      throw new BitcoinCoreRpcError("Transaction ID must be 64 lowercase hexadecimal characters", "INVALID_TXID");
+    }
+    if (previousBlockHash !== null && !/^[0-9a-f]{64}$/.test(previousBlockHash)) {
+      throw new BitcoinCoreRpcError("Previous block hash is invalid", "INVALID_BLOCK_HASH");
+    }
+    const mempool = await rpc("getrawmempool");
+    if (!Array.isArray(mempool)) {
+      throw new BitcoinCoreRpcError("Bitcoin Core returned an invalid mempool snapshot", "INVALID_RESPONSE");
+    }
+    const inMempool = mempool.includes(txid);
+    let tx;
+    try {
+      tx = await rpc("getrawtransaction", previousBlockHash
+        ? [txid, true, previousBlockHash]
+        : [txid, true]);
+    } catch (error) {
+      if (error?.code === "RPC_ERROR" && !inMempool) {
+        return Object.freeze({
+          txid, confirmations: 0, inMempool: false,
+          blockHash: null, blockHeight: null, state: "unknown"
+        });
+      }
+      throw error;
+    }
+    const confirmations = tx?.confirmations;
+    if (!Number.isInteger(confirmations)) {
+      throw new BitcoinCoreRpcError("Bitcoin Core returned invalid transaction confirmations", "INVALID_RESPONSE");
+    }
+    let blockHash = tx.blockhash || null;
+    let blockHeight = null;
+    if (confirmations > 0) {
+      if (!blockHash) {
+        throw new BitcoinCoreRpcError("Mined transaction is missing its block hash", "INVALID_RESPONSE");
+      }
+      const header = await rpc("getblockheader", [blockHash]);
+      if (!Number.isSafeInteger(header?.height) || header.height < 0) {
+        throw new BitcoinCoreRpcError("Bitcoin Core returned an invalid block height", "INVALID_RESPONSE");
+      }
+      blockHeight = header.height;
+    }
+    const observation = { txid, confirmations, inMempool, blockHash, blockHeight };
+    return Object.freeze({
+      ...observation,
+      state: classifyMainnetTransactionObservation(observation)
+    });
+  }
+
   async function inspectMainnet() {
     const info = await rpc("getblockchaininfo");
     if (info?.chain !== "main") {
@@ -110,7 +160,7 @@ export function createBitcoinCoreMainnetObserver({
     });
   }
 
-  return Object.freeze({ rpc, inspectMainnet });
+  return Object.freeze({ rpc, inspectMainnet, inspectTransaction });
 }
 
 export { BITCOIN_MAINNET_GENESIS };
