@@ -26,11 +26,13 @@ describe("Bitcoin Mainnet withdrawal confirmation observer", () => {
   it("records canonical confirmations", async () => {
     const h = harness({ txid, confirmations: 8, blockHash: "cd".repeat(32), blockHeight: 900000, canonical: true });
     expect((await h.observe()).outcomes[0].state).toBe("confirmed");
+    expect(h.calls.some(call => call.query.includes("settle_bitcoin_mainnet_withdrawal"))).toBe(true);
   });
 
   it("records a missing/noncanonical transaction as reorged", async () => {
     const h = harness({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: false, inMempool: false });
     expect((await h.observe()).outcomes[0].state).toBe("reorged");
+    expect(h.calls.some(call => call.query.includes("reverse_bitcoin_mainnet_withdrawal_settlement"))).toBe(true);
   });
 
   it("rejects a mismatched transaction observation", async () => {
