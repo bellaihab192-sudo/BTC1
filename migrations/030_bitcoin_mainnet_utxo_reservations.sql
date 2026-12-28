@@ -70,6 +70,7 @@ DECLARE
 BEGIN
   -- Serialize competing quote reservations and expired-slot reclamation.
   PERFORM pg_advisory_xact_lock(hashtext('bitcoin-mainnet-utxo-reservations'));
+  PERFORM expire_bitcoin_mainnet_utxo_quotes();
 
   SELECT * INTO req
     FROM multichain_withdrawal_requests
