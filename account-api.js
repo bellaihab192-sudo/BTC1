@@ -217,9 +217,9 @@ export async function handleAccountRequest(req) {
           SELECT n.id FROM exchange_networks n
           JOIN exchange_assets a ON a.id=n.native_asset_id
           WHERE n.id='bitcoin-mainnet' AND n.family='bitcoin'
-            AND n.chain_id='mainnet' AND n.native_asset_id='bitcoin-mainnet'
+            AND n.chain_id='mainnet' AND n.native_asset_id='btc-native'
             AND n.withdrawal_enabled=FALSE AND n.bridge_enabled=FALSE
-            AND a.id='bitcoin-mainnet' AND a.decimals=8
+            AND a.id='btc-native' AND a.decimals=8
         `;
         if (!network) return { error:"Bitcoin Mainnet withdrawal request registry is unavailable or unsafe", status:503 };
         const [existing] = await tx`
@@ -239,7 +239,7 @@ export async function handleAccountRequest(req) {
             (user_id, asset_id, network_id, destination_address,
              amount_base_units, fee_base_units, status, idempotency_key)
           VALUES
-            (${user.id}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${body.destination},
+            (${user.id}, 'btc-native', 'bitcoin-mainnet', ${body.destination},
              ${body.amountSats}::numeric, 0, 'requested', ${body.idempotencyKey})
           RETURNING id::text, status
         `;
@@ -261,7 +261,7 @@ export async function handleAccountRequest(req) {
       const body = await readJson(req);
       if (body.error) return json({ error:body.error },400);
       if (Object.keys(body).some(k => !["requestId","destination","amountSats"].includes(k)) || !/^[0-9a-f-]{36}$/i.test(body.requestId || "") || typeof body.destination !== "string" || typeof body.amountSats !== "string") return json({ error:"invalid Bitcoin Mainnet quote request" },400);
-      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='btc-native'`;
       if (!owned) return json({ error:"withdrawal request not found" },404);
       const quote = await callMainnetWithdrawalWorker("/quote", { network:"bitcoin-mainnet", requestId:body.requestId, destination:body.destination, amountSats:body.amountSats });
       return json(quote);
