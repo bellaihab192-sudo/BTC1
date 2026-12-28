@@ -50,6 +50,7 @@ export function createBitcoinMainnetRpc({ env = process.env, fetchImpl = fetch }
 
   async function call(method, params = []) {
     const url = config.url + "/wallet/" + encodeURIComponent(config.wallet);
+    const id = ++requestId;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
@@ -62,11 +63,11 @@ export function createBitcoinMainnetRpc({ env = process.env, fetchImpl = fetch }
           "content-type": "application/json",
           accept: "application/json"
         },
-        body: JSON.stringify({ jsonrpc: "1.0", id: ++requestId, method, params })
+        body: JSON.stringify({ jsonrpc: "1.0", id, method, params })
       });
       if (!response.ok) throw new Error("Bitcoin Core RPC returned HTTP " + response.status);
       const payload = await response.json();
-      if (payload.id !== requestId) throw new Error("Bitcoin Core RPC response ID mismatch");
+      if (payload.id !== id) throw new Error("Bitcoin Core RPC response ID mismatch");
       if (payload.error) {
         const error = new Error("Bitcoin Core RPC error: " + String(payload.error.message || "unknown").slice(0, 180));
         error.rpcCode = Number(payload.error.code);
