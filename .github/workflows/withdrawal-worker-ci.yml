@@ -10,6 +10,8 @@ on:
       - "withdrawal-worker.test.js"
       - "bitcoin-mainnet-rpc.js"
       - "bitcoin-mainnet-rpc.test.js"
+      - "bitcoin-mainnet-quote.js"
+      - "bitcoin-mainnet-quote.test.js"
       - "package.json"
       - "bun.lock*"
       - ".github/workflows/withdrawal-worker-ci.yml"
@@ -27,8 +29,9 @@ jobs:
       - name: Install dependencies
         run: bun install
       - name: Run fail-closed policy and Bitcoin Core RPC tests
-        run: bun test withdrawal-worker.test.js bitcoin-mainnet-rpc.test.js
+        run: bun test withdrawal-worker.test.js bitcoin-mainnet-rpc.test.js bitcoin-mainnet-quote.test.js
       - name: Check worker and RPC adapter syntax
         run: |
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/withdrawal-worker-ci
           bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/withdrawal-worker-ci
+          bun build ./bitcoin-mainnet-quote.js --target=bun --outdir=/tmp/withdrawal-worker-ci
