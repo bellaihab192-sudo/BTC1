@@ -131,6 +131,18 @@ Bun.serve({
           return Response.json({ error: "Only Bitcoin Mainnet destination and amount are accepted" }, { status: 400 });
         }
         const destinationScript = validateBitcoinMainnetAddress(body.destination);
+        const client = database();
+        const [request] = await client`
+          SELECT w.id::text, w.destination_address, w.amount_base_units::text,
+                 w.fee_base_units::text, w.status, r.status AS reservation_status
+            FROM multichain_withdrawal_requests w
+            JOIN mainnet_withdrawal_reservations r ON r.withdrawal_request_id=w.id
+           WHERE w.id=${body.requestId}::uuid AND w.network_id='bitcoin-mainnet'
+             AND w.asset_id='bitcoin-mainnet'
+        `;
+        if (!request || request.status !== "approved" || request.reservation_status !== "held" || request.destination_address !== body.destination || request.amount_base_units !== body.amountSats) {
+          throw new Error("approved withdrawal and held user balance reservation do not match quote");
+        }
         const amountSats = body.amountSats;
         if (typeof amountSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(amountSats)) {
           return Response.json({ error: "amountSats must be a positive integer satoshi string" }, { status: 400 });
@@ -144,8 +156,9 @@ Bun.serve({
         const selection = selectBitcoinMainnetUtxos({
           utxos, amountSats, feeRateSatVbyte: Number(fee.satPerVbyte), destinationScript, changeScript
         });
+        if (request.fee_base_units !== selection.feeSats) throw new Error("approved withdrawal fee does not match current Bitcoin Core quote; request must be re-approved with the displayed fee");
         return Response.json({
-          quoteId: randomUUID(), network: "bitcoin-mainnet", destination: body.destination,
+          quoteId: randomUUID(), requestId: body.requestId, network: "bitcoin-mainnet", destination: body.destination,
           amountSats: selection.amountSats, feeSats: selection.feeSats,
           feeRateSatVbyte: selection.feeRateSatVbyte, estimatedVbytes: selection.estimatedVbytes,
           changeSats: selection.changeSats, totalInputSats: selection.totalInputSats,
