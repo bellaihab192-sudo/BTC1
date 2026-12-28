@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   BITCOIN_MAINNET_GENESIS,
   BitcoinCoreRpcError,
-  createBitcoinCoreMainnetObserver
+  createBitcoinCoreMainnetObserver,
+  classifyMainnetTransactionObservation
 } from "./bitcoin-core-mainnet-observer.js";
 
 function mockFetch(results) {
@@ -89,5 +90,46 @@ describe("Bitcoin Core Mainnet read-only observer", () => {
     expect(() => createBitcoinCoreMainnetObserver({
       url: "http://user:pass@127.0.0.1:8332", username: "u", password: "p"
     })).toThrow(/without embedded credentials/);
+  });
+});
+
+
+describe("Bitcoin Mainnet transaction observation classification", () => {
+  test("distinguishes mempool, confirming and six-confirmation finality", () => {
+    expect(classifyMainnetTransactionObservation({
+      confirmations: 0, inMempool: true
+    })).toBe("broadcast");
+    expect(classifyMainnetTransactionObservation({
+      confirmations: 2, inMempool: false,
+      blockHash: "ab".repeat(32), blockHeight: 900001
+    })).toBe("confirming");
+    expect(classifyMainnetTransactionObservation({
+      confirmations: 6, inMempool: false,
+      blockHash: "cd".repeat(32), blockHeight: 899997
+    })).toBe("confirmed");
+  });
+
+  test("marks negative confirmations as conflicted", () => {
+    expect(classifyMainnetTransactionObservation({
+      confirmations: -1, inMempool: false
+    })).toBe("conflicted");
+  });
+
+  test("does not call an absent transaction broadcast; detects a reorg after prior mining", () => {
+    expect(classifyMainnetTransactionObservation({
+      confirmations: 0, inMempool: false
+    })).toBe("unknown");
+    expect(classifyMainnetTransactionObservation({
+      confirmations: 0, inMempool: false
+    }, "confirming")).toBe("reorged");
+  });
+
+  test("rejects malformed mined observations", () => {
+    expect(() => classifyMainnetTransactionObservation({
+      confirmations: 1, inMempool: false
+    })).toThrow(/missing block identity/);
+    expect(() => classifyMainnetTransactionObservation({
+      confirmations: 0, inMempool: true, blockHash: "ab".repeat(32)
+    })).toThrow(/cannot have block identity/);
   });
 });
