@@ -1,0 +1,93 @@
+import { describe, expect, test } from "bun:test";
+import {
+  BITCOIN_MAINNET_GENESIS,
+  BitcoinCoreRpcError,
+  createBitcoinCoreMainnetObserver
+} from "./bitcoin-core-mainnet-observer.js";
+
+function mockFetch(results) {
+  const calls = [];
+  return {
+    calls,
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      const value = results[request.method];
+      return new Response(JSON.stringify({ result: value, error: null, id: request.id }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }
+  };
+}
+
+describe("Bitcoin Core Mainnet read-only observer", () => {
+  test("checks chain, genesis, height and mempool before reporting ready", async () => {
+    const mock = mockFetch({
+      getblockchaininfo: { chain: "main" },
+      getblockhash: BITCOIN_MAINNET_GENESIS,
+      getblockcount: 900000,
+      getmempoolinfo: { size: 12 }
+    });
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332/",
+      username: "rpcuser",
+      password: "rpcpass",
+      fetchImpl: mock.fetchImpl
+    });
+    const state = await observer.inspectMainnet();
+    expect(state.network).toBe("bitcoin-mainnet");
+    expect(state.blockHeight).toBe(900000);
+    expect(state.mempoolTransactions).toBe(12);
+    expect(state.signingEnabled).toBe(false);
+    expect(state.broadcastEnabled).toBe(false);
+    expect(mock.calls.map(call => call.method)).toEqual([
+      "getblockchaininfo", "getblockhash", "getblockcount", "getmempoolinfo"
+    ]);
+  });
+
+  test("rejects Testnet even when RPC is reachable", async () => {
+    const mock = mockFetch({ getblockchaininfo: { chain: "test" } });
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332",
+      username: "u",
+      password: "p",
+      fetchImpl: mock.fetchImpl
+    });
+    await expect(observer.inspectMainnet()).rejects.toMatchObject({ code: "WRONG_NETWORK" });
+  });
+
+  test("rejects a mismatched genesis hash", async () => {
+    const mock = mockFetch({
+      getblockchaininfo: { chain: "main" },
+      getblockhash: "00".repeat(32)
+    });
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332",
+      username: "u",
+      password: "p",
+      fetchImpl: mock.fetchImpl
+    });
+    await expect(observer.inspectMainnet()).rejects.toMatchObject({ code: "GENESIS_MISMATCH" });
+  });
+
+  test("blocks every RPC method outside the read-only allowlist", async () => {
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332",
+      username: "u",
+      password: "p",
+      fetchImpl: async () => { throw new Error("must not call network"); }
+    });
+    await expect(observer.rpc("sendrawtransaction", ["deadbeef"]))
+      .rejects.toMatchObject({ code: "METHOD_BLOCKED" });
+    await expect(observer.rpc("stop")).rejects.toMatchObject({ code: "METHOD_BLOCKED" });
+  });
+
+  test("requires credentials and rejects URLs with embedded credentials", () => {
+    expect(() => createBitcoinCoreMainnetObserver({ url: "http://127.0.0.1:8332" }))
+      .toThrow(BitcoinCoreRpcError);
+    expect(() => createBitcoinCoreMainnetObserver({
+      url: "http://user:pass@127.0.0.1:8332", username: "u", password: "p"
+    })).toThrow(/without embedded credentials/);
+  });
+});
