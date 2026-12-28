@@ -102,7 +102,7 @@ BEGIN
   END IF;
   SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions
    WHERE withdrawal_id=w.id FOR UPDATE;
-  IF NOT FOUND OR e.status <> 'approved' OR e.signed_raw_tx_hex IS NOT NULL
+  IF NOT FOUND OR e.status NOT IN ('approved','failed') OR e.signed_raw_tx_hex IS NOT NULL
      OR e.expected_txid IS NOT NULL OR e.observed_txid IS NOT NULL THEN
     RAISE EXCEPTION 'cannot release funds after signing or when broadcast status is ambiguous';
   END IF;
@@ -137,7 +137,7 @@ BEGIN
    SET status='released',updated_at=now()
    WHERE withdrawal_id=w.id AND status='reserved';
   UPDATE bitcoin_mainnet_withdrawal_executions
-   SET status='failed',updated_at=now() WHERE withdrawal_id=w.id AND status='approved';
+   SET status='failed',updated_at=now() WHERE withdrawal_id=w.id AND status IN ('approved','failed');
   INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
   VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_reservation_released','completed',
     jsonb_build_object('reason',trim(p_reason),'ledger_journal_id',journal_id));
