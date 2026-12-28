@@ -168,6 +168,7 @@ Bun.serve({
         const selection = selectBitcoinMainnetUtxos({
           utxos, amountSats, feeRateSatVbyte: Number(fee.satPerVbyte), destinationScript, changeScript
         });
+        if (selection.inputs.length !== reservedInputs.length) throw new Error("quote must spend every UTXO locked by atomic approval; partial use would corrupt reserve accounting");
         if (request.fee_base_units !== selection.feeSats) throw new Error("approved withdrawal fee does not match current Bitcoin Core quote; request must be re-approved with the displayed fee");
         const quoteId = randomUUID();
         const quoteExpiresAt = new Date(Date.now() + 60_000);
@@ -191,8 +192,9 @@ Bun.serve({
           selectedOutpoints: selection.inputs.map(x => ({ txid:x.txid, vout:x.vout, satoshis:x.satoshis, confirmations:x.confirmations })),
           quoteExpiresAt: quoteExpiresAt.toISOString(),
           requiresFreshOutpointCheck: true, reservationCreated: false,
+          canonicalReservationsAlreadyHeld: true,
           signingEnabled: false, broadcastEnabled: false,
-          notice: "Indicative quote only. No UTXO or user balance has been reserved; no transaction has been signed or broadcast."
+          notice: "The approval transaction already holds the user balance and treasury UTXOs atomically. This quote creates no additional reservation. No transaction has been signed or broadcast."
         }, { headers: { "cache-control": "no-store" } });
       } catch (error) {
         return Response.json({ error: error?.message || "Bitcoin Mainnet quote unavailable", signingEnabled:false, broadcastEnabled:false }, { status: 422, headers: { "cache-control":"no-store" } });
