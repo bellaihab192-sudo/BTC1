@@ -7,6 +7,9 @@ on:
     paths:
       - "bitcoin-core-mainnet-observer.js"
       - "bitcoin-core-mainnet-observer.test.js"
+      - "withdrawal-worker.js"
+      - "withdrawal-worker-policy.js"
+      - "withdrawal-worker.test.js"
       - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
       - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
       - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
@@ -35,5 +38,10 @@ jobs:
           grep -q '031_mainnet_withdrawal_unknown_state.sql' db/migrate.js
           grep -q '031_mainnet_withdrawal_unknown_state.sql' db/postgresql_setup.sql
           grep -q 'mainnet_withdrawal_chain_transactions' migrations/030_mainnet_withdrawal_chain_tracking.sql
-      - name: Check observer syntax
-        run: bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
+          grep -q 'unknown' migrations/031_mainnet_withdrawal_unknown_state.sql
+      - name: Run withdrawal policy tests
+        run: bun test withdrawal-worker.test.js
+      - name: Check observer and worker syntax
+        run: |
+          bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
+          bun build ./withdrawal-worker.js --target=bun --external postgres --outdir=/tmp/bitcoin-mainnet-worker-ci
