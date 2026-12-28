@@ -49,6 +49,9 @@ WHERE NOT EXISTS (
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 \ir ../migrations/025_native_btc_asset_branding.sql
+\ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
+\ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
+\ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
 \ir ../migrations/026_mainnet_withdrawal_balance_reservations.sql
 \ir ../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql
 \ir ../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
@@ -76,7 +79,6 @@ BEGIN
      OR to_regclass('public.staking_programs') IS NULL
      OR to_regclass('public.staking_positions') IS NULL
      OR to_regclass('public.staking_rewards') IS NULL
-     OR to_regclass('public.mainnet_withdrawal_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_quotes') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
@@ -98,9 +100,11 @@ BEGIN
      OR NOT EXISTS (
        SELECT 1 FROM exchange_networks
        WHERE id='bitcoin-mainnet' AND family='bitcoin' AND chain_id='mainnet'
-         AND native_asset_id='bitcoin-mainnet' AND confirmations_required >= 6
+         AND native_asset_id='btc-native' AND confirmations_required >= 6
          AND withdrawal_enabled=FALSE AND bridge_enabled=FALSE
      )
+     OR to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM exchange_assets
        WHERE id='btc-native' AND symbol='BTC' AND decimals=8
