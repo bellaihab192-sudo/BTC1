@@ -2,9 +2,6 @@ package com.bitcoinmainnet.app
 
 import org.bouncycastle.asn1.sec.SECNamedCurves
 import org.bouncycastle.crypto.digests.RIPEMD160Digest
-import org.bouncycastle.crypto.digests.SHA256Digest
-import org.bouncycastle.crypto.macs.HMac
-import org.bouncycastle.crypto.params.KeyParameter
 import java.math.BigInteger
 
 /**
@@ -61,8 +58,7 @@ object NativeBitcoinAddress {
     }
 
     private fun hmacSha512(key: ByteArray, data: ByteArray): ByteArray {
-        val hmac = HMac(SHA256Digest())
-        // BIP32 requires HMAC-SHA512, not HMAC-SHA256.
+        // BIP32 requires HMAC-SHA512.
         val mac = javax.crypto.Mac.getInstance("HmacSHA512")
         mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA512"))
         return mac.doFinal(data)
