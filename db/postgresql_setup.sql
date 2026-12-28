@@ -48,6 +48,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 \ir ../migrations/025_native_btc_asset_branding.sql
+\ir ../migrations/026_bitcoin_mainnet_withdrawal_execution.sql
 
 DO $$
 BEGIN
@@ -74,6 +75,10 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NULL
      OR to_regclass('public.network_mining_rewards') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_events') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_outbox') IS NULL
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
