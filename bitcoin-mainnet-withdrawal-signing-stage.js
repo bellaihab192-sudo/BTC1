@@ -255,6 +255,9 @@ export function createBitcoinMainnetWithdrawalSigningStage({
           ${validated.txid}
         )
       `;
+      await tx`SELECT record_bitcoin_mainnet_withdrawal_fee(
+        ${withdrawalId}::uuid, ${validated.networkFeeSatoshis}
+      )`;
       await tx`
         INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
         VALUES ('withdrawal',${withdrawalId},'bitcoin_mainnet_signed_transaction_persisted','completed',
