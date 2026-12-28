@@ -10,9 +10,41 @@ ALTER TABLE bitcoin_mainnet_withdrawal_executions
   ADD COLUMN IF NOT EXISTS reversal_journal_id uuid UNIQUE
     REFERENCES ledger_journals(id);
 
-CREATE OR REPLACE FUNCTION settle_bitcoin_mainnet_withdrawal(
+CREATE OR REPLACE FUNCTION record_bitcoin_mainnet_withdrawal_fee(
   p_withdrawal_id uuid,
   p_actual_fee_satoshis numeric
+) RETURNS void
+LANGUAGE plpgsql
+AS $
+DECLARE
+  w multichain_withdrawal_requests%ROWTYPE;
+  e bitcoin_mainnet_withdrawal_executions%ROWTYPE;
+BEGIN
+  IF p_actual_fee_satoshis IS NULL OR p_actual_fee_satoshis < 0
+     OR p_actual_fee_satoshis <> trunc(p_actual_fee_satoshis) THEN
+    RAISE EXCEPTION 'actual Bitcoin network fee must be a non-negative integer number of satoshis';
+  END IF;
+  SELECT * INTO w FROM multichain_withdrawal_requests WHERE id=p_withdrawal_id FOR UPDATE;
+  SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
+  IF NOT FOUND OR w.network_id <> 'bitcoin-mainnet' OR w.asset_id <> 'btc-native'
+     OR e.status NOT IN ('signed_persisted','broadcast','confirming','confirmed') THEN
+    RAISE EXCEPTION 'withdrawal is not in a state that can record a validated transaction fee';
+  END IF;
+  IF p_actual_fee_satoshis > w.fee_base_units THEN
+    RAISE EXCEPTION 'actual network fee exceeds the approved fee cap';
+  END IF;
+  IF e.actual_fee_satoshis IS NOT NULL AND e.actual_fee_satoshis <> p_actual_fee_satoshis THEN
+    RAISE EXCEPTION 'withdrawal actual fee differs from previously recorded transaction fee';
+  END IF;
+  UPDATE bitcoin_mainnet_withdrawal_executions
+     SET actual_fee_satoshis=p_actual_fee_satoshis, updated_at=now()
+   WHERE withdrawal_id=p_withdrawal_id;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION settle_bitcoin_mainnet_withdrawal(
+  p_withdrawal_id uuid,
+  p_actual_fee_satoshis numeric DEFAULT NULL
 ) RETURNS uuid
 LANGUAGE plpgsql
 AS $$
@@ -27,11 +59,6 @@ DECLARE
   fee_refund numeric(78,0);
   journal_id uuid := gen_random_uuid();
 BEGIN
-  IF p_actual_fee_satoshis IS NULL OR p_actual_fee_satoshis < 0
-     OR p_actual_fee_satoshis <> trunc(p_actual_fee_satoshis) THEN
-    RAISE EXCEPTION 'actual Bitcoin network fee must be a non-negative integer number of satoshis';
-  END IF;
-
   SELECT * INTO w FROM multichain_withdrawal_requests
    WHERE id=p_withdrawal_id FOR UPDATE;
   IF NOT FOUND OR w.network_id <> 'bitcoin-mainnet' OR w.asset_id <> 'btc-native' THEN
@@ -39,6 +66,14 @@ BEGIN
   END IF;
   SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions
    WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Bitcoin Mainnet withdrawal execution not found'; END IF;
+  IF p_actual_fee_satoshis IS NULL THEN
+    p_actual_fee_satoshis := e.actual_fee_satoshis;
+  END IF;
+  IF p_actual_fee_satoshis IS NULL OR p_actual_fee_satoshis < 0
+     OR p_actual_fee_satoshis <> trunc(p_actual_fee_satoshis) THEN
+    RAISE EXCEPTION 'validated actual transaction fee is missing or invalid';
+  END IF;
   IF NOT FOUND OR e.status <> 'confirmed' OR w.status <> 'confirmed'
      OR e.confirmations < 1 OR e.block_hash IS NULL OR e.block_height IS NULL
      OR e.observed_txid IS NULL OR e.observed_txid <> w.txid THEN
