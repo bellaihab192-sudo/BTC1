@@ -2,6 +2,13 @@
 DO $$
 BEGIN
   IF NOT EXISTS (
+    SELECT 1 FROM exchange_assets
+     WHERE id='btc-native' AND symbol='BTC' AND decimals=8 AND is_native=TRUE
+  ) THEN
+    RAISE EXCEPTION 'btc-native must be the canonical native BTC asset';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM exchange_networks
      WHERE id='bitcoin-mainnet'
        AND display_name='Bitcoin Mainnet'
@@ -11,7 +18,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Bitcoin Mainnet network identity is not canonical';
   END IF;
-
 
   IF NOT EXISTS (
     SELECT 1 FROM platform_deposit_addresses
