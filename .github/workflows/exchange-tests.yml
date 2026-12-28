@@ -18,6 +18,11 @@ on:
       - "migrations/023_bnb_official_btc_token_precision.sql"
       - "migrations/024_wallet_based_account_login.sql"
       - "migrations/025_native_btc_asset_branding.sql"
+      - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
+      - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
+      - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/030_bitcoin_mainnet_utxo_reservations.sql"
+      - "migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql"
       - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
       - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
       - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
@@ -190,6 +195,18 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_native_btc_asset_branding.sql
+      - name: Apply canonical Bitcoin Mainnet atomic withdrawal schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
+      - name: Apply canonical Bitcoin Mainnet UTXO maturity guard
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
+      - name: Apply canonical Bitcoin Mainnet address normalization
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
       - name: Apply atomic Mainnet withdrawal reservation schema
         env:
           PGPASSWORD: btc-ci-password
