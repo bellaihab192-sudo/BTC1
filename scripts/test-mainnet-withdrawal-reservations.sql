@@ -10,6 +10,10 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL THEN
     RAISE EXCEPTION 'canonical Bitcoin Mainnet execution or UTXO reservation table is missing';
   END IF;
+  IF to_regprocedure('public.settle_bitcoin_mainnet_withdrawal(uuid)') IS NULL
+     OR to_regprocedure('public.release_bitcoin_mainnet_withdrawal_reservation(uuid,text)') IS NULL THEN
+    RAISE EXCEPTION 'confirmed settlement or unsigned reservation release function is missing';
+  END IF;
   IF to_regclass('public.mainnet_withdrawal_reservations') IS NOT NULL THEN
     RAISE EXCEPTION 'duplicate user-balance reservation schema is installed';
   END IF;
