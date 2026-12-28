@@ -6,6 +6,7 @@ const READ_ONLY_METHODS = new Set([
   "getblockhash",
   "getblockheader",
   "getblockcount",
+  "getindexinfo",
   "getmempoolinfo",
   "getnetworkinfo",
   "getpeerinfo",
@@ -153,10 +154,18 @@ export function createBitcoinCoreMainnetObserver({
     if (genesis !== BITCOIN_MAINNET_GENESIS) {
       throw new BitcoinCoreRpcError("Bitcoin Core genesis hash does not match Bitcoin Mainnet", "GENESIS_MISMATCH");
     }
-    const [height, mempool] = await Promise.all([
+    const [height, mempool, indexes] = await Promise.all([
       rpc("getblockcount"),
-      rpc("getmempoolinfo")
+      rpc("getmempoolinfo"),
+      rpc("getindexinfo")
     ]);
+    const txIndex = indexes?.txindex;
+    if (!txIndex || txIndex.synced !== true) {
+      throw new BitcoinCoreRpcError(
+        "Bitcoin Core txindex is missing or not synchronized; reliable TXID lookup is unavailable",
+        "TXINDEX_NOT_READY"
+      );
+    }
     if (!Number.isSafeInteger(height) || height < 0) {
       throw new BitcoinCoreRpcError("Bitcoin Core returned an invalid chain height", "INVALID_RESPONSE");
     }
@@ -166,6 +175,7 @@ export function createBitcoinCoreMainnetObserver({
       genesisHash: genesis,
       blockHeight: height,
       mempoolTransactions: Number.isSafeInteger(mempool?.size) ? mempool.size : null,
+      txIndexReady: true,
       observerReady: true,
       signingEnabled: false,
       broadcastEnabled: false,
