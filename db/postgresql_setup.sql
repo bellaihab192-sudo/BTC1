@@ -54,6 +54,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
 \ir ../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
 \ir ../migrations/030_mainnet_withdrawal_chain_tracking.sql
+\ir ../migrations/031_mainnet_withdrawal_unknown_state.sql
 
 DO $$
 BEGIN
