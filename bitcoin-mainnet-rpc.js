@@ -1,8 +1,25 @@
 const SATOSHIS_PER_BTC = 100_000_000n;
 const BTC_DECIMAL_RE = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,8}))?$/;
 
+function decimalString(value) {
+  let decimal = String(value);
+  if (/e/i.test(decimal)) {
+    const [coefficient, exponentText] = decimal.toLowerCase().split("e");
+    const exponent = Number(exponentText);
+    const [whole, fraction = ""] = coefficient.split(".");
+    const digits = whole + fraction;
+    const point = whole.length + exponent;
+    decimal = point <= 0
+      ? "0." + "0".repeat(-point) + digits
+      : point >= digits.length
+        ? digits + "0".repeat(point - digits.length)
+        : digits.slice(0, point) + "." + digits.slice(point);
+  }
+  return decimal;
+}
+
 function btcToSatoshis(value) {
-  const decimal = typeof value === "number" ? String(value) : String(value);
+  const decimal = decimalString(value);
   const match = BTC_DECIMAL_RE.exec(decimal);
   if (!match) throw new Error("Bitcoin Core returned an invalid BTC amount");
   const whole = BigInt(match[1]);
@@ -16,6 +33,12 @@ function btcToSatoshis(value) {
  */
 export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = fetch, timeoutMs = 10_000 }) {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) throw new Error("Bitcoin Core RPC URL is required");
+  const parsedUrl = new URL(url);
+  const localOrPrivate = ["localhost", "127.0.0.1", "::1"].includes(parsedUrl.hostname) ||
+    parsedUrl.hostname.endsWith(".railway.internal");
+  if (parsedUrl.protocol !== "https:" && !localOrPrivate) {
+    throw new Error("Bitcoin Core RPC credentials require HTTPS outside loopback or private Railway networking");
+  }
   if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
     throw new Error("Bitcoin Core RPC credentials are required");
   }
