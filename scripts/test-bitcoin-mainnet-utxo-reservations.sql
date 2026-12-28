@@ -38,9 +38,6 @@ BEGIN
   VALUES (gen_random_uuid(),journal,custody,'bitcoin-mainnet',-200000),
          (gen_random_uuid(),journal,available_a,'bitcoin-mainnet',100000),
          (gen_random_uuid(),journal,available_b,'bitcoin-mainnet',100000);
-  -- Use a separate balancing posting for each user account within the same asset.
-  INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
-  VALUES (gen_random_uuid(),journal,custody,'bitcoin-mainnet',200000);
   UPDATE ledger_journals SET status='posted' WHERE id=journal;
 
   INSERT INTO multichain_withdrawal_requests
