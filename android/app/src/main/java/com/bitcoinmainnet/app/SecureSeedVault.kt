@@ -6,7 +6,6 @@ import android.security.keystore.KeyProperties
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -40,9 +39,12 @@ class SecureSeedVault(context: Context) {
         require(seed.size <= MAX_SEED_BYTES) { "Seed material exceeds the supported size" }
         check(!containsSeed()) { "A wallet already exists; delete it explicitly before creating or restoring another wallet" }
 
-        val iv = ByteArray(IV_SIZE).also(SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, iv))
+        // Android Keystore requires a provider-generated IV when randomized
+        // encryption is enforced. Never supply a caller-generated IV here.
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv ?: error("Android Keystore did not return a GCM IV")
+        check(iv.size == IV_SIZE) { "Android Keystore returned an invalid GCM IV" }
         cipher.updateAAD(HEADER)
         val encrypted = cipher.doFinal(seed)
 
