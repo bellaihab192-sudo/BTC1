@@ -36,6 +36,8 @@ WHERE NOT EXISTS (
 -- Seed disabled assets and market catalogue entries after base tables exist.
 -- Catalogue entries do not imply prices, liquidity, or trading permission.
 \ir ../migrations/007_exchange_market_catalog.sql
+\ir ../migrations/025_native_btc_asset_branding.sql
+\ir ../migrations/007a_bitcoin_mainnet_network_registry.sql
 \ir ../migrations/008_shared_bitcoin_platform_deposit_address.sql
 \ir ../migrations/009_platform_chain_deposit_tracking.sql
 \ir ../migrations/010_bitcoin_mainnet_mining_payout_addresses.sql
@@ -47,7 +49,6 @@ WHERE NOT EXISTS (
 \ir ../migrations/016_dex_native_reserve_backing.sql
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
-\ir ../migrations/025_native_btc_asset_branding.sql
 \ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
 \ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
 \ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
