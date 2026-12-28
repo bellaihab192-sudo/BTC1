@@ -1,0 +1,116 @@
+const BITCOIN_MAINNET_GENESIS =
+  "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
+
+const READ_ONLY_METHODS = new Set([
+  "getblockchaininfo",
+  "getblockhash",
+  "getblockcount",
+  "getmempoolinfo",
+  "getnetworkinfo",
+  "getpeerinfo",
+  "getchaintips",
+  "getrawmempool",
+  "getrawtransaction",
+  "gettxout",
+  "estimatesmartfee"
+]);
+
+export class BitcoinCoreRpcError extends Error {
+  constructor(message, code = "BITCOIN_CORE_RPC_ERROR") {
+    super(message);
+    this.name = "BitcoinCoreRpcError";
+    this.code = code;
+  }
+}
+
+export function createBitcoinCoreMainnetObserver({
+  url,
+  username,
+  password,
+  fetchImpl = fetch,
+  timeoutMs = 8000
+}) {
+  if (!url || !username || !password) {
+    throw new BitcoinCoreRpcError("Bitcoin Core RPC URL and credentials are required", "CONFIG_MISSING");
+  }
+  let endpoint;
+  try {
+    endpoint = new URL(url);
+  } catch {
+    throw new BitcoinCoreRpcError("Bitcoin Core RPC URL is invalid", "CONFIG_INVALID");
+  }
+  if (!["http:", "https:"].includes(endpoint.protocol) ||
+      endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new BitcoinCoreRpcError("Bitcoin Core RPC URL must be an HTTP(S) endpoint without embedded credentials or query parameters", "CONFIG_INVALID");
+  }
+
+  let requestId = 0;
+  async function rpc(method, params = []) {
+    if (!READ_ONLY_METHODS.has(method)) {
+      throw new BitcoinCoreRpcError("RPC method is not in the read-only allowlist", "METHOD_BLOCKED");
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(endpoint.toString(), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Basic " + Buffer.from(username + ":" + password).toString("base64")
+        },
+        body: JSON.stringify({ jsonrpc: "1.0", id: ++requestId, method, params }),
+        signal: controller.signal
+      });
+      if (!response.ok) throw new BitcoinCoreRpcError("Bitcoin Core RPC returned HTTP " + response.status, "HTTP_ERROR");
+      const payload = await response.json();
+      if (payload?.error) {
+        throw new BitcoinCoreRpcError(payload.error.message || "Bitcoin Core RPC error", "RPC_ERROR");
+      }
+      if (!Object.prototype.hasOwnProperty.call(payload || {}, "result")) {
+        throw new BitcoinCoreRpcError("Bitcoin Core RPC response is missing result", "INVALID_RESPONSE");
+      }
+      return payload.result;
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        throw new BitcoinCoreRpcError("Bitcoin Core RPC request timed out", "TIMEOUT");
+      }
+      if (error instanceof BitcoinCoreRpcError) throw error;
+      throw new BitcoinCoreRpcError("Bitcoin Core RPC request failed", "NETWORK_ERROR");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function inspectMainnet() {
+    const info = await rpc("getblockchaininfo");
+    if (info?.chain !== "main") {
+      throw new BitcoinCoreRpcError("Connected Bitcoin Core node is not on Mainnet", "WRONG_NETWORK");
+    }
+    const genesis = await rpc("getblockhash", [0]);
+    if (genesis !== BITCOIN_MAINNET_GENESIS) {
+      throw new BitcoinCoreRpcError("Bitcoin Core genesis hash does not match Bitcoin Mainnet", "GENESIS_MISMATCH");
+    }
+    const [height, mempool] = await Promise.all([
+      rpc("getblockcount"),
+      rpc("getmempoolinfo")
+    ]);
+    if (!Number.isSafeInteger(height) || height < 0) {
+      throw new BitcoinCoreRpcError("Bitcoin Core returned an invalid chain height", "INVALID_RESPONSE");
+    }
+    return Object.freeze({
+      network: "bitcoin-mainnet",
+      chain: "main",
+      genesisHash: genesis,
+      blockHeight: height,
+      mempoolTransactions: Number.isSafeInteger(mempool?.size) ? mempool.size : null,
+      observerReady: true,
+      signingEnabled: false,
+      broadcastEnabled: false,
+      checkedAt: new Date().toISOString()
+    });
+  }
+
+  return Object.freeze({ rpc, inspectMainnet });
+}
+
+export { BITCOIN_MAINNET_GENESIS };
