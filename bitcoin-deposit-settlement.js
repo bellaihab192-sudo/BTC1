@@ -85,7 +85,7 @@ async function recordPlatformDepositObservation(tx, observation) {
 async function ensureUserAvailableAccount(tx, userId) {
   await tx`
     INSERT INTO ledger_accounts (owner_user_id, asset_id, account_type)
-    VALUES (${userId}, 'bitcoin-mainnet', 'user_available')
+    VALUES (${userId}, 'btc-native', 'user_available')
     ON CONFLICT (owner_user_id, asset_id, account_type)
       WHERE owner_user_id IS NOT NULL DO NOTHING
   `;
@@ -101,7 +101,7 @@ async function ensureUserAvailableAccount(tx, userId) {
 async function ensureClearingAccount(tx) {
   await tx`
     INSERT INTO ledger_accounts (owner_user_id, asset_id, account_type)
-    VALUES (NULL, 'bitcoin-mainnet', 'clearing')
+    VALUES (NULL, 'btc-native', 'clearing')
     ON CONFLICT (asset_id, account_type)
       WHERE owner_user_id IS NULL DO NOTHING
   `;
