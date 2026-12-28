@@ -282,7 +282,7 @@ BEGIN
      WHERE withdrawal_id = e.withdrawal_id;
     UPDATE multichain_withdrawal_requests
        SET status = 'broadcast', confirmed_at = NULL, updated_at = now()
-     WHERE id = e.withdrawal_id AND status = 'confirmed';
+     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirming','confirmed','reorged');
     UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
        SET status = 'reorged', updated_at = now()
      WHERE withdrawal_id = e.withdrawal_id AND status = 'spent';
@@ -296,7 +296,7 @@ BEGIN
     UPDATE multichain_withdrawal_requests
        SET status = new_state, confirmed_at = CASE WHEN new_state='confirmed' THEN now() ELSE NULL END,
            updated_at = now()
-     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirmed');
+     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirming','confirmed','reorged');
   END IF;
   INSERT INTO custody_audit_events(subject_type, subject_id, action, outcome, details)
   VALUES ('withdrawal', e.withdrawal_id::text, 'bitcoin_mainnet_confirmation_observation',
