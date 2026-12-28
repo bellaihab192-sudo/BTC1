@@ -1,5 +1,5 @@
 export const WITHDRAWAL_NETWORK = "bitcoin-mainnet";
-export const WITHDRAWAL_ASSET = "bitcoin-mainnet";
+export const WITHDRAWAL_ASSET = "btc-native";
 
 export function readWorkerPolicy(env = {}) {
   const signingEnabled = env.WITHDRAWAL_SIGNING_ENABLED === "true";
