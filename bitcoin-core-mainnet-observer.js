@@ -82,7 +82,7 @@ export function createBitcoinCoreMainnetObserver({
     }
   }
 
-  async function inspectTransaction(txid, previousBlockHash = null) {
+  async function inspectTransaction(txid, previousBlockHash = null, previousState = null) {
     if (typeof txid !== "string" || !/^[0-9a-f]{64}$/.test(txid)) {
       throw new BitcoinCoreRpcError("Transaction ID must be 64 lowercase hexadecimal characters", "INVALID_TXID");
     }
@@ -127,7 +127,7 @@ export function createBitcoinCoreMainnetObserver({
     const observation = { txid, confirmations, inMempool, blockHash, blockHeight };
     return Object.freeze({
       ...observation,
-      state: classifyMainnetTransactionObservation(observation)
+      state: classifyMainnetTransactionObservation(observation, previousState)
     });
   }
 
