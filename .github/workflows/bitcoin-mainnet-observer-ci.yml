@@ -1,0 +1,24 @@
+name: Bitcoin Mainnet Read-only Observer CI
+
+on:
+  push:
+    branches:
+      - "feature/bitcoin-mainnet-readonly-rpc-observer"
+    paths:
+      - "bitcoin-core-mainnet-observer.js"
+      - "bitcoin-core-mainnet-observer.test.js"
+      - ".github/workflows/bitcoin-mainnet-observer-ci.yml"
+  pull_request:
+    branches:
+      - "feature/v31-mainnet-withdrawal-worker"
+
+jobs:
+  mainnet-read-only-observer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Run Mainnet identity and read-only RPC tests
+        run: bun test bitcoin-core-mainnet-observer.test.js
+      - name: Check observer syntax
+        run: bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
