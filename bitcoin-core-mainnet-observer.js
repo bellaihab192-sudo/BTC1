@@ -101,6 +101,19 @@ export function createBitcoinCoreMainnetObserver({
         : [txid, true]);
     } catch (error) {
       if (error?.code === "RPC_ERROR" && !inMempool) {
+        if (previousBlockHash) {
+          try {
+            const priorHeader = await rpc("getblockheader", [previousBlockHash]);
+            if (Number.isInteger(priorHeader?.confirmations) && priorHeader.confirmations < 0) {
+              return Object.freeze({
+                txid, confirmations: 0, inMempool: false,
+                blockHash: null, blockHeight: null, state: "reorged"
+              });
+            }
+          } catch {
+            // An unavailable historical header is not proof of a reorganization.
+          }
+        }
         return Object.freeze({
           txid, confirmations: 0, inMempool: false,
           blockHash: null, blockHeight: null, state: "unknown"
