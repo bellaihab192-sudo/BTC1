@@ -159,6 +159,44 @@ Bun.serve({
         return Response.json({ error: error?.message || "Bitcoin Mainnet quote unavailable", signingEnabled:false, broadcastEnabled:false }, { status: 422, headers: { "cache-control":"no-store" } });
       }
     }
+    if (url.pathname === "/reserve") {
+      if (req.method !== "POST") return Response.json({ error: "POST required" }, { status: 405 });
+      if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
+      try {
+        const rawBody = await req.text();
+        if (rawBody.length > 8192) return Response.json({ error: "request too large" }, { status: 413 });
+        const body = JSON.parse(rawBody);
+        const allowed = ["requestId","quoteId","destination","amountSats","feeSats","totalInputSats","feeRateSatVbyte","estimatedVbytes","quoteExpiresAt","selectedOutpoints"];
+        if (!body || Object.keys(body).some(k => !allowed.includes(k)) || !/^[0-9a-f-]{36}$/i.test(body.requestId || "") || !/^[0-9a-f-]{36}$/i.test(body.quoteId || "") || !Array.isArray(body.selectedOutpoints) || body.selectedOutpoints.length < 1 || body.selectedOutpoints.length > 100) return Response.json({ error: "invalid reservation request" }, { status: 400 });
+        const expiresAt = new Date(body.quoteExpiresAt);
+        if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now() || expiresAt.getTime() > Date.now() + 120_000) return Response.json({ error: "quote expired or expiry is invalid" }, { status: 409 });
+        if (typeof body.amountSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(body.amountSats) || typeof body.feeSats !== "string" || !/^[0-9]{1,15}$/.test(body.feeSats) || typeof body.totalInputSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(body.totalInputSats) || !Number.isInteger(body.estimatedVbytes) || body.estimatedVbytes < 1 || !Number.isFinite(Number(body.feeRateSatVbyte)) || Number(body.feeRateSatVbyte) <= 0) return Response.json({ error: "invalid quote amounts or fee data" }, { status: 400 });
+        validateBitcoinMainnetAddress(body.destination);
+        const rpc = createBitcoinMainnetRpc({ env: Bun.env });
+        const live = await rpc.listTreasuryUtxos(1);
+        const liveByOutpoint = new Map(live.filter(x => x.eligible).map(x => [x.txid + ":" + x.vout, x]));
+        const checked = [];
+        for (const selected of body.selectedOutpoints) {
+          if (!/^[0-9a-f]{64}$/.test(selected.txid || "") || !Number.isInteger(selected.vout) || selected.vout < 0 || typeof selected.satoshis !== "string") throw new Error("quote contains an invalid selected outpoint");
+          const current = liveByOutpoint.get(selected.txid + ":" + selected.vout);
+          if (!current || current.satoshis !== selected.satoshis || !(await rpc.verifyOutpointUnspent(selected.txid, selected.vout))) throw new Error("a selected Bitcoin Mainnet UTXO is no longer eligible or unspent");
+          checked.push({ txid:current.txid, vout:current.vout, satoshis:current.satoshis });
+        }
+        const client = database();
+        const [reserved] = await client`
+          SELECT reserve_bitcoin_mainnet_withdrawal_utxos(
+            ${body.requestId}::uuid, ${body.quoteId}::uuid, ${body.destination},
+            ${body.amountSats}::numeric, ${body.feeSats}::numeric,
+            ${body.totalInputSats}::numeric, ${String(body.feeRateSatVbyte)}::numeric,
+            ${body.estimatedVbytes}::integer, ${expiresAt.toISOString()}::timestamptz,
+            ${JSON.stringify(checked)}::jsonb
+          )::text AS quote_id
+        `;
+        return Response.json({ reserved:true, quoteId:reserved.quote_id, requestId:body.requestId, network:"bitcoin-mainnet", outpointCount:checked.length, expiresAt:expiresAt.toISOString(), signingEnabled:false, broadcastEnabled:false, notice:"User balance and treasury outpoints are reserved. No transaction has been signed or broadcast." }, { headers: { "cache-control":"no-store" } });
+      } catch (error) {
+        return Response.json({ error:error?.message || "UTXO reservation failed", reserved:false, signingEnabled:false, broadcastEnabled:false }, { status:409, headers: { "cache-control":"no-store" } });
+      }
+    }
     if (req.method !== "GET") return Response.json({ error: "GET required" }, { status: 405 });
     if (url.pathname === "/health") {
       return Response.json({
