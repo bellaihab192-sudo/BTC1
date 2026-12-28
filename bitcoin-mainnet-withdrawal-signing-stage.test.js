@@ -86,7 +86,7 @@ describe("Bitcoin Mainnet signed withdrawal guard", () => {
   it("refuses to construct a signing stage without an isolated signer", () => {
     const sql = Object.assign(() => {}, { begin: async (fn) => fn(() => {}) });
     expect(() => createBitcoinMainnetWithdrawalSigningStage({
-      sql, rpc: { verifyMainnet: async () => ({ chain: "main" }), getTxOut: async () => ({ spent: false, valueSatoshis: "100000", scriptPubKeyHex: "00", confirmations: 6 }) },
+      sql, rpc: { verifyMainnet: async () => ({ chain: "main" }), getTxOut: async () => ({ spent: false, valueSatoshis: "100000", scriptPubKeyHex: "00", confirmations: 6 }), testMempoolAccept: async () => ({ allowed: true }) },
       treasuryAddresses: [treasury],
     })).toThrow("isolated custody PSBT signer is not installed");
   });
@@ -95,8 +95,9 @@ describe("Bitcoin Mainnet signed withdrawal guard", () => {
     const sql = Object.assign(() => {}, { begin: async (fn) => fn(() => {}) });
     expect(() => createBitcoinMainnetWithdrawalSigningStage({
       sql, signer: { signPsbt: async () => ({ rawTxHex: "00" }) },
+      rpc: { verifyMainnet: async () => ({ chain: "main" }), getTxOut: async () => ({ spent: false }) },
       treasuryAddresses: [treasury],
-    })).toThrow("verified Bitcoin Mainnet RPC adapter is not installed");
+    })).toThrow("verified Bitcoin Mainnet RPC adapter with testmempoolaccept is not installed");
   });
 
   it("rejects Testnet destinations", () => {
