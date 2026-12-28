@@ -12,6 +12,7 @@ on:
       - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
       - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
       - "migrations/030_mainnet_withdrawal_chain_tracking.sql"
+      - "migrations/031_mainnet_withdrawal_unknown_state.sql"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - ".github/workflows/bitcoin-mainnet-observer-ci.yml"
@@ -31,6 +32,8 @@ jobs:
         run: |
           grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/migrate.js
           grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/postgresql_setup.sql
+          grep -q '031_mainnet_withdrawal_unknown_state.sql' db/migrate.js
+          grep -q '031_mainnet_withdrawal_unknown_state.sql' db/postgresql_setup.sql
           grep -q 'mainnet_withdrawal_chain_transactions' migrations/030_mainnet_withdrawal_chain_tracking.sql
       - name: Check observer syntax
         run: bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
