@@ -21,6 +21,8 @@ on:
       - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql"
+      - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
       - "native-btc-deposit-observer.js"
@@ -198,6 +200,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql
+      - name: Normalize legacy Bitcoin Mainnet address asset IDs
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
+      - name: Verify Bitcoin Mainnet uses the canonical native BTC asset
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
