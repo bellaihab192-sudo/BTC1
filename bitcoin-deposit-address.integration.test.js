@@ -39,7 +39,10 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       const first = await createUserBitcoinMainnetDepositAddress(firstUser);
       const replay = await createUserBitcoinMainnetDepositAddress(firstUser);
       const second = await createUserBitcoinMainnetDepositAddress(secondUser);
+      const [firstIdentity] = await sql`SELECT asset_id,network_id FROM user_deposit_addresses WHERE id=${first.id}`;
 
+      expect(firstIdentity.asset_id).toBe('btc-native');
+      expect(firstIdentity.network_id).toBe('bitcoin-mainnet');
       expect(first.created).toBe(true);
       expect(replay.created).toBe(false);
       expect(replay.address).toBe(first.address);
@@ -114,6 +117,8 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
         WHERE a.owner_user_id=${userId} AND a.asset_id='btc-native'
           AND a.account_type='user_available'`;
       expect(BigInt(creditedBalance[0].balance)).toBe(12345n);
+      const [creditedAccount] = await sql`SELECT asset_id FROM ledger_accounts WHERE owner_user_id=${userId} AND account_type='user_available'`;
+      expect(creditedAccount.asset_id).toBe('btc-native');
 
       // A transient observer "confirming" state on the same credited block
       // must not reverse a customer balance.
