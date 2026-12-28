@@ -59,6 +59,13 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
       if (!info || info.chain !== "main") throw new Error("Bitcoin Core is not on Bitcoin Mainnet");
       return Object.freeze({ chain: info.chain, blocks: info.blocks, bestBlockHash: info.bestblockhash });
     },
+    async verifyObserverReady() {
+      const info = await call("getindexinfo");
+      if (!info || !info.txindex || info.txindex.synced !== true) {
+        throw new Error("Bitcoin Core txindex must be enabled and fully synchronized for reliable confirmation/reorg observation");
+      }
+      return Object.freeze({ txindexSynced: true, txindexBestBlock: info.txindex.best_block_height ?? null });
+    },
     async getTxOut(txid, vout) {
       if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isSafeInteger(vout) || vout < 0) {
         throw new Error("invalid Bitcoin Mainnet outpoint");
