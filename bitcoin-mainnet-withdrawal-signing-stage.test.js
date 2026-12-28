@@ -4,7 +4,7 @@ import { validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdr
 
 const destination = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
 const treasury = "1BitcoinEaterAddressDontSendf59kuE";
-const other = "1CounterpartyXXXXXXXXXXXXXXXUWLpVr";
+const other = "1dice8EMZmqKvrGE4Qc9bUFf9PX3xaYDp";
 const txid = "11".repeat(32);
 const reserveAddress = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
 
