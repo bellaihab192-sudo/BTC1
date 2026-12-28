@@ -8,8 +8,10 @@ import javax.crypto.spec.PBEKeySpec
 class NativeBitcoinAddressTest {
     @Test
     fun matchesBip84PublishedMainnetVector() {
+        // The published BIP84 vector uses the sample mnemonic with an EMPTY
+        // optional BIP39 passphrase. "TREZOR" would derive a different wallet.
         val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-        val spec = PBEKeySpec(mnemonic.toCharArray(), "mnemonicTREZOR".toByteArray(Charsets.UTF_8), 2048, 512)
+        val spec = PBEKeySpec(mnemonic.toCharArray(), "mnemonic".toByteArray(Charsets.UTF_8), 2048, 512)
         val seed = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512").generateSecret(spec).encoded
         try {
             assertEquals(
