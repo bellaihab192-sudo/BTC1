@@ -117,7 +117,49 @@ Bun.serve({
   port: PORT,
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === "/quote") {\n      if (req.method !== "POST") return Response.json({ error: "POST required" }, { status: 405 });\n      if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });\n      try {\n        const length = Number(req.headers.get("content-length") || 0);\n        if (length > 4096) return Response.json({ error: "request too large" }, { status: 413 });\n        const rawBody = await req.text();\n        if (rawBody.length > 4096) return Response.json({ error: "request too large" }, { status: 413 });\n        const body = JSON.parse(rawBody);\n        if (!body || Object.keys(body).some(k => !["network","destination","amountSats"].includes(k)) ||\n            body.network !== "bitcoin-mainnet") {\n          return Response.json({ error: "Only Bitcoin Mainnet destination and amount are accepted" }, { status: 400 });\n        }\n        const destinationScript = validateBitcoinMainnetAddress(body.destination);\n        const amountSats = body.amountSats;\n        if (typeof amountSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(amountSats)) {\n          return Response.json({ error: "amountSats must be a positive integer satoshi string" }, { status: 400 });\n        }\n        const rpc = createBitcoinMainnetRpc({ env: Bun.env });\n        const fee = await rpc.estimateFee(6);\n        const utxos = await rpc.listTreasuryUtxos(1);\n        const allowlist = JSON.parse(Bun.env.BITCOIN_MAINNET_TREASURY_ADDRESSES || "[]");\n        if (!allowlist.length) throw new Error("Bitcoin Mainnet treasury change address is not configured");\n        const changeScript = btcAddress.toOutputScript(allowlist[0], btcNetworks.bitcoin).toString("hex");\n        const selection = selectBitcoinMainnetUtxos({\n          utxos, amountSats, feeRateSatVbyte: Number(fee.satPerVbyte), destinationScript, changeScript\n        });\n        return Response.json({\n          quoteId: randomUUID(), network: "bitcoin-mainnet", destination: body.destination,\n          amountSats: selection.amountSats, feeSats: selection.feeSats,\n          feeRateSatVbyte: selection.feeRateSatVbyte, estimatedVbytes: selection.estimatedVbytes,\n          changeSats: selection.changeSats, totalInputSats: selection.totalInputSats,\n          selectedOutpoints: selection.inputs.map(x => ({ txid:x.txid, vout:x.vout, satoshis:x.satoshis, confirmations:x.confirmations })),\n          quoteExpiresAt: new Date(Date.now() + 60_000).toISOString(),\n          requiresFreshOutpointCheck: true, reservationCreated: false,\n          signingEnabled: false, broadcastEnabled: false,\n          notice: "Indicative quote only. No UTXO or user balance has been reserved; no transaction has been signed or broadcast."\n        }, { headers: { "cache-control": "no-store" } });\n      } catch (error) {\n        return Response.json({ error: error?.message || "Bitcoin Mainnet quote unavailable", signingEnabled:false, broadcastEnabled:false }, { status: 422, headers: { "cache-control":"no-store" } });\n      }\n    }\n    if (req.method !== "GET") return Response.json({ error: "GET required" }, { status: 405 });
+    if (url.pathname === "/quote") {
+      if (req.method !== "POST") return Response.json({ error: "POST required" }, { status: 405 });
+      if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
+      try {
+        const length = Number(req.headers.get("content-length") || 0);
+        if (length > 4096) return Response.json({ error: "request too large" }, { status: 413 });
+        const rawBody = await req.text();
+        if (rawBody.length > 4096) return Response.json({ error: "request too large" }, { status: 413 });
+        const body = JSON.parse(rawBody);
+        if (!body || Object.keys(body).some(k => !["network","destination","amountSats"].includes(k)) ||
+            body.network !== "bitcoin-mainnet") {
+          return Response.json({ error: "Only Bitcoin Mainnet destination and amount are accepted" }, { status: 400 });
+        }
+        const destinationScript = validateBitcoinMainnetAddress(body.destination);
+        const amountSats = body.amountSats;
+        if (typeof amountSats !== "string" || !/^[1-9][0-9]{0,15}$/.test(amountSats)) {
+          return Response.json({ error: "amountSats must be a positive integer satoshi string" }, { status: 400 });
+        }
+        const rpc = createBitcoinMainnetRpc({ env: Bun.env });
+        const fee = await rpc.estimateFee(6);
+        const utxos = await rpc.listTreasuryUtxos(1);
+        const allowlist = JSON.parse(Bun.env.BITCOIN_MAINNET_TREASURY_ADDRESSES || "[]");
+        if (!allowlist.length) throw new Error("Bitcoin Mainnet treasury change address is not configured");
+        const changeScript = btcAddress.toOutputScript(allowlist[0], btcNetworks.bitcoin).toString("hex");
+        const selection = selectBitcoinMainnetUtxos({
+          utxos, amountSats, feeRateSatVbyte: Number(fee.satPerVbyte), destinationScript, changeScript
+        });
+        return Response.json({
+          quoteId: randomUUID(), network: "bitcoin-mainnet", destination: body.destination,
+          amountSats: selection.amountSats, feeSats: selection.feeSats,
+          feeRateSatVbyte: selection.feeRateSatVbyte, estimatedVbytes: selection.estimatedVbytes,
+          changeSats: selection.changeSats, totalInputSats: selection.totalInputSats,
+          selectedOutpoints: selection.inputs.map(x => ({ txid:x.txid, vout:x.vout, satoshis:x.satoshis, confirmations:x.confirmations })),
+          quoteExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+          requiresFreshOutpointCheck: true, reservationCreated: false,
+          signingEnabled: false, broadcastEnabled: false,
+          notice: "Indicative quote only. No UTXO or user balance has been reserved; no transaction has been signed or broadcast."
+        }, { headers: { "cache-control": "no-store" } });
+      } catch (error) {
+        return Response.json({ error: error?.message || "Bitcoin Mainnet quote unavailable", signingEnabled:false, broadcastEnabled:false }, { status: 422, headers: { "cache-control":"no-store" } });
+      }
+    }
+    if (req.method !== "GET") return Response.json({ error: "GET required" }, { status: 405 });
     if (url.pathname === "/health") {
       return Response.json({
         ok: true,
