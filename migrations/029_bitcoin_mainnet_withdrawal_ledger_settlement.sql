@@ -173,13 +173,14 @@ DECLARE
   w multichain_withdrawal_requests%ROWTYPE;
   p record;
   available_after numeric(78,0);
-  journal_id uuid := gen_random_uuid();
+  v_reversal_journal_id uuid := gen_random_uuid();
 BEGIN
   SELECT * INTO w FROM multichain_withdrawal_requests
    WHERE id=p_withdrawal_id FOR UPDATE;
   SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions
    WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
-  IF w.id IS NULL OR e.withdrawal_id IS NULL OR e.status <> 'reorged' OR w.status NOT IN ('broadcast','reorged') THEN
+  IF w.id IS NULL OR e.withdrawal_id IS NULL OR e.status <> 'reorged'
+     OR w.status NOT IN ('broadcast','reorged') THEN
     RETURN false;
   END IF;
   IF e.settlement_journal_id IS NULL THEN
@@ -189,21 +190,19 @@ BEGIN
     RETURN true;
   END IF;
 
-  -- Never drive a user's available balance negative while reversing a fee refund.
-  -- If the refund was already spent, leave an auditable manual-recovery condition.
   FOR p IN
     SELECT lp.account_id, lp.asset_key, lp.amount_base_units,
            la.account_type, la.owner_user_id
-      FROM ledger_postings lp
-      JOIN ledger_accounts la ON la.id=lp.account_id
+      FROM ledger_postings AS lp
+      JOIN ledger_accounts AS la ON la.id=lp.account_id
      WHERE lp.journal_id=e.settlement_journal_id
      ORDER BY lp.account_id
   LOOP
     IF p.account_type='user_available' AND p.amount_base_units > 0 THEN
-      SELECT COALESCE(sum(amount_base_units),0) - p.amount_base_units
+      SELECT COALESCE(sum(lp.amount_base_units),0) - p.amount_base_units
         INTO available_after
-        FROM ledger_postings
-       WHERE account_id=p.account_id AND asset_key=p.asset_key;
+        FROM ledger_postings AS lp
+       WHERE lp.account_id=p.account_id AND lp.asset_key=p.asset_key;
       IF available_after < 0 THEN
         INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
         VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_reorg_reversal',
@@ -216,21 +215,21 @@ BEGIN
   END LOOP;
 
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
-  VALUES(journal_id,'bitcoin_mainnet_withdrawal_reorg_reversal',w.id,'pending');
+  VALUES(v_reversal_journal_id,'bitcoin_mainnet_withdrawal_reorg_reversal',w.id,'pending');
   INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
-  SELECT gen_random_uuid(), p.account_id, p.asset_key, -p.amount_base_units
-    FROM ledger_postings AS p
-   WHERE p.journal_id=e.settlement_journal_id;
-  UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
+  SELECT gen_random_uuid(),v_reversal_journal_id,lp.account_id,lp.asset_key,-lp.amount_base_units
+    FROM ledger_postings AS lp
+   WHERE lp.journal_id=e.settlement_journal_id;
+  UPDATE ledger_journals SET status='posted' WHERE id=v_reversal_journal_id;
   UPDATE ledger_journals SET status='reversed' WHERE id=e.settlement_journal_id;
 
   UPDATE bitcoin_mainnet_withdrawal_executions
-     SET reversal_journal_id=journal_id, updated_at=now()
+     SET reversal_journal_id=v_reversal_journal_id, updated_at=now()
    WHERE withdrawal_id=w.id;
   INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
   VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_reorg_reversal','completed',
     jsonb_build_object('settlement_journal_id',e.settlement_journal_id,
-      'reversal_journal_id',journal_id,'txid',e.observed_txid));
+      'reversal_journal_id',v_reversal_journal_id,'txid',e.observed_txid));
   RETURN true;
 END;
 $$;
