@@ -11,7 +11,7 @@ function harness(observation, rows = [{ withdrawal_id: "withdrawal-1", observed_
     return [{ state: observation.canonical ? (observation.confirmations >= 6 ? "confirmed" : observation.confirmations > 0 ? "confirming" : "broadcast") : "reorged" }];
   };
   const sql = Object.assign(() => {}, { begin: async (fn) => fn(tx) });
-  const rpc = { verifyMainnet: async () => ({ chain: "main" }), getTransactionObservation: async () => observation };
+  const rpc = { verifyMainnet: async () => ({ chain: "main" }), verifyObserverReady: async () => ({ txindexSynced: true }), getTransactionObservation: async () => observation };
   return { observe: createBitcoinMainnetWithdrawalObserver({ sql, rpc }), calls };
 }
 
