@@ -26,7 +26,7 @@ BEGIN
   END IF;
   SELECT * INTO w FROM multichain_withdrawal_requests WHERE id=p_withdrawal_id FOR UPDATE;
   SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
-  IF NOT FOUND OR w.network_id <> 'bitcoin-mainnet' OR w.asset_id <> 'btc-native'
+  IF w.id IS NULL OR e.withdrawal_id IS NULL OR w.network_id <> 'bitcoin-mainnet' OR w.asset_id <> 'btc-native'
      OR e.status NOT IN ('signed_persisted','broadcast','confirming','confirmed') THEN
     RAISE EXCEPTION 'withdrawal is not in a state that can record a validated transaction fee';
   END IF;
@@ -95,7 +95,10 @@ BEGIN
     RETURN e.settlement_journal_id;
   END IF;
   IF e.reversal_journal_id IS NOT NULL THEN
-    RAISE EXCEPTION 'reorg-reversed withdrawal cannot be settled again';
+    INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+    VALUES('withdrawal',w.id::text,'bitcoin_mainnet_withdrawal_settlement_after_reorg',
+      'deferred',jsonb_build_object('reason','prior_settlement_was_reversed','txid',e.observed_txid));
+    RETURN NULL;
   END IF;
 
   SELECT id INTO locked_account FROM ledger_accounts
@@ -165,7 +168,7 @@ BEGIN
    WHERE id=p_withdrawal_id FOR UPDATE;
   SELECT * INTO e FROM bitcoin_mainnet_withdrawal_executions
    WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
-  IF NOT FOUND OR e.status <> 'reorged' OR w.status NOT IN ('broadcast','reorged') THEN
+  IF w.id IS NULL OR e.withdrawal_id IS NULL OR e.status <> 'reorged' OR w.status NOT IN ('broadcast','reorged') THEN
     RETURN false;
   END IF;
   IF e.settlement_journal_id IS NULL THEN
