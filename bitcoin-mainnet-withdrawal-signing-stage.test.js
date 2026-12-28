@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { address, networks, Transaction } from "bitcoinjs-lib";
-import { validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdrawal-signing-stage.js";
+import { createBitcoinMainnetWithdrawalSigningStage, validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdrawal-signing-stage.js";
 
 const destination = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
 const treasury = "1BitcoinEaterAddressDontSendf59kuE";
@@ -81,6 +81,22 @@ describe("Bitcoin Mainnet signed withdrawal guard", () => {
     tx.ins[0].hash = Buffer.from("22".repeat(32), "hex").reverse();
     args.rawTxHex = tx.toHex();
     expect(() => validateSignedBitcoinMainnetWithdrawal(args)).toThrow("outside this withdrawal");
+  });
+
+  it("refuses to construct a signing stage without an isolated signer", () => {
+    const sql = Object.assign(() => {}, { begin: async (fn) => fn(() => {}) });
+    expect(() => createBitcoinMainnetWithdrawalSigningStage({
+      sql, rpc: { verifyMainnet: async () => ({ chain: "main" }), verifyOutpointUnspent: async () => true },
+      treasuryAddresses: [treasury],
+    })).toThrow("isolated custody PSBT signer is not installed");
+  });
+
+  it("refuses to construct a signing stage without a live Mainnet RPC verifier", () => {
+    const sql = Object.assign(() => {}, { begin: async (fn) => fn(() => {}) });
+    expect(() => createBitcoinMainnetWithdrawalSigningStage({
+      sql, signer: { signPsbt: async () => ({ rawTxHex: "00" }) },
+      treasuryAddresses: [treasury],
+    })).toThrow("verified Bitcoin Mainnet RPC adapter is not installed");
   });
 
   it("rejects Testnet destinations", () => {
