@@ -5,7 +5,7 @@ BEGIN;
 
 -- Canonical Bitcoin Mainnet registry identity: the network's native asset is btc-native.
 -- Keep all external movement disabled until the audited worker and custody adapter are released.
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM exchange_assets
@@ -14,7 +14,7 @@ BEGIN
     RAISE EXCEPTION 'canonical native BTC asset btc-native is not registered';
   END IF;
 END;
-$;
+$$;
 
 INSERT INTO exchange_networks
   (id, display_name, family, chain_id, native_asset_id, confirmations_required,
