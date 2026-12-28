@@ -7,10 +7,11 @@ function configFromEnv(env) {
   const username = env.BITCOIN_MAINNET_RPC_USER || "";
   const password = env.BITCOIN_MAINNET_RPC_PASSWORD || "";
   const wallet = env.BITCOIN_MAINNET_RPC_WALLET || "";
-  const addresses = parseAddresses(env.BITCOIN_MAINNET_TREASURY_ADDRESSES || "");
-  if (!rawUrl || !username || !password || !wallet || addresses.length === 0) {
-    throw new Error("Bitcoin Mainnet RPC credentials, wallet name, and treasury address allowlist are required");
+  if (!rawUrl || !username || !password || !wallet) {
+    throw new Error("Bitcoin Mainnet RPC credentials and wallet name are required");
   }
+  const addresses = parseAddresses(env.BITCOIN_MAINNET_TREASURY_ADDRESSES || "");
+  if (addresses.length === 0) throw new Error("Bitcoin Mainnet treasury address allowlist is required");
   const url = new URL(rawUrl);
   const host = url.hostname.toLowerCase();
   const privateHost = host.endsWith(".railway.internal") || host === "localhost" || host === "127.0.0.1";
