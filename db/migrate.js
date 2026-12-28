@@ -49,6 +49,7 @@ try {
     new URL("../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql", import.meta.url),
     new URL("../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql", import.meta.url),
     new URL("../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql", import.meta.url),
+    new URL("../migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {

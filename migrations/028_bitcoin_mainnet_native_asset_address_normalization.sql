@@ -36,6 +36,30 @@ UPDATE user_deposit_addresses
  WHERE network_id='bitcoin-mainnet'
    AND asset_id='bitcoin-mainnet';
 
+-- Optional legacy/derived deposit tables differ between schema generations.
+-- Normalize them only when present; never make the base migration depend on them.
+DO $$
+BEGIN
+  IF to_regclass('public.platform_chain_deposits') IS NOT NULL THEN
+    EXECUTE $sql$
+      UPDATE public.platform_chain_deposits
+         SET asset_id='btc-native'
+       WHERE network_id='bitcoin-mainnet'
+         AND asset_id='bitcoin-mainnet'
+    $sql$;
+  END IF;
+
+  IF to_regclass('public.chain_deposits') IS NOT NULL THEN
+    EXECUTE $sql$
+      UPDATE public.chain_deposits
+         SET asset_id='btc-native'
+       WHERE network_id='bitcoin-mainnet'
+         AND asset_id='bitcoin-mainnet'
+    $sql$;
+  END IF;
+END;
+$$;
+
 DO $$
 BEGIN
   IF EXISTS (

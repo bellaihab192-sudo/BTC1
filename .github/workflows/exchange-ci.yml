@@ -2,11 +2,27 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main, integration/mainnet-exchange-pancakeswap-bridge]
+    branches: [main, integration/mainnet-exchange-pancakeswap-bridge, integration/v31-mainnet-withdrawal-guard]
     paths:
       - "exchange-*.js"
       - "account-api.js"
       - "bitcoin-mainnet-broadcast-auth.js"
+      - "bitcoin-mainnet-withdrawal-signing-stage.js"
+      - "bitcoin-mainnet-withdrawal-signing-stage.test.js"
+      - "bitcoin-mainnet-rpc.js"
+      - "bitcoin-mainnet-rpc.test.js"
+      - "bitcoin-mainnet-withdrawal-broadcast-worker.js"
+      - "bitcoin-mainnet-withdrawal-broadcast-worker.test.js"
+      - "bitcoin-mainnet-withdrawal-observer.js"
+      - "bitcoin-mainnet-withdrawal-observer.test.js"
+      - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
+      - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
+      - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "db/migrate.js"
+      - "db/postgresql_setup.sql"
+      - "bitcoin-deposit-settlement.js"
+      - "bitcoin-deposit-address.integration.test.js"
       - "bitcoin-mainnet-broadcast-auth.test.js"
       - "bnb-*-verification.js"
       - "bnb-*-verification.test.js"
@@ -43,12 +59,16 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test bitcoin-mainnet-rpc.test.js bitcoin-mainnet-withdrawal-observer.test.js bitcoin-mainnet-withdrawal-broadcast-worker.test.js bitcoin-mainnet-withdrawal-signing-stage.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-mainnet-broadcast-auth.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-withdrawal-broadcast-worker.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-withdrawal-observer.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-withdrawal-signing-stage.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
@@ -73,3 +93,128 @@ jobs:
         run: forge build --sizes
       - name: Run bridge contract tests
         run: forge test -vvv
+
+  postgres-mainnet-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      POSTGRES_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply complete Bitcoin Mainnet PostgreSQL bootstrap
+        run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify withdrawal settlement and reorg reversal end to end
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $withdrawal_ci$
+          DECLARE
+            v_user uuid := gen_random_uuid();
+            v_withdrawal uuid := gen_random_uuid();
+            v_available uuid;
+            v_locked uuid;
+            v_clearing uuid;
+            v_seed_journal uuid := gen_random_uuid();
+            v_settlement uuid;
+            v_repeat_settlement uuid;
+            v_reversed boolean;
+            v_repeat_reversed boolean;
+            v_txid text := repeat('ab',32);
+            v_block_hash text := repeat('cd',32);
+            v_balance numeric(78,0);
+          BEGIN
+            IF to_regprocedure('public.record_bitcoin_mainnet_withdrawal_fee(uuid,numeric)') IS NULL
+               OR to_regprocedure('public.settle_bitcoin_mainnet_withdrawal(uuid,numeric)') IS NULL
+               OR to_regprocedure('public.reverse_bitcoin_mainnet_withdrawal_settlement(uuid)') IS NULL THEN
+              RAISE EXCEPTION 'Bitcoin Mainnet withdrawal ledger settlement functions are missing';
+            END IF;
+
+            INSERT INTO app_users(id,email,password_hash)
+            VALUES(v_user,'withdrawal-ledger-'||v_user::text||'@example.invalid','ci-only');
+
+            INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+            VALUES(v_user,'btc-native','user_available') RETURNING id INTO v_available;
+            INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+            VALUES(v_user,'btc-native','user_locked') RETURNING id INTO v_locked;
+            INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+            VALUES(NULL,'btc-native','clearing')
+            ON CONFLICT (asset_id,account_type) WHERE owner_user_id IS NULL DO NOTHING;
+            SELECT id INTO v_clearing FROM ledger_accounts
+             WHERE owner_user_id IS NULL AND asset_id='btc-native' AND account_type='clearing';
+
+            INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+            VALUES(v_seed_journal,'ci_withdrawal_seed',v_withdrawal,'pending');
+            INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+            VALUES
+              (gen_random_uuid(),v_seed_journal,v_locked,'btc-native',11000),
+              (gen_random_uuid(),v_seed_journal,v_clearing,'btc-native',-11000);
+            UPDATE ledger_journals SET status='posted' WHERE id=v_seed_journal;
+
+            INSERT INTO multichain_withdrawal_requests
+              (id,user_id,asset_id,network_id,destination_address,amount_base_units,
+               fee_base_units,status,idempotency_key,txid)
+            VALUES
+              (v_withdrawal,v_user,'btc-native','bitcoin-mainnet',
+               'bc1qexamplewithdrawaldestination',10000,1000,'confirmed',
+               'ci-'||v_withdrawal::text,v_txid);
+
+            INSERT INTO bitcoin_mainnet_withdrawal_executions
+              (withdrawal_id,signed_raw_tx_hex,expected_txid,observed_txid,status,
+               confirmations,block_hash,block_height)
+            VALUES
+              (v_withdrawal,'00',v_txid,v_txid,'confirmed',6,v_block_hash,900000);
+
+            PERFORM record_bitcoin_mainnet_withdrawal_fee(v_withdrawal,300);
+            SELECT settle_bitcoin_mainnet_withdrawal(v_withdrawal,NULL) INTO v_settlement;
+            SELECT settle_bitcoin_mainnet_withdrawal(v_withdrawal,NULL) INTO v_repeat_settlement;
+            IF v_settlement IS NULL OR v_settlement <> v_repeat_settlement THEN
+              RAISE EXCEPTION 'withdrawal settlement is not idempotent';
+            END IF;
+
+            SELECT COALESCE(sum(amount_base_units),0) INTO v_balance
+              FROM ledger_postings WHERE account_id=v_available AND asset_key='btc-native';
+            IF v_balance <> 700 THEN RAISE EXCEPTION 'unused fee refund mismatch: %',v_balance; END IF;
+            SELECT COALESCE(sum(amount_base_units),0) INTO v_balance
+              FROM ledger_postings WHERE account_id=v_locked AND asset_key='btc-native';
+            IF v_balance <> 0 THEN RAISE EXCEPTION 'locked balance was not consumed: %',v_balance; END IF;
+
+            UPDATE bitcoin_mainnet_withdrawal_executions SET status='reorged'
+             WHERE withdrawal_id=v_withdrawal;
+            UPDATE multichain_withdrawal_requests SET status='reorged'
+             WHERE id=v_withdrawal;
+            SELECT reverse_bitcoin_mainnet_withdrawal_settlement(v_withdrawal) INTO v_reversed;
+            SELECT reverse_bitcoin_mainnet_withdrawal_settlement(v_withdrawal) INTO v_repeat_reversed;
+            IF v_reversed IS DISTINCT FROM TRUE OR v_repeat_reversed IS DISTINCT FROM TRUE THEN
+              RAISE EXCEPTION 'withdrawal reorg reversal is not idempotent';
+            END IF;
+
+            SELECT COALESCE(sum(amount_base_units),0) INTO v_balance
+              FROM ledger_postings WHERE account_id=v_available AND asset_key='btc-native';
+            IF v_balance <> 0 THEN RAISE EXCEPTION 'available balance did not reverse: %',v_balance; END IF;
+            SELECT COALESCE(sum(amount_base_units),0) INTO v_balance
+              FROM ledger_postings WHERE account_id=v_locked AND asset_key='btc-native';
+            IF v_balance <> 11000 THEN RAISE EXCEPTION 'locked balance did not restore: %',v_balance; END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM bitcoin_mainnet_withdrawal_executions
+               WHERE withdrawal_id=v_withdrawal AND reversal_journal_id IS NOT NULL
+            ) THEN RAISE EXCEPTION 'reversal journal link was not persisted'; END IF;
+          END;
+          $withdrawal_ci$;
+          SQL
