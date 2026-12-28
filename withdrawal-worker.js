@@ -62,6 +62,58 @@ function database() {
   return sql;
 }
 
+async function pollTrackedTransactions() {
+  if (!bitcoinObserver) return { observerReady: false, tracked: 0, updated: 0 };
+  const node = await bitcoinObserver.inspectMainnet();
+  const client = database();
+  const [schema] = await client`
+    SELECT to_regclass('public.mainnet_withdrawal_chain_transactions') IS NOT NULL AS tx_table,
+      to_regclass('public.mainnet_withdrawal_chain_observations') IS NOT NULL AS observations_table
+  `;
+  if (!schema?.tx_table || !schema?.observations_table) {
+    throw new Error("Mainnet withdrawal chain-tracking migrations are not installed");
+  }
+  const tracked = await client`
+    SELECT id::text, txid, state, block_hash
+    FROM mainnet_withdrawal_chain_transactions
+    WHERE network_id = ${WITHDRAWAL_NETWORK}
+    ORDER BY last_observed_at ASC NULLS FIRST
+    LIMIT 100
+  `;
+  let updated = 0;
+  for (const row of tracked) {
+    const previousBlockHash = row.block_hash ? String(row.block_hash).trim() : null;
+    const observation = await bitcoinObserver.inspectTransaction(
+      row.txid, previousBlockHash, row.state
+    );
+    const confirmations = Math.max(0, observation.confirmations);
+    const blockHash = confirmations > 0 ? observation.blockHash : null;
+    const blockHeight = confirmations > 0 ? observation.blockHeight : null;
+    await client.begin(async tx => {
+      await tx`
+        UPDATE mainnet_withdrawal_chain_transactions
+        SET state = ${observation.state},
+            confirmations = ${confirmations},
+            in_mempool = ${observation.inMempool},
+            block_hash = ${blockHash},
+            block_height = ${blockHeight},
+            last_observed_at = now(),
+            updated_at = now()
+        WHERE id = ${row.id}::uuid
+      `;
+      await tx`
+        INSERT INTO mainnet_withdrawal_chain_observations
+          (chain_transaction_id, block_hash, block_height, confirmations, in_mempool, chain_tip_height)
+        VALUES
+          (${row.id}::uuid, ${blockHash}, ${blockHeight}, ${confirmations},
+           ${observation.inMempool}, ${node.blockHeight})
+      `;
+    });
+    updated += 1;
+  }
+  return { observerReady: true, chainTipHeight: node.blockHeight, tracked: tracked.length, updated };
+}
+
 async function inspectQueue() {
   // Never report a successful empty result when the first inspection is still in flight.
   // Concurrent callers receive a fail-closed response until a complete snapshot exists.
@@ -230,10 +282,19 @@ if (policy.workerEnabled) {
 if (bitcoinObserver) {
   const inspectNode = async () => {
     const state = await inspectBitcoinNode();
+    let tracking = null;
+    if (state.observerReady) {
+      try {
+        tracking = await pollTrackedTransactions();
+      } catch (error) {
+        tracking = { error: error?.message || String(error) };
+      }
+    }
     console.log(JSON.stringify({
       event: "bitcoin_core_mainnet_observer_check",
       observerReady: state.observerReady,
       blockHeight: state.blockHeight ?? null,
+      transactionTracking: tracking,
       signingEnabled: false,
       broadcastEnabled: false,
       error: state.lastError
