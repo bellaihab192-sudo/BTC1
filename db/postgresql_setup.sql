@@ -50,6 +50,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/025_native_btc_asset_branding.sql
 \ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
 \ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
+\ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
 
 DO $$
 BEGIN
@@ -89,6 +90,14 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='exchange_assets'
          AND column_name='is_native'
+     )
+     OR EXISTS (
+       SELECT 1 FROM platform_deposit_addresses
+       WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'
+     )
+     OR EXISTS (
+       SELECT 1 FROM user_deposit_addresses
+       WHERE network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'
      )
      OR NOT EXISTS (
        SELECT 1 FROM exchange_assets
