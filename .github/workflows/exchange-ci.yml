@@ -18,6 +18,9 @@ on:
       - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "db/migrate.js"
+      - "db/postgresql_setup.sql"
       - "bitcoin-deposit-settlement.js"
       - "bitcoin-deposit-address.integration.test.js"
       - "bitcoin-mainnet-broadcast-auth.test.js"
@@ -90,3 +93,52 @@ jobs:
         run: forge build --sizes
       - name: Run bridge contract tests
         run: forge test -vvv
+
+  postgres-mainnet-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      POSTGRES_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply complete Bitcoin Mainnet PostgreSQL bootstrap
+        run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify withdrawal settlement and reorg reversal functions
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regprocedure('public.record_bitcoin_mainnet_withdrawal_fee(uuid,numeric)') IS NULL
+               OR to_regprocedure('public.settle_bitcoin_mainnet_withdrawal(uuid,numeric)') IS NULL
+               OR to_regprocedure('public.reverse_bitcoin_mainnet_withdrawal_settlement(uuid)') IS NULL THEN
+              RAISE EXCEPTION 'Bitcoin Mainnet withdrawal ledger settlement functions are missing';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public'
+                AND table_name='bitcoin_mainnet_withdrawal_executions'
+                AND column_name='settlement_journal_id'
+            ) THEN
+              RAISE EXCEPTION 'Bitcoin Mainnet withdrawal settlement journal linkage is missing';
+            END IF;
+          END;
+          $$;
+          SQL
