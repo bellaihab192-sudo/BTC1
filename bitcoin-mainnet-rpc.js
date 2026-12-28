@@ -96,6 +96,52 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
       }
       return Object.freeze({ txid: result.txid, rawTxHex: result.hex.toLowerCase() });
     },
+    async getTransactionObservation(txid) {
+      if (typeof txid !== "string" || !/^[0-9a-f]{64}$/.test(txid)) {
+        throw new Error("invalid Bitcoin Mainnet transaction ID");
+      }
+      let transaction = null;
+      try {
+        transaction = await call("getrawtransaction", [txid, true]);
+      } catch (error) {
+        if (error?.rpcCode !== -5) throw error;
+      }
+      if (transaction) {
+        if (transaction.txid !== txid || !Number.isSafeInteger(transaction.confirmations)) {
+          throw new Error("Bitcoin Core returned invalid transaction observation data");
+        }
+        if (transaction.confirmations > 0 && typeof transaction.blockhash === "string") {
+          const header = await call("getblockheader", [transaction.blockhash, true]);
+          if (!header || !Number.isSafeInteger(header.height) || !Number.isSafeInteger(header.confirmations)) {
+            throw new Error("Bitcoin Core returned invalid canonical block header data");
+          }
+          return Object.freeze({
+            txid,
+            confirmations: Math.max(0, transaction.confirmations),
+            blockHash: transaction.blockhash,
+            blockHeight: header.height,
+            canonical: header.confirmations >= 0,
+            inMempool: false,
+          });
+        }
+        try {
+          await call("getmempoolentry", [txid]);
+          return Object.freeze({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: true, inMempool: true });
+        } catch (error) {
+          if (error?.rpcCode !== -5) throw error;
+          return Object.freeze({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: false, inMempool: false });
+        }
+      }
+      try {
+        await call("getmempoolentry", [txid]);
+        return Object.freeze({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: true, inMempool: true });
+      } catch (error) {
+        if (error?.rpcCode === -5) {
+          return Object.freeze({ txid, confirmations: 0, blockHash: null, blockHeight: null, canonical: false, inMempool: false });
+        }
+        throw error;
+      }
+    },
     async testMempoolAccept(rawTxHex) {
       if (typeof rawTxHex !== "string" || rawTxHex.length % 2 !== 0 || !/^(?:[0-9a-f]{2})+$/i.test(rawTxHex)) {
         throw new Error("invalid signed transaction hex");
