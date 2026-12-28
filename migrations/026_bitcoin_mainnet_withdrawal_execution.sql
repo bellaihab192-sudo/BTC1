@@ -96,4 +96,29 @@ DROP TRIGGER IF EXISTS bitcoin_mainnet_withdrawal_transition_guard ON bitcoin_ma
 CREATE TRIGGER bitcoin_mainnet_withdrawal_transition_guard
  BEFORE UPDATE OF status ON bitcoin_mainnet_withdrawal_executions
  FOR EACH ROW EXECUTE FUNCTION guard_bitcoin_mainnet_withdrawal_transition();
+
+-- Require an approved Bitcoin Mainnet request and exact satoshi amount.
+CREATE OR REPLACE FUNCTION validate_bitcoin_mainnet_withdrawal_request()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r multichain_withdrawal_requests%ROWTYPE;
+BEGIN
+ SELECT * INTO r FROM multichain_withdrawal_requests
+ WHERE id = NEW.request_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'withdrawal request not found'; END IF;
+ IF r.network_id <> 'bitcoin-mainnet' OR r.status <> 'approved' THEN
+  RAISE EXCEPTION 'withdrawal request must be approved for bitcoin-mainnet';
+ END IF;
+ IF r.amount_base_units <> NEW.amount_satoshis::numeric THEN
+  RAISE EXCEPTION 'withdrawal satoshi amount does not match approved request';
+ END IF;
+ IF r.fee_base_units > NEW.approved_fee_ceiling_satoshis::numeric THEN
+  RAISE EXCEPTION 'approved fee ceiling is below the request fee';
+ END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS bitcoin_mainnet_withdrawal_request_guard ON bitcoin_mainnet_withdrawal_executions;
+CREATE TRIGGER bitcoin_mainnet_withdrawal_request_guard
+ BEFORE INSERT ON bitcoin_mainnet_withdrawal_executions
+ FOR EACH ROW EXECUTE FUNCTION validate_bitcoin_mainnet_withdrawal_request();
 COMMIT;
