@@ -58,6 +58,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
 \ir ../migrations/030_bitcoin_mainnet_utxo_reservations.sql
 \ir ../migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql
+\ir ../migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql
 
 DO $$
 BEGIN
