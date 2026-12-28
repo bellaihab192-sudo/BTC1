@@ -18,6 +18,7 @@ on:
       - "migrations/023_bnb_official_btc_token_precision.sql"
       - "migrations/024_wallet_based_account_login.sql"
       - "migrations/025_native_btc_asset_branding.sql"
+      - "migrations/007a_bitcoin_mainnet_network_registry.sql"
       - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql"
@@ -136,6 +137,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007_exchange_market_catalog.sql
+      - name: Register Bitcoin Mainnet network against btc-native
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/007a_bitcoin_mainnet_network_registry.sql
       - name: Create shared Bitcoin Mainnet platform deposit address registry
         env:
           PGPASSWORD: btc-ci-password
