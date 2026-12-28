@@ -133,3 +133,47 @@ describe("Bitcoin Mainnet transaction observation classification", () => {
     })).toThrow(/cannot have block identity/);
   });
 });
+
+
+describe("Bitcoin Core TXID inspection", () => {
+  test("reads mempool and mined transaction data without write RPCs", async () => {
+    const calls = [];
+    const txid = "11".repeat(32);
+    const blockHash = "22".repeat(32);
+    const values = {
+      getrawmempool: [txid],
+      getrawtransaction: { txid, confirmations: 0 },
+    };
+    const fetchImpl = async (_url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      return new Response(JSON.stringify({
+        result: values[request.method], error: null, id: request.id
+      }), { status: 200 });
+    };
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332", username: "u", password: "p", fetchImpl
+    });
+    const pending = await observer.inspectTransaction(txid);
+    expect(pending.state).toBe("broadcast");
+    expect(pending.inMempool).toBe(true);
+    expect(calls.every(call => ["getrawmempool", "getrawtransaction"].includes(call.method))).toBe(true);
+
+    values.getrawmempool = [];
+    values.getrawtransaction = { txid, confirmations: 7, blockhash: blockHash };
+    values.getblockheader = { height: 899994 };
+    const mined = await observer.inspectTransaction(txid, blockHash);
+    expect(mined.state).toBe("confirmed");
+    expect(mined.blockHeight).toBe(899994);
+    expect(calls.at(-1).method).toBe("getblockheader");
+  });
+
+  test("rejects malformed TXIDs before making an RPC request", async () => {
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: async () => { throw new Error("network must not be called"); }
+    });
+    await expect(observer.inspectTransaction("not-a-txid"))
+      .rejects.toMatchObject({ code: "INVALID_TXID" });
+  });
+});
