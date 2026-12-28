@@ -52,6 +52,11 @@ export function createBitcoinMainnetWithdrawalObserver({ sql, rpc, batchSize = 2
             ${observation.canonical}
           ) AS state
         `;
+        if (result[0]?.state === "confirmed") {
+          await tx`SELECT settle_bitcoin_mainnet_withdrawal(${row.withdrawal_id}::uuid, NULL)`;
+        } else if (result[0]?.state === "reorged") {
+          await tx`SELECT reverse_bitcoin_mainnet_withdrawal_settlement(${row.withdrawal_id}::uuid)`;
+        }
         outcomes.push(Object.freeze({
           withdrawalId: row.withdrawal_id,
           txid: row.observed_txid,
