@@ -7,6 +7,13 @@ on:
     paths:
       - "bitcoin-core-mainnet-observer.js"
       - "bitcoin-core-mainnet-observer.test.js"
+      - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
+      - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
+      - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
+      - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
+      - "migrations/030_mainnet_withdrawal_chain_tracking.sql"
+      - "db/migrate.js"
+      - "db/postgresql_setup.sql"
       - ".github/workflows/bitcoin-mainnet-observer-ci.yml"
   pull_request:
     branches:
@@ -20,5 +27,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Run Mainnet identity and read-only RPC tests
         run: bun test bitcoin-core-mainnet-observer.test.js
+      - name: Verify migration ordering and tracking schema references
+        run: |
+          grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/migrate.js
+          grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/postgresql_setup.sql
+          grep -q 'mainnet_withdrawal_chain_transactions' migrations/030_mainnet_withdrawal_chain_tracking.sql
       - name: Check observer syntax
         run: bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
