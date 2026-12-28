@@ -124,7 +124,7 @@ jobs:
       - name: Verify withdrawal settlement and reorg reversal end to end
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $withdrawal_ci$
           DECLARE
             v_user uuid := gen_random_uuid();
             v_withdrawal uuid := gen_random_uuid();
@@ -216,5 +216,5 @@ jobs:
                WHERE withdrawal_id=v_withdrawal AND reversal_journal_id IS NOT NULL
             ) THEN RAISE EXCEPTION 'reversal journal link was not persisted'; END IF;
           END;
-          $;
+          $withdrawal_ci$;
           SQL
