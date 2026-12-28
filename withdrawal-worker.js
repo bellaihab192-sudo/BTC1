@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { createBitcoinCoreMainnetObserver } from "./bitcoin-core-mainnet-observer.js";
 import { readWorkerPolicy, assertSafePolicy, isSafeMainnetNetworkConfiguration, WITHDRAWAL_NETWORK, WITHDRAWAL_ASSET } from "./withdrawal-worker-policy.js";
 
 const PORT = Number(Bun.env.PORT || 8082);
@@ -11,6 +12,49 @@ let sql;
 let lastCheck = null;
 let lastError = null;
 let checking = false;
+let bitcoinObserver = null;
+let bitcoinNodeStatus = {
+  configured: false,
+  observerReady: false,
+  signingEnabled: false,
+  broadcastEnabled: false,
+  lastError: null
+};
+
+if (Bun.env.BITCOIN_CORE_RPC_URL && Bun.env.BITCOIN_CORE_RPC_USER && Bun.env.BITCOIN_CORE_RPC_PASSWORD) {
+  try {
+    bitcoinObserver = createBitcoinCoreMainnetObserver({
+      url: Bun.env.BITCOIN_CORE_RPC_URL,
+      username: Bun.env.BITCOIN_CORE_RPC_USER,
+      password: Bun.env.BITCOIN_CORE_RPC_PASSWORD
+    });
+    bitcoinNodeStatus.configured = true;
+  } catch (error) {
+    bitcoinNodeStatus.lastError = error?.message || String(error);
+  }
+}
+
+async function inspectBitcoinNode() {
+  if (!bitcoinObserver) {
+    bitcoinNodeStatus = {
+      configured: false, observerReady: false,
+      signingEnabled: false, broadcastEnabled: false,
+      lastError: "Bitcoin Core RPC is not configured"
+    };
+    return bitcoinNodeStatus;
+  }
+  try {
+    const state = await bitcoinObserver.inspectMainnet();
+    bitcoinNodeStatus = { configured: true, ...state, lastError: null };
+  } catch (error) {
+    bitcoinNodeStatus = {
+      configured: true, observerReady: false,
+      signingEnabled: false, broadcastEnabled: false,
+      lastError: error?.message || String(error)
+    };
+  }
+  return bitcoinNodeStatus;
+}
 
 function database() {
   if (!Bun.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
@@ -121,9 +165,19 @@ Bun.serve({
         role: "queue-observer",
         network: WITHDRAWAL_NETWORK,
         withdrawalExecutionReady: false,
+        bitcoinCoreObserverConfigured: bitcoinNodeStatus.configured,
+        bitcoinCoreObserverReady: bitcoinNodeStatus.observerReady,
         signingEnabled: false,
         broadcastEnabled: false
       }, { headers: { "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/bitcoin-node-status") {
+      if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
+      const state = await inspectBitcoinNode();
+      return Response.json(state, {
+        status: state.observerReady ? 200 : 503,
+        headers: { "cache-control": "no-store" }
+      });
     }
     if (url.pathname === "/ready" || url.pathname === "/queue") {
       if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -171,4 +225,20 @@ if (policy.workerEnabled) {
   };
   await poll();
   setInterval(poll, POLL_MS);
+}
+
+if (bitcoinObserver) {
+  const inspectNode = async () => {
+    const state = await inspectBitcoinNode();
+    console.log(JSON.stringify({
+      event: "bitcoin_core_mainnet_observer_check",
+      observerReady: state.observerReady,
+      blockHeight: state.blockHeight ?? null,
+      signingEnabled: false,
+      broadcastEnabled: false,
+      error: state.lastError
+    }));
+  };
+  await inspectNode();
+  setInterval(inspectNode, POLL_MS);
 }
