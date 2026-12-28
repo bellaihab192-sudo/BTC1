@@ -151,7 +151,7 @@ Bun.serve({
         }
         const rpc = createBitcoinMainnetRpc({ env: Bun.env });
         const fee = await rpc.estimateFee(6);
-        const [reservedInputs] = await client`
+        const reservedInputs = await client`
           SELECT txid, output_index, amount_satoshis::text
             FROM bitcoin_mainnet_withdrawal_utxo_reservations
            WHERE withdrawal_id=${body.requestId}::uuid AND status='reserved'
