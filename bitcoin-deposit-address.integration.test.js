@@ -107,6 +107,8 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       deposits = await sql`SELECT status,ledger_journal_id FROM chain_deposits WHERE txid=${txid}`;
       expect(deposits[0]?.status).toBe("credited");
       expect(deposits[0]?.ledger_journal_id).toBeTruthy();
+      const canonicalAsset = await sql`SELECT asset_id FROM chain_deposits WHERE txid=${txid}`;
+      expect(canonicalAsset[0]?.asset_id).toBe("btc-native");
 
       await reconcileBitcoinMainnetDepositsOnce();
       const creditedBalance = await sql`SELECT COALESCE(SUM(p.amount_base_units),0)::text AS balance
