@@ -274,7 +274,7 @@ BEGIN
     FROM exchange_networks WHERE id = w.network_id;
   IF required_conf IS NULL THEN RAISE EXCEPTION 'Bitcoin Mainnet confirmation policy is missing'; END IF;
 
-  IF NOT p_canonical OR p_confirmations = 0 THEN
+  IF NOT p_canonical THEN
     new_state := 'reorged';
     UPDATE bitcoin_mainnet_withdrawal_executions
        SET status = 'reorged', confirmations = 0, block_hash = NULL,
@@ -287,7 +287,7 @@ BEGIN
        SET status = 'reorged', updated_at = now()
      WHERE withdrawal_id = e.withdrawal_id AND status = 'spent';
   ELSE
-    new_state := CASE WHEN p_confirmations >= required_conf THEN 'confirmed' ELSE 'confirming' END;
+    new_state := CASE WHEN p_confirmations >= required_conf THEN 'confirmed' WHEN p_confirmations > 0 THEN 'confirming' ELSE 'broadcast' END;
     UPDATE bitcoin_mainnet_withdrawal_executions
        SET status = new_state, confirmations = p_confirmations,
            block_hash = p_block_hash, block_height = p_block_height,
