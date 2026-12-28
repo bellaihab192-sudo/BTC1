@@ -46,6 +46,10 @@ try {
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
     new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
     new URL("../migrations/025_native_btc_asset_branding.sql", import.meta.url),
+    new URL("../migrations/026_mainnet_withdrawal_balance_reservations.sql", import.meta.url),
+    new URL("../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql", import.meta.url),
+    new URL("../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql", import.meta.url),
+    new URL("../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql", import.meta.url),
     new URL("../migrations/030_mainnet_withdrawal_chain_tracking.sql", import.meta.url),
   ];
 
