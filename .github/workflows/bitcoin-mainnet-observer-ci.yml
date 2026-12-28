@@ -1,0 +1,52 @@
+name: Bitcoin Mainnet Read-only Observer CI
+
+on:
+  push:
+    branches:
+      - "feature/bitcoin-mainnet-readonly-rpc-observer"
+    paths:
+      - "bitcoin-core-mainnet-observer.js"
+      - "bitcoin-core-mainnet-observer.test.js"
+      - "bitcoin-mainnet-payout-validation.js"
+      - "bitcoin-mainnet-payout-validation.test.js"
+      - "withdrawal-worker.js"
+      - "withdrawal-worker-policy.js"
+      - "withdrawal-worker.test.js"
+      - "migrations/026_mainnet_withdrawal_balance_reservations.sql"
+      - "migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql"
+      - "migrations/028_mainnet_withdrawal_reservation_lifecycle.sql"
+      - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
+      - "migrations/030_mainnet_withdrawal_chain_tracking.sql"
+      - "migrations/031_mainnet_withdrawal_unknown_state.sql"
+      - "db/migrate.js"
+      - "db/postgresql_setup.sql"
+      - ".github/workflows/bitcoin-mainnet-observer-ci.yml"
+  pull_request:
+    branches:
+      - "feature/v31-mainnet-withdrawal-worker"
+
+jobs:
+  mainnet-read-only-observer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Run Mainnet identity and read-only RPC tests
+        run: bun test bitcoin-core-mainnet-observer.test.js
+      - name: Verify migration ordering and tracking schema references
+        run: |
+          grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/migrate.js
+          grep -q '030_mainnet_withdrawal_chain_tracking.sql' db/postgresql_setup.sql
+          grep -q '031_mainnet_withdrawal_unknown_state.sql' db/migrate.js
+          grep -q '031_mainnet_withdrawal_unknown_state.sql' db/postgresql_setup.sql
+          grep -q 'mainnet_withdrawal_chain_transactions' migrations/030_mainnet_withdrawal_chain_tracking.sql
+          grep -q 'unknown' migrations/031_mainnet_withdrawal_unknown_state.sql
+      - name: Run Bitcoin Mainnet payout validation tests
+        run: bun test bitcoin-mainnet-payout-validation.test.js
+      - name: Run withdrawal policy tests
+        run: bun test withdrawal-worker.test.js
+      - name: Check observer and worker syntax
+        run: |
+          bun build ./bitcoin-core-mainnet-observer.js --target=bun --outdir=/tmp/bitcoin-mainnet-observer-ci
+          bun build ./bitcoin-mainnet-payout-validation.js --target=bun --outdir=/tmp/bitcoin-mainnet-payout-validation-ci
+          bun build ./withdrawal-worker.js --target=bun --external postgres --outdir=/tmp/bitcoin-mainnet-worker-ci

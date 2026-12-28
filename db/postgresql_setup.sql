@@ -49,6 +49,12 @@ WHERE NOT EXISTS (
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 \ir ../migrations/025_native_btc_asset_branding.sql
+\ir ../migrations/026_mainnet_withdrawal_balance_reservations.sql
+\ir ../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql
+\ir ../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql
+\ir ../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql
+\ir ../migrations/030_mainnet_withdrawal_chain_tracking.sql
+\ir ../migrations/031_mainnet_withdrawal_unknown_state.sql
 
 DO $$
 BEGIN
@@ -71,6 +77,8 @@ BEGIN
      OR to_regclass('public.staking_positions') IS NULL
      OR to_regclass('public.staking_rewards') IS NULL
      OR to_regclass('public.bitcoin_mainnet_observations') IS NULL
+     OR to_regclass('public.mainnet_withdrawal_chain_transactions') IS NULL
+     OR to_regclass('public.mainnet_withdrawal_chain_observations') IS NULL
      OR to_regclass('public.platform_chain_deposits') IS NULL
      OR to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NULL
      OR to_regclass('public.network_mining_rewards') IS NULL

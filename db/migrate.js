@@ -46,6 +46,12 @@ try {
     new URL("../migrations/023_bnb_official_btc_token_precision.sql", import.meta.url),
     new URL("../migrations/024_wallet_based_account_login.sql", import.meta.url),
     new URL("../migrations/025_native_btc_asset_branding.sql", import.meta.url),
+    new URL("../migrations/026_mainnet_withdrawal_balance_reservations.sql", import.meta.url),
+    new URL("../migrations/027_harden_mainnet_withdrawal_broadcast_guard.sql", import.meta.url),
+    new URL("../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql", import.meta.url),
+    new URL("../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql", import.meta.url),
+    new URL("../migrations/030_mainnet_withdrawal_chain_tracking.sql", import.meta.url),
+    new URL("../migrations/031_mainnet_withdrawal_unknown_state.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -78,6 +84,8 @@ try {
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
+      to_regclass('public.mainnet_withdrawal_chain_transactions') IS NOT NULL AS mainnet_withdrawal_chain_transactions,
+      to_regclass('public.mainnet_withdrawal_chain_observations') IS NOT NULL AS mainnet_withdrawal_chain_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,
       to_regclass('public.bitcoin_mainnet_mining_payout_requests') IS NOT NULL AS bitcoin_mainnet_mining_payout_requests,
