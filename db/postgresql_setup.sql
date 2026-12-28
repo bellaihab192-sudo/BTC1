@@ -49,6 +49,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
 \ir ../migrations/025_native_btc_asset_branding.sql
 \ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
+\ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
 
 DO $$
 BEGIN
@@ -78,6 +79,7 @@ BEGIN
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
+     OR to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='exchange_assets'
