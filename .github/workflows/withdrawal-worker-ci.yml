@@ -76,5 +76,7 @@ jobs:
         run: bun install
       - name: Apply complete PostgreSQL schema
         run: bun run db/migrate.js
+      - name: Verify the approval-owned reservation and quote contract
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-mainnet-withdrawal-reservations.sql
       - name: Test atomic Bitcoin Mainnet UTXO reservations
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-bitcoin-mainnet-utxo-reservations.sql
