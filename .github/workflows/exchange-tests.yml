@@ -175,10 +175,26 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/024_wallet_based_account_login.sql
+      - name: Apply canonical Bitcoin Mainnet reserve UTXO schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/014_bitcoin_mainnet_reserve_utxos.sql
       - name: Register official native BTC identity and logo
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/025_native_btc_asset_branding.sql
+      - name: Apply atomic Bitcoin Mainnet withdrawal primitives
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
+      - name: Enforce six-confirmation floor for reserved Mainnet inputs
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
+      - name: Verify five confirmations are rejected and six are accepted
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
