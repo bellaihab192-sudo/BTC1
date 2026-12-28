@@ -114,3 +114,36 @@ export function createBitcoinCoreMainnetObserver({
 }
 
 export { BITCOIN_MAINNET_GENESIS };
+
+
+export function classifyMainnetTransactionObservation(observation, previousState = null) {
+  const confirmations = observation?.confirmations;
+  const inMempool = observation?.inMempool;
+  const blockHash = observation?.blockHash ?? null;
+  const blockHeight = observation?.blockHeight ?? null;
+
+  if (!Number.isInteger(confirmations) || typeof inMempool !== "boolean") {
+    throw new BitcoinCoreRpcError("Transaction observation is malformed", "INVALID_OBSERVATION");
+  }
+  if (confirmations < 0) return "conflicted";
+  if (confirmations >= 6) {
+    if (!/^[0-9a-f]{64}$/.test(blockHash || "") ||
+        !Number.isSafeInteger(blockHeight) || blockHeight < 0) {
+      throw new BitcoinCoreRpcError("Confirmed transaction is missing block identity", "INVALID_OBSERVATION");
+    }
+    return "confirmed";
+  }
+  if (confirmations > 0) {
+    if (!/^[0-9a-f]{64}$/.test(blockHash || "") ||
+        !Number.isSafeInteger(blockHeight) || blockHeight < 0) {
+      throw new BitcoinCoreRpcError("Mined transaction is missing block identity", "INVALID_OBSERVATION");
+    }
+    return "confirming";
+  }
+  if (blockHash !== null || blockHeight !== null) {
+    throw new BitcoinCoreRpcError("Unconfirmed transaction cannot have block identity", "INVALID_OBSERVATION");
+  }
+  if (inMempool) return "broadcast";
+  if (["confirming", "confirmed"].includes(previousState)) return "reorged";
+  return "unknown";
+}
