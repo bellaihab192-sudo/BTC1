@@ -2,7 +2,6 @@ import { address as btcAddress, Transaction, networks } from "bitcoinjs-lib";
 
 const TXID_RE = /^[0-9a-f]{64}$/;
 const HEX_RE = /^(?:[0-9a-f]{2})+$/i;
-const SATOSHIS_PER_BTC = 100_000_000n;
 
 function asBigInt(value, label) {
   const text = String(value);
@@ -62,6 +61,10 @@ export function validateSignedBitcoinMainnetWithdrawal({
         utxo.spent_by_txid != null || typeof utxo.script_pub_key !== "string" ||
         !HEX_RE.test(utxo.script_pub_key)) {
       throw new Error("reserved input is not active, verified, unspent, and mature on Bitcoin Mainnet");
+    }
+    const expectedScript = outputScript(utxo.reserve_address);
+    if (utxo.script_pub_key.toLowerCase() !== expectedScript) {
+      throw new Error("reserved UTXO script does not match its registered reserve address");
     }
     reserved.set(key, utxo);
     inputValue += asBigInt(utxo.amount_satoshis, "reserved UTXO amount");
