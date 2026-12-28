@@ -19,6 +19,7 @@ on:
       - "migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql"
       - "migrations/030_bitcoin_mainnet_utxo_reservations.sql"
       - "migrations/031_bitcoin_mainnet_utxo_reservation_lifecycle.sql"
+      - "migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - "scripts/test-bitcoin-mainnet-utxo-reservations.sql"
