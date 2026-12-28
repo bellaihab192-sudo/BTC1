@@ -218,8 +218,9 @@ BEGIN
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
   VALUES(journal_id,'bitcoin_mainnet_withdrawal_reorg_reversal',w.id,'pending');
   INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
-  SELECT gen_random_uuid(),journal_id,account_id,asset_key,-amount_base_units
-    FROM ledger_postings WHERE journal_id=e.settlement_journal_id;
+  SELECT gen_random_uuid(), p.account_id, p.asset_key, -p.amount_base_units
+    FROM ledger_postings AS p
+   WHERE p.journal_id=e.settlement_journal_id;
   UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
   UPDATE ledger_journals SET status='reversed' WHERE id=e.settlement_journal_id;
 
