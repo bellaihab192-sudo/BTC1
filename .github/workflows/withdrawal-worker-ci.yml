@@ -8,6 +8,8 @@ on:
       - "withdrawal-worker.js"
       - "withdrawal-worker-policy.js"
       - "withdrawal-worker.test.js"
+      - "bitcoin-mainnet-rpc.js"
+      - "bitcoin-mainnet-rpc.test.js"
       - "package.json"
       - "bun.lock*"
       - ".github/workflows/withdrawal-worker-ci.yml"
@@ -24,7 +26,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install
-      - name: Run fail-closed policy tests
-        run: bun test withdrawal-worker.test.js
-      - name: Check worker syntax
-        run: bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/withdrawal-worker-ci
+      - name: Run fail-closed policy and Bitcoin Core RPC tests
+        run: bun test withdrawal-worker.test.js bitcoin-mainnet-rpc.test.js
+      - name: Check worker and RPC adapter syntax
+        run: |
+          bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/withdrawal-worker-ci
+          bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/withdrawal-worker-ci
