@@ -157,13 +157,27 @@ Bun.serve({
           utxos, amountSats, feeRateSatVbyte: Number(fee.satPerVbyte), destinationScript, changeScript
         });
         if (request.fee_base_units !== selection.feeSats) throw new Error("approved withdrawal fee does not match current Bitcoin Core quote; request must be re-approved with the displayed fee");
+        const quoteId = randomUUID();
+        const quoteExpiresAt = new Date(Date.now() + 60_000);
+        const selectedOutpoints = selection.inputs.map(x => ({ txid:x.txid, vout:x.vout, satoshis:x.satoshis }));
+        await client`
+          INSERT INTO bitcoin_mainnet_withdrawal_quotes
+            (id, withdrawal_request_id, destination_address, amount_satoshis,
+             fee_satoshis, total_input_satoshis, fee_rate_sat_vbyte,
+             estimated_vbytes, selected_outpoints, expires_at)
+          VALUES (${quoteId}::uuid, ${body.requestId}::uuid, ${body.destination},
+            ${selection.amountSats}::numeric, ${selection.feeSats}::numeric,
+            ${selection.totalInputSats}::numeric, ${selection.feeRateSatVbyte}::numeric,
+            ${selection.estimatedVbytes}::integer, ${JSON.stringify(selectedOutpoints)}::jsonb,
+            ${quoteExpiresAt.toISOString()}::timestamptz)
+        `;
         return Response.json({
-          quoteId: randomUUID(), requestId: body.requestId, network: "bitcoin-mainnet", destination: body.destination,
+          quoteId, requestId: body.requestId, network: "bitcoin-mainnet", destination: body.destination,
           amountSats: selection.amountSats, feeSats: selection.feeSats,
           feeRateSatVbyte: selection.feeRateSatVbyte, estimatedVbytes: selection.estimatedVbytes,
           changeSats: selection.changeSats, totalInputSats: selection.totalInputSats,
           selectedOutpoints: selection.inputs.map(x => ({ txid:x.txid, vout:x.vout, satoshis:x.satoshis, confirmations:x.confirmations })),
-          quoteExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+          quoteExpiresAt: quoteExpiresAt.toISOString(),
           requiresFreshOutpointCheck: true, reservationCreated: false,
           signingEnabled: false, broadcastEnabled: false,
           notice: "Indicative quote only. No UTXO or user balance has been reserved; no transaction has been signed or broadcast."
