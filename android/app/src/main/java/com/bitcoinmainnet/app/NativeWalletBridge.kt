@@ -118,6 +118,7 @@ class NativeWalletBridge(
             JSONObject()
                 .put("hasWallet", true)
                 .put("address", NativeEd25519Signer.address(publicKey))
+                .put("bitcoinMainnetAddress", NativeBitcoinAddress.mainnetP2wpkhAddress(seed))
                 .put("publicKey", publicKey.toHex())
         } finally {
             seed.fill(0)
@@ -169,6 +170,7 @@ class NativeWalletBridge(
                 return JSONObject()
                     .put("hasWallet", true)
                     .put("address", NativeEd25519Signer.address(publicKey))
+                    .put("bitcoinMainnetAddress", NativeBitcoinAddress.mainnetP2wpkhAddress(seed))
                     .put("publicKey", publicKey.toHex())
             } finally {
                 seed.fill(0)
