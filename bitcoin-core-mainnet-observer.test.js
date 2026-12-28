@@ -168,6 +168,38 @@ describe("Bitcoin Core TXID inspection", () => {
     expect(calls.at(-1).method).toBe("getblockheader");
   });
 
+
+  test("classifies a previously mined transaction as reorged only when its old block is stale", async () => {
+    const txid = "33".repeat(32);
+    const oldBlock = "44".repeat(32);
+    const calls = [];
+    const fetchImpl = async (_url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push(request.method);
+      if (request.method === "getrawmempool") {
+        return new Response(JSON.stringify({ result: [], error: null, id: request.id }));
+      }
+      if (request.method === "getrawtransaction") {
+        return new Response(JSON.stringify({
+          result: null, error: { code: -5, message: "No such mempool or blockchain transaction" },
+          id: request.id
+        }));
+      }
+      if (request.method === "getblockheader") {
+        return new Response(JSON.stringify({
+          result: { confirmations: -3 }, error: null, id: request.id
+        }));
+      }
+      throw new Error("unexpected RPC method " + request.method);
+    };
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332", username: "u", password: "p", fetchImpl
+    });
+    const result = await observer.inspectTransaction(txid, oldBlock, "confirmed");
+    expect(result.state).toBe("reorged");
+    expect(calls).toEqual(["getrawmempool", "getrawtransaction", "getblockheader"]);
+  });
+
   test("rejects malformed TXIDs before making an RPC request", async () => {
     const observer = createBitcoinCoreMainnetObserver({
       url: "http://127.0.0.1:8332", username: "u", password: "p",
