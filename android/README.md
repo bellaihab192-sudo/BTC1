@@ -83,3 +83,13 @@ Native wallet creation and backup restoration also require a separate Android co
 
 
 Current safety gate: `sign_transaction` requires a native HTTPS fetch and complete Mainnet UTXO verification before showing the Android approval dialog. The feature remains a release candidate until CI, live-node integration and physical-device checks pass. Broadcast remains disabled.
+
+## External Bitcoin Mainnet address compatibility (BIP84)
+
+The Android wallet now derives a separate native SegWit Bitcoin Mainnet receive address using BIP32/secp256k1 and the BIP84 path `m/84'/0'/0'/0/0`. It derives this key deterministically from the existing 32-byte wallet seed, so an existing Android backup continues to recover the same V31 identity and the same external Bitcoin address.
+
+The existing V31 Ed25519 public key, `btc...` address, signing format, transaction history, and V31 ledger are unchanged. The new `bc1q...` address is a distinct Bitcoin Core Mainnet key/address; it does not transfer, mirror, or re-label any V31 balance or reserve UTXO. Both addresses are displayed separately in the Android wallet.
+
+This is address derivation only. The Bitcoin Core deposit watcher, confirmation/reorg accounting, and external balance display must be integrated and verified separately before the external address is advertised as a monitored exchange deposit address. No funds are moved and no transaction is broadcast by this change.
+
+A published BIP84 test vector (mnemonic `abandon` repeated 11 times followed by `about`, passphrase `TREZOR`) verifies the derived first receiving address `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu`.
