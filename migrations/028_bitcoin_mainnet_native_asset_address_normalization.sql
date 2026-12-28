@@ -36,6 +36,17 @@ UPDATE user_deposit_addresses
  WHERE network_id='bitcoin-mainnet'
    AND asset_id='bitcoin-mainnet';
 
+-- Normalize already-observed deposit rows too; network identity stays bitcoin-mainnet.
+UPDATE platform_chain_deposits
+   SET asset_id='btc-native'
+ WHERE network_id='bitcoin-mainnet'
+   AND asset_id='bitcoin-mainnet';
+
+UPDATE chain_deposits
+   SET asset_id='btc-native'
+ WHERE network_id='bitcoin-mainnet'
+   AND asset_id='bitcoin-mainnet';
+
 DO $$
 BEGIN
   IF EXISTS (
