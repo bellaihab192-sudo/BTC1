@@ -35,7 +35,7 @@ function parseAddresses(raw) {
 
 function btcToSatoshis(value) {
   const text = String(value);
-  if (!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(text)) {
+  if (!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(text)) {
     throw new Error("Bitcoin Core returned an invalid BTC amount");
   }
   const [whole, fraction = ""] = text.split(".");
@@ -99,7 +99,7 @@ export function createBitcoinMainnetRpc({ env = process.env, fetchImpl = fetch }
       throw new Error("Bitcoin Core has no usable fee estimate; quote is unavailable");
     }
     // Bitcoin Core reports BTC/kvB. Return a decimal string in sat/vB to avoid UI rounding.
-    const satPerVbyte = (feeRate * 100_000).toFixed(3).replace(/\\.?0+$/, "");
+    const satPerVbyte = (feeRate * 100_000).toFixed(3).replace(/\.?0+$/, "");
     return { satPerVbyte, estimatedBlocks: Number(result.blocks), source: "bitcoin-core-estimatesmartfee" };
   }
 
