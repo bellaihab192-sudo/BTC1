@@ -22,6 +22,14 @@ BEGIN
     RAISE EXCEPTION 'legacy Bitcoin Mainnet asset IDs remain on deposit addresses';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM platform_deposit_addresses
+     WHERE network_id='bitcoin-mainnet' AND asset_id='btc-native'
+       AND address='1PN1Wm3WyqBjsfWyMBifVihXWBFSaAeKLJ' AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'shared platform deposit address must remain active under btc-native';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM platform_deposit_addresses p
     JOIN exchange_networks n ON n.id=p.network_id
