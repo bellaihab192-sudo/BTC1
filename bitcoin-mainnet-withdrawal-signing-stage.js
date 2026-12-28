@@ -143,7 +143,7 @@ export function createBitcoinMainnetWithdrawalSigningStage({
     throw new Error("isolated custody PSBT signer is not installed");
   }
   if (!rpc || typeof rpc.verifyMainnet !== "function" ||
-      typeof rpc.verifyOutpointUnspent !== "function") {
+      typeof rpc.getTxOut !== "function") {
     throw new Error("verified Bitcoin Mainnet RPC adapter is not installed");
   }
 
@@ -165,9 +165,31 @@ export function createBitcoinMainnetWithdrawalSigningStage({
          FOR UPDATE OF w,e
       `;
       const withdrawal = requests[0];
-      if (!withdrawal || withdrawal.status !== "approved" ||
-          withdrawal.execution_status !== "approved") {
-        throw new Error("withdrawal must be approved and awaiting its first signature");
+      if (!withdrawal ||
+          !((withdrawal.status === "approved" && withdrawal.execution_status === "approved") ||
+            (withdrawal.status === "broadcasting" && withdrawal.execution_status === "signed_persisted"))) {
+        throw new Error("withdrawal must be approved or already signed and durably persisted");
+      }
+      if (withdrawal.execution_status === "signed_persisted") {
+        const saved = await tx`
+          SELECT signed_raw_tx_hex, expected_txid
+            FROM bitcoin_mainnet_withdrawal_executions
+           WHERE withdrawal_id=${withdrawalId}
+        `;
+        if (!saved[0]?.signed_raw_tx_hex || !saved[0]?.expected_txid) {
+          throw new Error("persisted signed withdrawal is missing raw transaction or TXID");
+        }
+        const parsed = Transaction.fromHex(saved[0].signed_raw_tx_hex);
+        if (parsed.getId() !== saved[0].expected_txid) {
+          throw new Error("persisted signed transaction does not match its stored TXID");
+        }
+        return {
+          txid: parsed.getId(),
+          rawTxHex: saved[0].signed_raw_tx_hex,
+          persisted: true,
+          broadcast: false,
+          recovered: true,
+        };
       }
 
       const reservedUtxos = await tx`
@@ -188,8 +210,13 @@ export function createBitcoinMainnetWithdrawalSigningStage({
       const node = await rpc.verifyMainnet();
       if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
       for (const utxo of reservedUtxos) {
-        const stillUnspent = await rpc.verifyOutpointUnspent(utxo.txid, Number(utxo.output_index));
-        if (stillUnspent !== true) throw new Error("a reserved reserve UTXO is no longer unspent on Bitcoin Mainnet");
+        const live = await rpc.getTxOut(utxo.txid, Number(utxo.output_index));
+        if (!live || live.spent !== false ||
+            String(live.valueSatoshis) !== String(utxo.amount_satoshis) ||
+            String(live.scriptPubKeyHex).toLowerCase() !== String(utxo.script_pub_key).toLowerCase() ||
+            Number(live.confirmations) < 6) {
+          throw new Error("Bitcoin Core gettxout does not confirm the exact reserved UTXO amount, script, maturity, and unspent state");
+        }
       }
 
       const signed = await signer.signPsbt({
