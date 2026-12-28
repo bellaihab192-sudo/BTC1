@@ -11,6 +11,8 @@ on:
       - "withdrawal-worker.js"
       - "withdrawal-worker-policy.js"
       - "withdrawal-worker.test.js"
+      - "bitcoin-mainnet-rpc.js"
+      - "bitcoin-mainnet-rpc.test.js"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - "migrations/007a_bitcoin_mainnet_network_registry.sql"
@@ -50,7 +52,7 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB, aggregator and withdrawal worker tests
         run: |
-          bun test pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js withdrawal-worker.test.js
+          bun test pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js withdrawal-worker.test.js bitcoin-mainnet-rpc.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -67,6 +69,7 @@ jobs:
           bun build ./pancakeswap-v2-configured-pair.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./gross-chain-aggregator.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./withdrawal-worker.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-rpc.js --target=bun --outdir=/tmp/exchange-ci
 
   solidity-build:
     runs-on: ubuntu-latest
