@@ -133,6 +133,7 @@ export function validateSignedBitcoinMainnetWithdrawal({
 export function createBitcoinMainnetWithdrawalSigningStage({
   sql,
   signer,
+  rpc,
   treasuryAddresses,
 }) {
   if (typeof sql !== "function" || typeof sql.begin !== "function") {
@@ -140,6 +141,10 @@ export function createBitcoinMainnetWithdrawalSigningStage({
   }
   if (!signer || typeof signer.signPsbt !== "function") {
     throw new Error("isolated custody PSBT signer is not installed");
+  }
+  if (!rpc || typeof rpc.verifyMainnet !== "function" ||
+      typeof rpc.verifyOutpointUnspent !== "function") {
+    throw new Error("verified Bitcoin Mainnet RPC adapter is not installed");
   }
 
   return async function signAndPersist(withdrawalId) {
@@ -179,6 +184,13 @@ export function createBitcoinMainnetWithdrawalSigningStage({
          FOR UPDATE OF x,u
       `;
       if (reservedUtxos.length === 0) throw new Error("no reserved Bitcoin Mainnet UTXOs are attached to this withdrawal");
+
+      const node = await rpc.verifyMainnet();
+      if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
+      for (const utxo of reservedUtxos) {
+        const stillUnspent = await rpc.verifyOutpointUnspent(utxo.txid, Number(utxo.output_index));
+        if (stillUnspent !== true) throw new Error("a reserved reserve UTXO is no longer unspent on Bitcoin Mainnet");
+      }
 
       const signed = await signer.signPsbt({
         network: "bitcoin-mainnet",
