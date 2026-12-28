@@ -274,7 +274,7 @@ export async function handleAccountRequest(req) {
       const body = await readJson(req);
       if (body.error) return json({ error:body.error },400);
       if (!/^[0-9a-f-]{36}$/i.test(body.requestId || "") || !/^[0-9a-f-]{36}$/i.test(body.quoteId || "")) return json({ error:"invalid reservation identifiers" },400);
-      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='bitcoin-mainnet'`;
+      const [owned] = await client`SELECT id FROM multichain_withdrawal_requests WHERE id=${body.requestId}::uuid AND user_id=${user.id} AND network_id='bitcoin-mainnet' AND asset_id='btc-native'`;
       if (!owned) return json({ error:"withdrawal request not found" },404);
       const allowed = ["requestId","quoteId","destination","amountSats","feeSats","totalInputSats","feeRateSatVbyte","estimatedVbytes","quoteExpiresAt","selectedOutpoints"];
       if (Object.keys(body).some(k => !allowed.includes(k))) return json({ error:"unexpected reservation fields" },400);
