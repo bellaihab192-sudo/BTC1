@@ -39,7 +39,11 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
       });
       if (!response || !response.ok) throw new Error(`Bitcoin Core RPC HTTP failure (${response?.status ?? "no response"})`);
       const payload = await response.json();
-      if (!payload || payload.error) throw new Error(`Bitcoin Core RPC method failed: ${payload?.error?.code ?? "unknown"}`);
+      if (!payload || payload.error) {
+        const error = new Error(`Bitcoin Core RPC method failed: ${payload?.error?.code ?? "unknown"}`);
+        error.rpcCode = payload?.error?.code ?? null;
+        throw error;
+      }
       return payload.result;
     } catch (error) {
       if (error?.name === "AbortError") throw new Error("Bitcoin Core RPC request timed out");
@@ -70,6 +74,27 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
         scriptPubKeyHex: String(result.scriptPubKey.hex).toLowerCase(),
         confirmations: result.confirmations,
       });
+    },
+    async sendRawTransaction(rawTxHex) {
+      if (typeof rawTxHex !== "string" || rawTxHex.length % 2 !== 0 || !/^(?:[0-9a-f]{2})+$/i.test(rawTxHex)) {
+        throw new Error("invalid signed transaction hex");
+      }
+      const txid = await call("sendrawtransaction", [rawTxHex]);
+      if (typeof txid !== "string" || !/^[0-9a-f]{64}$/.test(txid)) {
+        throw new Error("Bitcoin Core returned an invalid broadcast TXID");
+      }
+      return txid;
+    },
+    async getRawTransaction(txid) {
+      if (typeof txid !== "string" || !/^[0-9a-f]{64}$/.test(txid)) {
+        throw new Error("invalid Bitcoin Mainnet transaction ID");
+      }
+      const result = await call("getrawtransaction", [txid, true]);
+      if (!result || result.txid !== txid || typeof result.hex !== "string" ||
+          result.hex.length % 2 !== 0 || !/^(?:[0-9a-f]{2})+$/i.test(result.hex)) {
+        throw new Error("Bitcoin Core returned an invalid raw transaction lookup");
+      }
+      return Object.freeze({ txid: result.txid, rawTxHex: result.hex.toLowerCase() });
     },
     async testMempoolAccept(rawTxHex) {
       if (typeof rawTxHex !== "string" || rawTxHex.length % 2 !== 0 || !/^(?:[0-9a-f]{2})+$/i.test(rawTxHex)) {
