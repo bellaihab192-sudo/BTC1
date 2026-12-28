@@ -17,7 +17,7 @@ describe("withdrawal worker policy", () => {
       id: "bitcoin-mainnet",
       family: "bitcoin",
       chain_id: "mainnet",
-      native_asset_id: "bitcoin-mainnet",
+      native_asset_id: "btc-native",
       confirmations_required: 6,
       withdrawal_enabled: false,
       bridge_enabled: false
@@ -26,7 +26,7 @@ describe("withdrawal worker policy", () => {
       id: "bitcoin-mainnet",
       family: "bitcoin",
       chain_id: "mainnet",
-      native_asset_id: "bitcoin-mainnet",
+      native_asset_id: "btc-native",
       confirmations_required: 6,
       withdrawal_enabled: true,
       bridge_enabled: false
@@ -35,7 +35,7 @@ describe("withdrawal worker policy", () => {
       id: "testnet",
       family: "bitcoin",
       chain_id: "testnet",
-      native_asset_id: "bitcoin-mainnet",
+      native_asset_id: "btc-native",
       confirmations_required: 6,
       withdrawal_enabled: false,
       bridge_enabled: false
@@ -45,17 +45,17 @@ describe("withdrawal worker policy", () => {
   test("allows only approved Bitcoin Mainnet withdrawals into the read-only queue", () => {
     expect(isMainnetApprovedWithdrawal({
       network_id: "bitcoin-mainnet",
-      asset_id: "bitcoin-mainnet",
+      asset_id: "btc-native",
       status: "approved"
     })).toBe(true);
     expect(isMainnetApprovedWithdrawal({
       network_id: "testnet",
-      asset_id: "bitcoin-mainnet",
+      asset_id: "btc-native",
       status: "approved"
     })).toBe(false);
     expect(isMainnetApprovedWithdrawal({
       network_id: "bitcoin-mainnet",
-      asset_id: "bitcoin-mainnet",
+      asset_id: "btc-native",
       status: "requested"
     })).toBe(false);
   });
