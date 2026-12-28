@@ -281,7 +281,7 @@ BEGIN
            block_height = NULL, last_observed_at = now(), updated_at = now()
      WHERE withdrawal_id = e.withdrawal_id;
     UPDATE multichain_withdrawal_requests
-       SET status = 'broadcast', confirmed_at = NULL, updated_at = now()
+       SET status = 'reorged', confirmed_at = NULL, updated_at = now()
      WHERE id = e.withdrawal_id AND status IN ('broadcast','confirming','confirmed','reorged');
     UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
        SET status = 'reorged', updated_at = now()
