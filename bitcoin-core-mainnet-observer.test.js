@@ -28,7 +28,8 @@ describe("Bitcoin Core Mainnet read-only observer", () => {
       getblockchaininfo: { chain: "main" },
       getblockhash: BITCOIN_MAINNET_GENESIS,
       getblockcount: 900000,
-      getmempoolinfo: { size: 12 }
+      getmempoolinfo: { size: 12 },
+      getindexinfo: { txindex: { synced: true } }
     });
     const observer = createBitcoinCoreMainnetObserver({
       url: "http://127.0.0.1:8332/",
@@ -43,7 +44,7 @@ describe("Bitcoin Core Mainnet read-only observer", () => {
     expect(state.signingEnabled).toBe(false);
     expect(state.broadcastEnabled).toBe(false);
     expect(mock.calls.map(call => call.method)).toEqual([
-      "getblockchaininfo", "getblockhash", "getblockcount", "getmempoolinfo"
+      "getblockchaininfo", "getblockhash", "getblockcount", "getmempoolinfo", "getindexinfo"
     ]);
   });
 
@@ -207,5 +208,23 @@ describe("Bitcoin Core TXID inspection", () => {
     });
     await expect(observer.inspectTransaction("not-a-txid"))
       .rejects.toMatchObject({ code: "INVALID_TXID" });
+  });
+});
+
+describe("Bitcoin Core txindex readiness", () => {
+  test("does not report observer ready until txindex is synchronized", async () => {
+    const mock = mockFetch({
+      getblockchaininfo: { chain: "main" },
+      getblockhash: BITCOIN_MAINNET_GENESIS,
+      getblockcount: 900000,
+      getmempoolinfo: { size: 0 },
+      getindexinfo: { txindex: { synced: false } }
+    });
+    const observer = createBitcoinCoreMainnetObserver({
+      url: "http://127.0.0.1:8332", username: "u", password: "p",
+      fetchImpl: mock.fetchImpl
+    });
+    await expect(observer.inspectMainnet())
+      .rejects.toMatchObject({ code: "TXINDEX_NOT_READY" });
   });
 });
