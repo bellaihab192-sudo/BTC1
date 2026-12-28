@@ -210,6 +210,7 @@ export function createBitcoinMainnetWithdrawalSigningStage({
 
       const node = await rpc.verifyMainnet();
       if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
+      const verifiedLiveUtxos = [];
       for (const utxo of reservedUtxos) {
         const live = await rpc.getTxOut(utxo.txid, Number(utxo.output_index));
         if (!live || live.spent !== false ||
@@ -218,12 +219,22 @@ export function createBitcoinMainnetWithdrawalSigningStage({
             Number(live.confirmations) < 6) {
           throw new Error("Bitcoin Core gettxout does not confirm the exact reserved UTXO amount, script, maturity, and unspent state");
         }
+        verifiedLiveUtxos.push(Object.freeze({
+          txid: utxo.txid,
+          outputIndex: Number(utxo.output_index),
+          valueSatoshis: String(live.valueSatoshis),
+          scriptPubKeyHex: String(live.scriptPubKeyHex).toLowerCase(),
+          confirmations: Number(live.confirmations),
+        }));
       }
 
       const signed = await signer.signPsbt({
         network: "bitcoin-mainnet",
         withdrawal: Object.freeze({ ...withdrawal }),
         reservedUtxos: reservedUtxos.map((u) => Object.freeze({ ...u })),
+        verifiedLiveUtxos,
+        treasuryAddresses: Object.freeze([...treasuryAddresses]),
+        maxFeeSatoshis: String(withdrawal.fee_base_units),
       });
       const validated = validateSignedBitcoinMainnetWithdrawal({
         rawTxHex: signed?.rawTxHex,
