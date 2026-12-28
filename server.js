@@ -4,7 +4,7 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
-import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserBitcoinMainnetWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
@@ -658,6 +658,30 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let body;
+          try { body = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          if (body?.network !== "bitcoin-mainnet" || (body?.asset && body.asset !== "BTC"))
+            return fail("only Bitcoin Mainnet BTC withdrawals are accepted",400);
+          let destination;
+          try { destination = inspectBitcoinMainnetAddress(body?.destinationAddress); }
+          catch { return fail("destination must be a valid Bitcoin Mainnet address",400); }
+          const withdrawal = await createUserBitcoinMainnetWithdrawal({
+            userId:auth.user.id,
+            destinationAddress:destination.address,
+            amountBtc:body?.amount,
+            idempotencyKey:req.headers.get("idempotency-key") || ""
+          });
+          return Response.json({withdrawal,approvalRequired:true,broadcast:false,
+            message:"Request recorded only. Balance/UTXO locking, signing and broadcast occur only after an authorized approval worker."},
+            {status:withdrawal.replayed?200:201,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
