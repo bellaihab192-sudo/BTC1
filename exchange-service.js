@@ -542,7 +542,7 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
         d.created_at AS "createdAt"
       FROM user_deposit_addresses d
       JOIN exchange_networks n ON n.id=d.network_id
-      WHERE d.user_id=${userId} AND d.asset_id='bitcoin-mainnet'
+      WHERE d.user_id=${userId} AND d.asset_id='btc-native'
         AND d.network_id='bitcoin-mainnet' AND d.status='active'
         AND d.script_pub_key IS NOT NULL
       LIMIT 1
@@ -554,7 +554,7 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
       SELECT a.id AS asset_id, a.decimals, n.confirmations_required, n.deposit_enabled
       FROM exchange_assets a
       JOIN exchange_networks n ON n.native_asset_id=a.id
-      WHERE a.id='bitcoin-mainnet' AND n.id='bitcoin-mainnet'
+      WHERE a.id='btc-native' AND n.id='bitcoin-mainnet'
         AND n.family='bitcoin' AND n.chain_id='mainnet' AND a.decimals=8
       LIMIT 1
     `;
@@ -564,7 +564,7 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
 
     await tx`
       UPDATE user_deposit_addresses SET status='quarantined'
-      WHERE user_id=${userId} AND asset_id='bitcoin-mainnet'
+      WHERE user_id=${userId} AND asset_id='btc-native'
         AND network_id='bitcoin-mainnet' AND status='active'
         AND script_pub_key IS NULL
     `;
@@ -585,7 +585,7 @@ export async function createUserBitcoinMainnetDepositAddress(userId) {
       INSERT INTO user_deposit_addresses
         (user_id, asset_id, network_id, address, script_pub_key, derivation_index, status)
       VALUES
-        (${userId}, 'bitcoin-mainnet', 'bitcoin-mainnet', ${derived.address},
+        (${userId}, 'btc-native', 'bitcoin-mainnet', ${derived.address},
          ${derived.scriptPubKey}, ${derivationIndex}, 'active')
       RETURNING id::text AS id, address, derivation_index::text AS "derivationIndex",
         created_at AS "createdAt"
