@@ -51,6 +51,7 @@ try {
     new URL("../migrations/028_mainnet_withdrawal_reservation_lifecycle.sql", import.meta.url),
     new URL("../migrations/029_freeze_reserved_mainnet_withdrawal_terms.sql", import.meta.url),
     new URL("../migrations/030_mainnet_withdrawal_chain_tracking.sql", import.meta.url),
+    new URL("../migrations/031_mainnet_withdrawal_unknown_state.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
