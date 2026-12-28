@@ -117,6 +117,8 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
         WHERE a.owner_user_id=${userId} AND a.asset_id='btc-native'
           AND a.account_type='user_available'`;
       expect(BigInt(creditedBalance[0].balance)).toBe(12345n);
+      const [creditedAccount] = await sql`SELECT asset_id FROM ledger_accounts WHERE owner_user_id=${userId} AND account_type='user_available'`;
+      expect(creditedAccount.asset_id).toBe('btc-native');
 
       // A transient observer "confirming" state on the same credited block
       // must not reverse a customer balance.
