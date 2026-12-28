@@ -1,23 +1,15 @@
-# Internal and external reserve ledger link (V1)
+# Internal and external reserve ledger link (superseded by exact parity V2)
 
-This change adds a durable reconciliation link between:
-- the independent BTC V31 reserve snapshot in `native_network_reserve_sync_runs`;
-- the external Bitcoin Core Mainnet UTXO snapshot in `bitcoin_mainnet_reserve_sync_runs`.
+The required accounting policy is ONE reserve balance. The V31 internal reserve ledger is a mirror of the external Bitcoin Core Mainnet reserve, not a second/additional pool.
 
-The ledgers remain separate. The read view returns internal and external balances as distinct columns and explicitly labels the policy `separate_ledgers_not_additive`. Never sum the two values or treat the V31 genesis reserve as an external Bitcoin UTXO.
+Mandatory invariant for every accepted snapshot:
+- internal_total_satoshis = external_total_satoshis
+- internal_spendable_satoshis = external_spendable_satoshis
 
-`reserve_ledger_reconciliations` stores the two exact source sync-run IDs, chain identities, block anchors, balances, and verification state. A reconciliation must be produced only from successful, fresh source snapshots after verifying the internal chain identity/genesis and external Bitcoin Mainnet identity.
+Never sum the two ledgers. The single canonical balance may be exposed only from a fresh, verified reconciliation where both equalities hold. A stale, missing, or discrepant snapshot must return no canonical verified balance and must block reserve-backed spending.
 
-`reserve_ledger_settlements` is the idempotent join between one posted internal ledger journal and one external Bitcoin transaction. The invariant is:
+Migration 026 created the reconciliation and settlement tables. Migration 027 adds an equality constraint to prevent a row marked verified from carrying unequal balances, and updates the status view to expose canonical reserve fields only when exact parity and freshness hold.
 
-`internal_debit_satoshis = external_output_satoshis + external_fee_satoshis`
+The source snapshots must be real successful sync runs. The V31 adapter's legacy V10 identity constants must be corrected using the authoritative V31 source and live node before any internal snapshot is trusted. The external balance must come from verified Bitcoin Core Mainnet UTXOs, not from the V31 genesis reserve number.
 
-The external transaction is not considered settled until it has at least six confirmations and a canonical block anchor. Unknown broadcast outcomes must remain `broadcast_unknown` and be reconciled by TXID/UTXO state before any retry or release.
-
-## Not activated by this schema
-
-This migration does not create a signer, reserve UTXO lock manager, worker, RPC broadcaster, or automatic ledger posting. It does not activate external withdrawals or change either reserve balance. Those runtime components must be implemented and tested separately before the UI may report a linked/verified reserve or permit spending.
-
-## Important prerequisite
-
-The existing V31 reserve sync adapter currently contains a legacy V10 identity constant. Do not accept or persist an internal snapshot as verified until its expected chain ID and genesis hash are updated from the authoritative V31 source and validated against the live node. The external Bitcoin Core reserve remains independently verified from Bitcoin Mainnet UTXOs.
+This is not a claim that balances are currently equal. No synthetic credits, minting, fund movement, signing, or broadcasting are performed by these migrations. External spending remains disabled until the source identity, UTXO reservation, signer, RPC broadcast, reorg recovery, idempotency, and six-confirmation settlement paths are implemented and tested.
