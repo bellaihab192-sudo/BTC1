@@ -39,8 +39,8 @@ async function recordPlatformDepositObservation(tx, observation) {
     FROM platform_deposit_addresses p
     JOIN exchange_networks n ON n.id=p.network_id
     JOIN exchange_assets a ON a.id=p.asset_id
-    WHERE p.network_id='bitcoin-mainnet' AND p.asset_id='bitcoin-mainnet'
-      AND p.status='active' AND n.id='bitcoin-mainnet' AND a.id='bitcoin-mainnet'
+    WHERE p.network_id='bitcoin-mainnet' AND p.asset_id='btc-native'
+      AND p.status='active' AND n.id='bitcoin-mainnet' AND a.id='btc-native'
       AND lower(p.script_pub_key)=lower(${observation.script_pub_key})
     LIMIT 1
     FOR UPDATE OF p
@@ -91,7 +91,7 @@ async function ensureUserAvailableAccount(tx, userId) {
   `;
   const rows = await tx`
     SELECT id FROM ledger_accounts
-    WHERE owner_user_id=${userId} AND asset_id='bitcoin-mainnet'
+    WHERE owner_user_id=${userId} AND asset_id='btc-native'
       AND account_type='user_available'
     FOR UPDATE
   `;
@@ -107,7 +107,7 @@ async function ensureClearingAccount(tx) {
   `;
   const rows = await tx`
     SELECT id FROM ledger_accounts
-    WHERE owner_user_id IS NULL AND asset_id='bitcoin-mainnet'
+    WHERE owner_user_id IS NULL AND asset_id='btc-native'
       AND account_type='clearing'
     FOR UPDATE
   `;
@@ -231,9 +231,9 @@ export async function reconcileBitcoinMainnetDepositsOnce() {
         FROM user_deposit_addresses a
         JOIN exchange_networks n ON n.id=a.network_id
         JOIN exchange_assets x ON x.id=a.asset_id
-        WHERE a.network_id='bitcoin-mainnet' AND a.asset_id='bitcoin-mainnet'
+        WHERE a.network_id='bitcoin-mainnet' AND a.asset_id='btc-native'
           AND a.status='active' AND lower(a.script_pub_key)=lower(${observation.script_pub_key || ""})
-          AND n.id='bitcoin-mainnet' AND x.id='bitcoin-mainnet'
+          AND n.id='bitcoin-mainnet' AND x.id='btc-native'
         LIMIT 1
         FOR UPDATE OF a
       `;
