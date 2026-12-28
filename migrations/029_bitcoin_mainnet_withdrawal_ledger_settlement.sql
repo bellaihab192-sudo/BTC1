@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION record_bitcoin_mainnet_withdrawal_fee(
   p_actual_fee_satoshis numeric
 ) RETURNS void
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   w multichain_withdrawal_requests%ROWTYPE;
   e bitcoin_mainnet_withdrawal_executions%ROWTYPE;
@@ -40,7 +40,7 @@ BEGIN
      SET actual_fee_satoshis=p_actual_fee_satoshis, updated_at=now()
    WHERE withdrawal_id=p_withdrawal_id;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION settle_bitcoin_mainnet_withdrawal(
   p_withdrawal_id uuid,
