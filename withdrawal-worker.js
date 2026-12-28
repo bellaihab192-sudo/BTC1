@@ -134,13 +134,15 @@ Bun.serve({
         const client = database();
         const [request] = await client`
           SELECT w.id::text, w.destination_address, w.amount_base_units::text,
-                 w.fee_base_units::text, w.status, r.status AS reservation_status
+                 w.fee_base_units::text, w.status, e.status AS execution_status
             FROM multichain_withdrawal_requests w
-            JOIN mainnet_withdrawal_reservations r ON r.withdrawal_request_id=w.id
+            JOIN bitcoin_mainnet_withdrawal_executions e ON e.withdrawal_id=w.id
+            AND e.status='approved'
+            JOIN bitcoin_mainnet_withdrawal_utxo_reservations r ON r.withdrawal_id=w.id AND r.status='reserved'
            WHERE w.id=${body.requestId}::uuid AND w.network_id='bitcoin-mainnet'
-             AND w.asset_id='bitcoin-mainnet'
+             AND w.asset_id='btc-native'
         `;
-        if (!request || request.status !== "approved" || request.reservation_status !== "held" || request.destination_address !== body.destination || request.amount_base_units !== body.amountSats) {
+        if (!request || request.status !== "approved" || request.execution_status !== "approved" || request.destination_address !== body.destination || request.amount_base_units !== body.amountSats) {
           throw new Error("approved withdrawal and held user balance reservation do not match quote");
         }
         const amountSats = body.amountSats;
@@ -149,7 +151,17 @@ Bun.serve({
         }
         const rpc = createBitcoinMainnetRpc({ env: Bun.env });
         const fee = await rpc.estimateFee(6);
-        const utxos = await rpc.listTreasuryUtxos(1);
+        const [reservedInputs] = await client`
+          SELECT txid, output_index, amount_satoshis::text
+            FROM bitcoin_mainnet_withdrawal_utxo_reservations
+           WHERE withdrawal_id=${body.requestId}::uuid AND status='reserved'
+           ORDER BY txid, output_index
+        `;
+        if (!reservedInputs.length) throw new Error("atomic approval has no reserved Bitcoin Mainnet inputs");
+        const reservedOutpoints = new Map(reservedInputs.map(x => [x.txid + ":" + Number(x.output_index), x.amount_satoshis]));
+        const liveUtxos = await rpc.listTreasuryUtxos(1);
+        const utxos = liveUtxos.filter(x => reservedOutpoints.get(x.txid + ":" + x.vout) === x.satoshis);
+        if (utxos.length !== reservedInputs.length) throw new Error("database-reserved inputs do not match live unspent Bitcoin Core outputs");
         const allowlist = JSON.parse(Bun.env.BITCOIN_MAINNET_TREASURY_ADDRESSES || "[]");
         if (!allowlist.length) throw new Error("Bitcoin Mainnet treasury change address is not configured");
         const changeScript = btcAddress.toOutputScript(allowlist[0], btcNetworks.bitcoin).toString("hex");
