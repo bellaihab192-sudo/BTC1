@@ -2,6 +2,7 @@ import { handleAccountRequest, authenticateAccountRequest } from "./account-api.
 import { isSameOriginBroadcastRequest } from "./bitcoin-mainnet-broadcast-auth.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
+import { startBitcoinMainnetWithdrawalSignerWorker } from "./bitcoin-mainnet-withdrawal-signer-worker.js";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserBitcoinMainnetWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
@@ -223,6 +224,10 @@ async function proxy(req, path) {
   } finally {
     if (isMiningStart) miningInProgress = false;
   }
+}
+
+if (Bun.env.BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED === "true") {
+  startBitcoinMainnetWithdrawalSignerWorker();
 }
 
 Bun.serve({
