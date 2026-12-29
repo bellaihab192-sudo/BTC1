@@ -24,8 +24,9 @@ describe("official wallet Bitcoin Mainnet withdrawal UI", () => {
     expect(wallet).not.toContain("$('bitcoinBroadcast').onclick");
   });
 
-  test("clearly identifies that the current request API is not yet wired to the new signer queue", () => {
-    expect(wallet).toContain("لم يُربط بعد بطابور عامل التوقيع الجديد");
-    expect(wallet).toContain("لم يتم البث ولم يُنشأ TXID");
+  test("explains the reviewer approval boundary and keeps browser signing disabled", () => {
+    expect(wallet).toContain("ينتظر مراجعة وموافقة مشغّل مخوّل");
+    expect(wallet).toContain("لا يوقّع المتصفح المعاملة ولا يبثها");
+    expect(wallet).toContain("لم يُحجز الرصيد ولم تُوقّع أو تُبث المعاملة");
   });
 });
