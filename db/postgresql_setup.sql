@@ -64,6 +64,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql
 \ir ../migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql
 \ir ../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql
+\ir ../migrations/034_bitcoin_mainnet_unified_official_reserve.sql
 
 DO $$
 BEGIN
