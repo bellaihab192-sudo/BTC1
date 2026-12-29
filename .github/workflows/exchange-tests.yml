@@ -29,6 +29,8 @@ on:
       - "tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql"
       - "migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
       - "tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql"
+      - "bitcoin-mainnet-withdrawal-signer-worker.js"
+      - "bitcoin-mainnet-withdrawal-signer-worker.test.js"
       - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
