@@ -6,6 +6,7 @@
     "start": "bun run db/migrate.js && bun run server.js",
     "test": "bun test",
     "start:native-deposit-observer": "bun run native-btc-deposit-observer-worker.js",
+    "start:bitcoin-mainnet-withdrawal-signer": "bun run bitcoin-mainnet-withdrawal-signer-worker.js",
     "verify:bnb-inventory": "bun run scripts/verify-bnb-mainnet-inventory.js"
   },
   "dependencies": {
