@@ -55,6 +55,7 @@ try {
     new URL("../migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql", import.meta.url),
     new URL("../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql", import.meta.url),
     new URL("../migrations/034_bitcoin_mainnet_unified_official_reserve.sql", import.meta.url),
+    new URL("../migrations/035_bitcoin_mainnet_wallet_identity_migration.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -79,6 +80,9 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NOT NULL AS bitcoin_mainnet_withdrawal_broadcast_jobs,
       to_regclass('public.bitcoin_mainnet_unified_reserve_policy') IS NOT NULL AS bitcoin_mainnet_unified_reserve_policy,
       to_regclass('public.bitcoin_mainnet_unified_reserve_reconciliation') IS NOT NULL AS bitcoin_mainnet_unified_reserve_reconciliation,
+      to_regclass('public.bitcoin_mainnet_wallet_identities') IS NOT NULL AS bitcoin_mainnet_wallet_identities,
+      to_regclass('public.bitcoin_mainnet_wallet_address_migrations') IS NOT NULL AS bitcoin_mainnet_wallet_address_migrations,
+      to_regprocedure('public.complete_bitcoin_mainnet_identity_switch(uuid)') IS NOT NULL AS bitcoin_mainnet_identity_switch,
       to_regclass('public.bitcoin_mainnet_wallet_identities') IS NOT NULL AS bitcoin_mainnet_wallet_identities,
       to_regclass('public.bitcoin_mainnet_wallet_address_migrations') IS NOT NULL AS bitcoin_mainnet_wallet_address_migrations,
       to_regprocedure('public.complete_bitcoin_mainnet_identity_switch(uuid)') IS NOT NULL AS bitcoin_mainnet_identity_switch,
