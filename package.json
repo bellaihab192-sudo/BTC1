@@ -7,6 +7,8 @@
     "test": "bun test",
     "start:native-deposit-observer": "bun run native-btc-deposit-observer-worker.js",
     "start:bitcoin-mainnet-withdrawal-signer": "bun run bitcoin-mainnet-withdrawal-signer-worker.js",
+    "start:bitcoin-mainnet-withdrawal-broadcaster": "bun run bitcoin-mainnet-withdrawal-broadcast-runner.js",
+    "start:bitcoin-mainnet-withdrawal-observer": "bun run bitcoin-mainnet-withdrawal-observer-runner.js",
     "verify:bnb-inventory": "bun run scripts/verify-bnb-mainnet-inventory.js"
   },
   "dependencies": {
