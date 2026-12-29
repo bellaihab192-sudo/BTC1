@@ -34,7 +34,7 @@ describe("Bitcoin Mainnet broadcast queue processor",()=>{
     expect(await h.process()).toBe(true);
     const update=h.calls.find(x=>x.query?.includes("UPDATE bitcoin_mainnet_withdrawal_broadcast_jobs"));
     expect(update.query).toContain("status=");
-    expect(update.values).toContain("bitcoin_mainnet_broadcast_or_recovery_failed");
+    expect(update.query).toContain("'bitcoin_mainnet_broadcast_or_recovery_failed'");
     expect(update.query).not.toContain("private RPC details");
   });
   it("does not invoke broadcast when no signed job is available",async()=>{
@@ -46,6 +46,6 @@ describe("Bitcoin Mainnet broadcast queue processor",()=>{
     const h=harness({broadcastResult:{txid:"bad",broadcast:false}});
     expect(await h.process()).toBe(true);
     const update=h.calls.find(x=>x.query?.includes("UPDATE bitcoin_mainnet_withdrawal_broadcast_jobs"));
-    expect(update.values).toContain("bitcoin_mainnet_broadcast_or_recovery_failed");
+    expect(update.query).toContain("'bitcoin_mainnet_broadcast_or_recovery_failed'");
   });
 });
