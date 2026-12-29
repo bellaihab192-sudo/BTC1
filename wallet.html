@@ -271,8 +271,8 @@ async function createMainnetWithdrawal(){
   const destinationAddress=$('mainnetWithdrawalAddress').value.trim();
   const amount=$('mainnetWithdrawalAmount').value.trim();
   if(!destinationAddress)throw Error('أدخل عنوان Bitcoin Mainnet للمستلم.');
-  if(!/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(amount)||!/[1-9]/.test(amount))throw Error('أدخل مبلغ BTC موجباً وبحد أقصى 8 منازل عشرية.');
-  if(!confirm('تأكيد إنشاء طلب سحب Bitcoin Mainnet؟\\nالمستلم: '+destinationAddress+'\\nالمبلغ: '+amount+' BTC\\nلن يتم البث الآن؛ سيخضع الطلب للموافقة والحجز.'))return;
+  if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(amount)||!/[1-9]/.test(amount))throw Error('أدخل مبلغ BTC موجباً وبحد أقصى 8 منازل عشرية.');
+  if(!confirm('تأكيد إنشاء طلب سحب Bitcoin Mainnet؟\nالمستلم: '+destinationAddress+'\nالمبلغ: '+amount+' BTC\nلن يتم البث الآن؛ سيخضع الطلب للموافقة والحجز.'))return;
   const idempotencyKey=(crypto.randomUUID?crypto.randomUUID():('btc-'+Date.now()+'-'+Math.random().toString(16).slice(2)));
   const response=await fetch('/api/v1/exchange/withdrawals',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','idempotency-key':idempotencyKey,accept:'application/json'},body:JSON.stringify({network:'bitcoin-mainnet',asset:'BTC',destinationAddress,amount})});
   const data=await response.json().catch(()=>({}));
