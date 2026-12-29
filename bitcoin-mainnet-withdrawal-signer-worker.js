@@ -24,7 +24,7 @@ function requiredConfiguration() {
   if (!/^https?:\/\//i.test(nodeUrl)) throw new Error("BTC_NODE_URL must be an HTTP(S) Railway private service URL");
 }
 
-function validateSignerResult(payload, expectedInputs, maxFeeSats) {
+export function validateSignerResult(payload, expectedInputs, maxFeeSats) {
   if (!payload || payload.network !== "bitcoin-mainnet" || payload.signed !== true || payload.broadcast !== false) {
     throw new Error("signer returned an unexpected network or broadcast state");
   }
@@ -193,3 +193,5 @@ export async function stopBitcoinMainnetWithdrawalSignerWorker() {
   stopped = true;
   if (sql) await sql.end({timeout:5});
 }
+
+if (import.meta.main) startBitcoinMainnetWithdrawalSignerWorker();
