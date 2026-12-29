@@ -65,6 +65,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql
 \ir ../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql
 \ir ../migrations/034_bitcoin_mainnet_unified_official_reserve.sql
+\ir ../migrations/035_bitcoin_mainnet_wallet_identity_migration.sql
 
 DO $$
 BEGIN
@@ -97,6 +98,9 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NULL
      OR to_regclass('public.bitcoin_mainnet_unified_reserve_policy') IS NULL
      OR to_regclass('public.bitcoin_mainnet_unified_reserve_reconciliation') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_wallet_identities') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_wallet_address_migrations') IS NULL
+     OR to_regprocedure('public.complete_bitcoin_mainnet_identity_switch(uuid)') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
      OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NULL
