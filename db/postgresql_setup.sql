@@ -53,6 +53,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
 \ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
 \ir ../migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql
+\ir ../migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql
 
 DO $$
 BEGIN
