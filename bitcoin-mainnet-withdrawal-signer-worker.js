@@ -166,7 +166,6 @@ async function processOne() {
 
     // Persist raw bytes and locally decoded TXID only after independently checking
     // every input, destination amount, change allowlist, and actual network fee.
-    // The transaction is still NOT broadcast.
     // The transaction is still NOT broadcast. Queue and execution state commit together.
     await sql.begin(async tx => {
       await tx`SELECT public.persist_bitcoin_mainnet_signed_withdrawal(
