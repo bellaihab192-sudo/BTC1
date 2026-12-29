@@ -130,8 +130,8 @@ BEGIN
      AND network_id='bitcoin-mainnet' AND status='active';
 
   INSERT INTO user_deposit_addresses
-    (user_id, asset_id, network_id, address, status)
-  VALUES (m.user_id, 'btc-native', 'bitcoin-mainnet', i.address, 'active')
+    (user_id, asset_id, network_id, address, script_pub_key, status)
+  VALUES (m.user_id, 'btc-native', 'bitcoin-mainnet', i.address, lower(i.script_pub_key), 'active')
   RETURNING id INTO new_address_id;
 
   UPDATE bitcoin_mainnet_wallet_identities
