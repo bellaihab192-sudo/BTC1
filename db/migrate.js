@@ -52,6 +52,7 @@ try {
     new URL("../migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql", import.meta.url),
     new URL("../migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql", import.meta.url),
     new URL("../migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql", import.meta.url),
+    new URL("../migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
