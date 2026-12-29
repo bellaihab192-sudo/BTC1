@@ -45,7 +45,7 @@ export function validateSignerResult(payload, expectedInputs, maxFeeSats) {
   if (actual.length !== expected.length || actual.some((x,i) => x !== expected[i])) {
     throw new Error("signer input set differs from the database-reserved outpoints");
   }
-  return {txid:payload.txid,rawTxHex:payload.raw_tx_hex};
+  return {txid:payload.txid,rawTxHex:payload.raw_tx_hex,feeSats:String(fee)};
 }
 
 async function retryOrBlock(job, errorCode) {
@@ -146,6 +146,9 @@ async function processOne() {
     await sql.begin(async tx => {
       await tx`SELECT public.persist_bitcoin_mainnet_signed_withdrawal(
         ${job.withdrawal_id}::uuid,${signed.rawTxHex},${signed.txid}
+      )`;
+      await tx`SELECT public.record_bitcoin_mainnet_withdrawal_fee(
+        ${job.withdrawal_id}::uuid,${signed.feeSats}::numeric
       )`;
       const updated = await tx`
         UPDATE bitcoin_mainnet_withdrawal_jobs
