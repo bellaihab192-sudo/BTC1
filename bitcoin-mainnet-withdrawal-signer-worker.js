@@ -21,7 +21,9 @@ function requiredConfiguration() {
   if (!/^[1-9][0-9]{0,5}$/.test(feeRateText)) {
     throw new Error("BITCOIN_MAINNET_WITHDRAWAL_FEE_RATE_SAT_VBYTE must be a positive integer");
   }
-  if (!/^https?:\/\//i.test(signerUrl)) throw new Error("BITCOIN_MAINNET_SIGNER_URL must be an HTTP(S) isolated signer service URL");
+  const signerEndpoint = new URL(signerUrl);
+  const privateSignerHost = ["localhost", "127.0.0.1", "::1"].includes(signerEndpoint.hostname) || signerEndpoint.hostname.endsWith(".railway.internal");
+  if (signerEndpoint.protocol !== "https:" && !privateSignerHost) throw new Error("BITCOIN_MAINNET_SIGNER_URL must use HTTPS or private Railway networking");
 }
 
 export function validateSignerResult(payload, expectedInputs, maxFeeSats) {
