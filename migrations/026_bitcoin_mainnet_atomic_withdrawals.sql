@@ -116,7 +116,7 @@ BEGIN
       FROM bitcoin_mainnet_reserve_utxos r
      WHERE r.status = 'confirmed_unspent'
        AND r.proof_verified = true
-       AND r.confirmations >= 1
+       AND r.confirmations >= 6
        AND r.spent_by_txid IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM bitcoin_mainnet_withdrawal_utxo_reservations x
@@ -274,20 +274,20 @@ BEGIN
     FROM exchange_networks WHERE id = w.network_id;
   IF required_conf IS NULL THEN RAISE EXCEPTION 'Bitcoin Mainnet confirmation policy is missing'; END IF;
 
-  IF NOT p_canonical OR p_confirmations = 0 THEN
+  IF NOT p_canonical THEN
     new_state := 'reorged';
     UPDATE bitcoin_mainnet_withdrawal_executions
        SET status = 'reorged', confirmations = 0, block_hash = NULL,
            block_height = NULL, last_observed_at = now(), updated_at = now()
      WHERE withdrawal_id = e.withdrawal_id;
     UPDATE multichain_withdrawal_requests
-       SET status = 'broadcast', confirmed_at = NULL, updated_at = now()
-     WHERE id = e.withdrawal_id AND status = 'confirmed';
+       SET status = 'reorged', confirmed_at = NULL, updated_at = now()
+     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirming','confirmed','reorged');
     UPDATE bitcoin_mainnet_withdrawal_utxo_reservations
        SET status = 'reorged', updated_at = now()
      WHERE withdrawal_id = e.withdrawal_id AND status = 'spent';
   ELSE
-    new_state := CASE WHEN p_confirmations >= required_conf THEN 'confirmed' ELSE 'confirming' END;
+    new_state := CASE WHEN p_confirmations >= required_conf THEN 'confirmed' WHEN p_confirmations > 0 THEN 'confirming' ELSE 'broadcast' END;
     UPDATE bitcoin_mainnet_withdrawal_executions
        SET status = new_state, confirmations = p_confirmations,
            block_hash = p_block_hash, block_height = p_block_height,
@@ -296,7 +296,7 @@ BEGIN
     UPDATE multichain_withdrawal_requests
        SET status = new_state, confirmed_at = CASE WHEN new_state='confirmed' THEN now() ELSE NULL END,
            updated_at = now()
-     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirmed');
+     WHERE id = e.withdrawal_id AND status IN ('broadcast','confirming','confirmed','reorged');
   END IF;
   INSERT INTO custody_audit_events(subject_type, subject_id, action, outcome, details)
   VALUES ('withdrawal', e.withdrawal_id::text, 'bitcoin_mainnet_confirmation_observation',

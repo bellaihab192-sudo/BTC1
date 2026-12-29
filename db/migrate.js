@@ -49,6 +49,11 @@ try {
     new URL("../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql", import.meta.url),
     new URL("../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql", import.meta.url),
     new URL("../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql", import.meta.url),
+    new URL("../migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql", import.meta.url),
+    new URL("../migrations/030_bitcoin_mainnet_withdrawal_job_queue.sql", import.meta.url),
+    new URL("../migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql", import.meta.url),
+    new URL("../migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql", import.meta.url),
+    new URL("../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -69,6 +74,18 @@ try {
       to_regclass('public.multichain_withdrawal_requests') IS NOT NULL AS multichain_withdrawals,
       to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NOT NULL AS bitcoin_withdrawal_executions,
+      to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_mainnet_withdrawal_jobs,
+      to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NOT NULL AS bitcoin_mainnet_withdrawal_broadcast_jobs,
+      to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_broadcast_job_claim,
+      to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NOT NULL AS bitcoin_mainnet_broadcast_enqueue,
+      to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NOT NULL AS bitcoin_mainnet_withdrawal_approval,
+      to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_withdrawal_job_claim,
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid='public.bitcoin_mainnet_withdrawal_jobs'::regclass
+          AND conname='bitcoin_mainnet_withdrawal_jobs_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%signed%'
+      ) AS bitcoin_mainnet_withdrawal_signed_queue_state,
       to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NOT NULL AS bitcoin_withdrawal_utxo_maturity_guard,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,

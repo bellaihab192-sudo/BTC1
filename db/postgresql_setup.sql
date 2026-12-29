@@ -45,13 +45,25 @@ WHERE NOT EXISTS (
 \ir ../migrations/012_link_btc_payouts_to_mining_rewards.sql
 \ir ../migrations/013_network_mining_conversion_policy.sql
 \ir ../migrations/014_bitcoin_mainnet_reserve_utxos.sql
+\ir ../migrations/014a_native_network_reserve_addresses.sql
 \ir ../migrations/015_native_network_reserve_sync.sql
 \ir ../migrations/016_dex_native_reserve_backing.sql
 \ir ../migrations/017_amm_pools_and_swaps.sql
 \ir ../migrations/018_require_launched_mainnet_for_reserve.sql
+\ir ../migrations/019_bnb_bin_pool_historical_index.sql
+\ir ../migrations/020_native_btc_amm_pair_catalog.sql
+\ir ../migrations/021_native_btc_to_bnb_deposit_settlement.sql
+\ir ../migrations/022_native_btc_deposit_address_proofs.sql
+\ir ../migrations/023_bnb_official_btc_token_precision.sql
+\ir ../migrations/024_wallet_based_account_login.sql
 \ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
 \ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
 \ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
+\ir ../migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql
+\ir ../migrations/030_bitcoin_mainnet_withdrawal_job_queue.sql
+\ir ../migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql
+\ir ../migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql
+\ir ../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql
 
 DO $$
 BEGIN
@@ -81,6 +93,18 @@ BEGIN
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
+     OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NULL
+     OR to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NULL
+     OR to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NULL
+     OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid='public.bitcoin_mainnet_withdrawal_jobs'::regclass
+         AND conname='bitcoin_mainnet_withdrawal_jobs_status_check'
+         AND pg_get_constraintdef(oid) LIKE '%signed%'
+     )
      OR to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
