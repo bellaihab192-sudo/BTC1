@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS bitcoin_mainnet_unified_reserve_policy (
 -- address/script and control are verified; no address is guessed or invented.
 INSERT INTO bitcoin_mainnet_unified_reserve_policy
   (policy_key, native_network_id, native_reserve_address_id, accounting_mode)
-SELECT 'official-btc-mainnet', r.network_id, r.id, 'single_non_additive'
+SELECT 'official-btc-mainnet', 'bitcoin-mainnet', r.id, 'single_non_additive'
   FROM native_network_reserve_addresses r
  WHERE r.network_id = 'btc-native'
    AND r.address = 'btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d'
@@ -46,7 +46,8 @@ CREATE OR REPLACE VIEW bitcoin_mainnet_unified_reserve_reconciliation AS
 SELECT
   p.policy_key,
   p.accounting_mode,
-  nr.network_id AS native_network_id,
+  p.native_network_id AS native_network_id,
+  nr.network_id AS native_reserve_namespace,
   nr.address AS native_reserve_wallet,
   p.external_reserve_address_id,
   er.address AS external_bitcoin_reserve_address,
