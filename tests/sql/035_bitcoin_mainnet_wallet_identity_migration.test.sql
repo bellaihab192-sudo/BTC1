@@ -77,6 +77,12 @@ BEGIN
      WHERE id=v_migration AND status='identity_switched'
        AND identity_switched_at IS NOT NULL
   ) THEN RAISE EXCEPTION 'identity migration state was not persisted'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM wallet_links
+     WHERE user_id=v_user AND chain_key='bitcoin-mainnet'
+       AND address=v_new_address AND verified_at IS NOT NULL
+  ) THEN RAISE EXCEPTION 'new Bitcoin Mainnet wallet link was not persisted to the existing account'; END IF;
+
 
   -- Idempotent retry must return the same address row.
   IF complete_bitcoin_mainnet_identity_switch(v_migration) <> v_new_address_id THEN
