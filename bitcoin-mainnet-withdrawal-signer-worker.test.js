@@ -10,7 +10,7 @@ describe("Bitcoin Mainnet withdrawal signer worker validation", () => {
       network:"bitcoin-mainnet",signed:true,broadcast:false,txid,raw_tx_hex:raw,fee_sats:1200,
       reserved_inputs:[{txid:"b".repeat(64),vout:2}]
     },[{txid:"b".repeat(64),vout:2}],1500);
-    expect(result).toEqual({txid,rawTxHex:raw});
+    expect(result).toEqual({txid,rawTxHex:raw,feeSats:"1200"});
   });
 
   test("rejects any response that claims a broadcast occurred", () => {
