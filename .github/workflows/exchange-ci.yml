@@ -19,6 +19,15 @@ on:
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
       - "migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "migrations/030_bitcoin_mainnet_withdrawal_job_queue.sql"
+      - "migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql"
+      - "migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
+      - "tests/sql/030_bitcoin_mainnet_withdrawal_job_queue.test.sql"
+      - "tests/sql/031_bitcoin_mainnet_atomic_approval_enqueue.test.sql"
+      - "tests/sql/032_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql"
+      - "tests/sql/033_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql"
+      - "bitcoin-mainnet-withdrawal-signer-worker.js"
+      - "bitcoin-mainnet-withdrawal-signer-worker.test.js"
       - "db/migrate.js"
       - "db/postgresql_setup.sql"
       - "bitcoin-deposit-settlement.js"
@@ -59,7 +68,7 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test bitcoin-mainnet-rpc.test.js bitcoin-mainnet-withdrawal-observer.test.js bitcoin-mainnet-withdrawal-broadcast-worker.test.js bitcoin-mainnet-withdrawal-signing-stage.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test bitcoin-mainnet-withdrawal-signer-worker.test.js bitcoin-mainnet-rpc.test.js bitcoin-mainnet-withdrawal-observer.test.js bitcoin-mainnet-withdrawal-broadcast-worker.test.js bitcoin-mainnet-withdrawal-signing-stage.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bitcoin-mainnet-broadcast-auth.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -69,6 +78,7 @@ jobs:
           bun build ./bitcoin-mainnet-withdrawal-broadcast-worker.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-mainnet-withdrawal-observer.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-mainnet-withdrawal-signing-stage.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bitcoin-mainnet-withdrawal-signer-worker.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
@@ -121,6 +131,12 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Apply complete Bitcoin Mainnet PostgreSQL bootstrap
         run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify Bitcoin Mainnet withdrawal queue, approval and signed state
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/030_bitcoin_mainnet_withdrawal_job_queue.test.sql
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/031_bitcoin_mainnet_atomic_approval_enqueue.test.sql
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/032_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql
+          psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/033_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql
       - name: Verify withdrawal settlement and reorg reversal end to end
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 <<'SQL'
