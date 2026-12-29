@@ -666,7 +666,7 @@ Bun.serve({
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
         }
-        const approveWithdrawalMatch = url.pathname.match(/^\\/api\\/v1\\/admin\\/bitcoin-mainnet\\/withdrawals\\/([0-9a-f-]{36})\\/approve$/i);
+        const approveWithdrawalMatch = url.pathname.match(/^\/api\/v1\/admin\/bitcoin-mainnet\/withdrawals\/([0-9a-f-]{36})\/approve$/i);
         if (approveWithdrawalMatch && req.method === "POST") {
           if (!WITHDRAWAL_REVIEW_TOKEN || !WITHDRAWAL_REVIEWER_ID ||
               !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(WITHDRAWAL_REVIEWER_ID)) {
