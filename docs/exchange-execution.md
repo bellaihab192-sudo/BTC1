@@ -30,3 +30,29 @@ Only limit orders are accepted. Market orders, margin, derivatives, fees, deposi
 5. Run database-backed integration tests, backup/restore checks, load/concurrency tests, and security review before enabling production order entry.
 
 The GitHub Actions workflow applies both migrations on PostgreSQL 16 and runs the integration tests. CI does not create or configure a production database and does not deploy this branch to Railway.
+
+## Bitcoin Mainnet withdrawal approval API
+
+- `POST /api/v1/admin/bitcoin-mainnet/withdrawals/{withdrawal-uuid}/approve` is a reviewer-only endpoint.
+- It requires `x-withdrawal-review-token`, plus server-side `BITCOIN_MAINNET_WITHDRAWAL_REVIEW_TOKEN` and a fixed operator UUID in `BITCOIN_MAINNET_WITHDRAWAL_REVIEWER_ID`.
+- Optional JSON body: `{"reviewNote":"..."}`.
+- The endpoint invokes `approve_bitcoin_mainnet_withdrawal` in PostgreSQL. Approval, user available-to-locked ledger posting, verified reserve UTXO reservation, execution row, audit event and durable queue insertion happen in one transaction.
+- The endpoint does not sign or broadcast a transaction. The review token must be a high-entropy secret stored only in Railway service variables; never put it in browser code or commit it.
+- Keep `exchange_networks.withdrawal_enabled` and the BTC asset withdrawal flag disabled until the Bitcoin Core Mainnet signer/worker and custody readiness checks pass.
+
+## Bitcoin Mainnet sign-and-persist worker (no broadcast)
+
+The official app now includes `bitcoin-mainnet-withdrawal-signer-worker.js`. It claims only approved jobs from `claim_bitcoin_mainnet_withdrawal_job`, loads the exact database-reserved outpoints, calls the private V31 node signer, validates the returned network/fee/input set, and invokes `persist_bitcoin_mainnet_signed_withdrawal` before marking the queue job `signed`.
+
+The worker does **not** call `sendrawtransaction`, `BroadcastRaw`, or the public broadcast endpoint. A signed job is a durable pre-broadcast state and requires a separately reviewed broadcast/recovery worker before any external transaction can be sent.
+
+Enable the worker only on the private Railway exchange service after the node wallet is configured and funded:
+- `BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED=true`
+- `BITCOIN_MAINNET_SIGNER_API_TOKEN` — private signer token, same value as the node service.
+- `BTC_NODE_RPC_TOKEN` — same value as the node service's `RPC_AUTH_TOKEN` (the node route requires both this token and the signer token).
+- `BTC_NODE_URL` — private V31 node URL, e.g. `http://btc-mainnet-node.railway.internal:8081`.
+- `BITCOIN_MAINNET_WITHDRAWAL_FEE_RATE_SAT_VBYTE` — positive integer fee rate, bounded per withdrawal by the approved `fee_base_units`.
+- `BITCOIN_MAINNET_WITHDRAWAL_WORKER_ID` — optional stable worker identity.
+- `DATABASE_URL` — the official `btc_exchange` database.
+
+Do not enable this worker until the Bitcoin Core RPC wallet, private networking, and custody reserve UTXOs have been independently verified. It retries transient signing/persistence errors with bounded backoff and blocks a job after eight attempts. It never writes credentials to logs. Keep customer withdrawals and all broadcasts disabled pending end-to-end review.

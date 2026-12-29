@@ -23,6 +23,16 @@ on:
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql"
       - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql"
+      - "migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql"
+      - "tests/sql/029_bitcoin_mainnet_withdrawal_job_queue.test.sql"
+      - "tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql"
+      - "migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
+      - "migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "tests/sql/032_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql"
+      - "tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql"
+      - "bitcoin-mainnet-withdrawal-signer-worker.js"
+      - "bitcoin-mainnet-withdrawal-signer-worker.test.js"
       - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -217,6 +227,38 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql
+      - name: Create durable Bitcoin Mainnet withdrawal job queue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql
+      - name: Verify Bitcoin Mainnet withdrawal job queue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/029_bitcoin_mainnet_withdrawal_job_queue.test.sql
+      - name: Apply atomic Bitcoin Mainnet approval and enqueue functions
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql
+      - name: Verify atomic Bitcoin Mainnet approval and worker claim
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql
+      - name: Add signed pre-broadcast withdrawal queue state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql
+      - name: Verify signed pre-broadcast withdrawal queue state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql
+      - name: Apply Bitcoin Mainnet withdrawal settlement and reorg reversal functions
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql
+      - name: Verify Bitcoin Mainnet withdrawal settlement and reorg reversal
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/032_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
