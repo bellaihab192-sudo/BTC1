@@ -3,8 +3,7 @@ import { validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdr
 
 const enabled = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED === "true";
 const databaseUrl = Bun.env.DATABASE_URL || "";
-const nodeUrl = (Bun.env.BTC_NODE_URL || "").replace(/\/$/, "");
-const nodeRpcToken = Bun.env.BTC_NODE_RPC_TOKEN || Bun.env.RPC_AUTH_TOKEN || "";
+const signerUrl = (Bun.env.BITCOIN_MAINNET_SIGNER_URL || "").replace(/\/$/, "");
 const signerToken = Bun.env.BITCOIN_MAINNET_SIGNER_API_TOKEN || "";
 const workerId = (Bun.env.BITCOIN_MAINNET_WITHDRAWAL_WORKER_ID || `btc-withdrawal-signer-${Bun.env.RAILWAY_REPLICA_ID || "replica"}`).slice(0,128);
 const feeRateText = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_FEE_RATE_SAT_VBYTE || "";
@@ -16,13 +15,13 @@ let running = false;
 let stopped = false;
 
 function requiredConfiguration() {
-  if (!databaseUrl || !nodeUrl || !nodeRpcToken || !signerToken) {
-    throw new Error("DATABASE_URL, BTC_NODE_URL, node RPC token, and BITCOIN_MAINNET_SIGNER_API_TOKEN are required");
+  if (!databaseUrl || !signerUrl || !signerToken) {
+    throw new Error("DATABASE_URL, BITCOIN_MAINNET_SIGNER_URL, and BITCOIN_MAINNET_SIGNER_API_TOKEN are required");
   }
   if (!/^[1-9][0-9]{0,5}$/.test(feeRateText)) {
     throw new Error("BITCOIN_MAINNET_WITHDRAWAL_FEE_RATE_SAT_VBYTE must be a positive integer");
   }
-  if (!/^https?:\/\//i.test(nodeUrl)) throw new Error("BTC_NODE_URL must be an HTTP(S) Railway private service URL");
+  if (!/^https?:\/\//i.test(signerUrl)) throw new Error("BITCOIN_MAINNET_SIGNER_URL must be an HTTP(S) isolated signer service URL");
 }
 
 export function validateSignerResult(payload, expectedInputs, maxFeeSats) {
@@ -126,15 +125,15 @@ async function processOne() {
       return {txid:x.txid,vout};
     });
 
-    const response = await fetch(`${nodeUrl}/internal/bitcoin-mainnet/withdrawals/sign`, {
+    const response = await fetch(`${signerUrl}/sign`, {
       method:"POST",
       headers:{
         "content-type":"application/json",
         "cache-control":"no-store",
-        "x-token":nodeRpcToken,
         "x-bitcoin-signer-token":signerToken
       },
       body:JSON.stringify({
+        network:"bitcoin-mainnet",
         destination:withdrawal.destination_address,
         amount_sats:Number(amountSats),
         max_fee_sats:Number(maxFeeSats),
