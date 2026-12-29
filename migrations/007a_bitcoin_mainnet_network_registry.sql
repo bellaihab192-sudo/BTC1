@@ -1,11 +1,12 @@
--- Register the external Bitcoin Mainnet network against the canonical native BTC asset.
+-- Register Bitcoin Mainnet against the canonical native BTC asset.
+-- This migration intentionally runs before migration 025 adds is_native.
 -- External movement remains disabled until the audited custody adapter is released.
 BEGIN;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM exchange_assets
-    WHERE id='btc-native' AND symbol='BTC' AND decimals=8 AND is_native=TRUE) THEN
-    RAISE EXCEPTION 'canonical native BTC asset btc-native must exist before network registration';
+    WHERE id='btc-native' AND symbol='BTC' AND decimals=8) THEN
+    RAISE EXCEPTION 'canonical BTC asset btc-native must exist before network registration';
   END IF;
 END;
 $$;
