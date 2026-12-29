@@ -46,8 +46,7 @@ CREATE OR REPLACE VIEW bitcoin_mainnet_unified_reserve_reconciliation AS
 SELECT
   p.policy_key,
   p.accounting_mode,
-  p.native_network_id AS native_network_id,
-  nr.network_id AS native_reserve_namespace,
+  nr.network_id AS native_network_id,
   nr.address AS native_reserve_wallet,
   p.external_reserve_address_id,
   er.address AS external_bitcoin_reserve_address,
@@ -65,7 +64,8 @@ SELECT
   END AS reconciliation_status,
   FALSE AS balances_may_be_added,
   'External Bitcoin Mainnet verified UTXOs are authoritative; internal balance is a non-additive mirror.'::text
-    AS accounting_rule
+    AS accounting_rule,
+  p.native_network_id AS bitcoin_mainnet_network_id
 FROM bitcoin_mainnet_unified_reserve_policy p
 JOIN native_network_reserve_addresses nr
   ON nr.id = p.native_reserve_address_id
