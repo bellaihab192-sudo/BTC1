@@ -126,7 +126,7 @@ async function processOne() {
       return {txid:x.txid,vout};
     });
 
-    const response = await fetch(`${nodeUrl}/internal/bitcoin-mainnet/withdrawals/sign`, {
+    const response = await fetch(`${nodeUrl}/api/v1/bitcoin/mainnet/withdrawals/sign`, {
       method:"POST",
       headers:{
         "content-type":"application/json",
@@ -135,6 +135,7 @@ async function processOne() {
         "x-bitcoin-signer-token":signerToken
       },
       body:JSON.stringify({
+        network:"bitcoin-mainnet",
         destination:withdrawal.destination_address,
         amount_sats:Number(amountSats),
         max_fee_sats:Number(maxFeeSats),
