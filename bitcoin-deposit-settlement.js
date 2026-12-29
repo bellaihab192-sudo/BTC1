@@ -125,7 +125,7 @@ async function postJournal(tx, referenceType, referenceId, postings) {
     await tx`
       INSERT INTO ledger_postings (id, journal_id, account_id, asset_key, amount_base_units)
       VALUES (${uuid()}, ${journalId}, ${posting.accountId},
-        'bitcoin-mainnet', ${String(posting.amount)})
+        'btc-native', ${String(posting.amount)})
     `;
   }
   await tx`UPDATE ledger_journals SET status='posted' WHERE id=${journalId}`;
@@ -141,7 +141,7 @@ async function reverseDeposit(tx, deposit) {
       FROM ledger_postings WHERE journal_id=${deposit.ledger_journal_id}
       ORDER BY id
     `;
-    if (original.length < 2 || original.some(p => p.asset_key !== "bitcoin-mainnet")) {
+    if (original.length < 2 || original.some(p => p.asset_key !== "btc-native")) {
       throw new Error("credited Bitcoin deposit journal is incomplete or contains an unexpected asset");
     }
     const reversalPostings = original.map(p => ({
