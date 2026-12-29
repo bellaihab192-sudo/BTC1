@@ -2,6 +2,7 @@ import { handleAccountRequest, authenticateAccountRequest } from "./account-api.
 import { isSameOriginBroadcastRequest } from "./bitcoin-mainnet-broadcast-auth.js";
 import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
+import { startBitcoinMainnetWithdrawalSignerWorker } from "./bitcoin-mainnet-withdrawal-signer-worker.js";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserBitcoinMainnetWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
@@ -21,6 +22,8 @@ const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
+const WITHDRAWAL_REVIEW_TOKEN = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_REVIEW_TOKEN || "";
+const WITHDRAWAL_REVIEWER_ID = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_REVIEWER_ID || "";
 const noStore = {"cache-control":"no-store"};
 let observerRegistrySql;
 function observerRegistryDb() {
@@ -221,6 +224,10 @@ async function proxy(req, path) {
   } finally {
     if (isMiningStart) miningInProgress = false;
   }
+}
+
+if (Bun.env.BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED === "true") {
+  startBitcoinMainnetWithdrawalSignerWorker();
 }
 
 Bun.serve({
@@ -658,6 +665,30 @@ Bun.serve({
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        const approveWithdrawalMatch = url.pathname.match(/^\\/api\\/v1\\/admin\\/bitcoin-mainnet\\/withdrawals\\/([0-9a-f-]{36})\\/approve$/i);
+        if (approveWithdrawalMatch && req.method === "POST") {
+          if (!WITHDRAWAL_REVIEW_TOKEN || !WITHDRAWAL_REVIEWER_ID ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(WITHDRAWAL_REVIEWER_ID)) {
+            return fail("withdrawal review is not configured",503);
+          }
+          const supplied = req.headers.get("x-withdrawal-review-token") || "";
+          let mismatch = supplied.length ^ WITHDRAWAL_REVIEW_TOKEN.length;
+          for (let i=0;i<Math.max(supplied.length,WITHDRAWAL_REVIEW_TOKEN.length);i++)
+            mismatch |= (supplied.charCodeAt(i)||0) ^ (WITHDRAWAL_REVIEW_TOKEN.charCodeAt(i)||0);
+          if (mismatch !== 0) return fail("withdrawal reviewer authorization required",401);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json"))
+            return fail("application/json required",415);
+          const raw = await req.text();
+          if (raw.length > 2048) return fail("request too large",413);
+          let body = {};
+          try { body = raw ? JSON.parse(raw) : {}; } catch { return fail("invalid JSON",400); }
+          const withdrawalId = approveWithdrawalMatch[1];
+          const [approved] = await observerRegistryDb()`SELECT public.approve_bitcoin_mainnet_withdrawal(
+            ${withdrawalId}::uuid,${WITHDRAWAL_REVIEWER_ID}::uuid,${typeof body.reviewNote === "string" ? body.reviewNote.slice(0,500) : null}
+          )::text AS ledger_journal_id`;
+          return Response.json({approved:true,withdrawalId,ledgerJournalId:approved.ledger_journal_id,
+            queued:true,broadcast:false},{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
