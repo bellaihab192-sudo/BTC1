@@ -27,6 +27,8 @@ on:
       - "migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql"
       - "tests/sql/029_bitcoin_mainnet_withdrawal_job_queue.test.sql"
       - "tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql"
+      - "migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
+      - "tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql"
       - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -237,6 +239,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql
+      - name: Add signed pre-broadcast withdrawal queue state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql
+      - name: Verify signed pre-broadcast withdrawal queue state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
