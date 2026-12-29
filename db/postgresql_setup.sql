@@ -94,6 +94,9 @@ BEGIN
      )
      OR to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NULL
      OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NULL
+     OR to_regprocedure('public.record_bitcoin_mainnet_withdrawal_fee(uuid,numeric)') IS NULL
+     OR to_regprocedure('public.settle_bitcoin_mainnet_withdrawal(uuid,numeric)') IS NULL
+     OR to_regprocedure('public.reverse_bitcoin_mainnet_withdrawal_settlement(uuid)') IS NULL
      OR to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
