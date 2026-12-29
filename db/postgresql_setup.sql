@@ -54,6 +54,8 @@ WHERE NOT EXISTS (
 \ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
 \ir ../migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql
 \ir ../migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql
+\ir ../migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql
+\ir ../migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql
 
 DO $$
 BEGIN
