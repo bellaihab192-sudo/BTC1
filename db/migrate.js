@@ -73,7 +73,13 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NOT NULL AS bitcoin_withdrawal_executions,
       to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_withdrawal_jobs,
-      to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_mainnet_withdrawal_jobs_signed_state,
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid='public.bitcoin_mainnet_withdrawal_jobs'::regclass
+          AND conname='bitcoin_mainnet_withdrawal_jobs_status_check'
+          AND pg_get_constraintdef(oid) LIKE '%signed%'
+      ) AS bitcoin_mainnet_withdrawal_jobs_signed_state,
+      to_regprocedure('public.persist_bitcoin_mainnet_signed_withdrawal(uuid,text,text)') IS NOT NULL AS bitcoin_mainnet_signed_tx_persistence,
       to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NOT NULL AS bitcoin_mainnet_atomic_approval,
       to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_withdrawal_job_claim,
       to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NOT NULL AS bitcoin_withdrawal_utxo_maturity_guard,
