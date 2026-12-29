@@ -52,6 +52,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/026_bitcoin_mainnet_atomic_withdrawals.sql
 \ir ../migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql
 \ir ../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql
+\ir ../migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql
 
 DO $$
 BEGIN
@@ -81,6 +82,7 @@ BEGIN
      OR to_regclass('public.native_network_reserve_sync_runs') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NULL
      OR to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
