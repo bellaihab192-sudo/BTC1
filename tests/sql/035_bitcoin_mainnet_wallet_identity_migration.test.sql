@@ -35,6 +35,9 @@ BEGIN
   SELECT COALESCE(sum(amount_base_units),0) INTO v_before
     FROM ledger_postings WHERE account_id=v_available AND asset_key='btc-native';
 
+  INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
+  VALUES(gen_random_uuid(),v_user,'btc-native',v_old_address,now(),'legacy-v31-ed25519');
+
   INSERT INTO user_deposit_addresses(user_id,asset_id,network_id,address,status)
   VALUES(v_user,'btc-native','bitcoin-mainnet','bc1qlegacy' || repeat('c',30),'active');
 
@@ -58,7 +61,7 @@ BEGIN
     SELECT 1 FROM user_deposit_addresses
      WHERE id=v_new_address_id AND user_id=v_user
        AND network_id='bitcoin-mainnet' AND asset_id='btc-native'
-       AND address=v_new_address AND status='active'
+       AND address=v_new_address AND lower(script_pub_key)='0014'||repeat('11',20) AND status='active'
   ) THEN RAISE EXCEPTION 'new Bitcoin Mainnet address was not activated'; END IF;
 
   IF EXISTS (
@@ -82,6 +85,11 @@ BEGIN
      WHERE user_id=v_user AND chain_key='bitcoin-mainnet'
        AND address=v_new_address AND verified_at IS NOT NULL
   ) THEN RAISE EXCEPTION 'new Bitcoin Mainnet wallet link was not persisted to the existing account'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM wallet_links
+     WHERE user_id=v_user AND chain_key='btc-native'
+       AND address=v_old_address AND verified_at IS NOT NULL
+  ) THEN RAISE EXCEPTION 'legacy V31 wallet link was not preserved'; END IF;
 
 
   -- Idempotent retry must return the same address row.
