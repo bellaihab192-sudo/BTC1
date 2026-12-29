@@ -95,6 +95,8 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_unified_reserve_policy') IS NULL
+     OR to_regclass('public.bitcoin_mainnet_unified_reserve_reconciliation') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
      OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NULL
