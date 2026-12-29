@@ -69,6 +69,7 @@ DECLARE
   m bitcoin_mainnet_wallet_address_migrations%ROWTYPE;
   i bitcoin_mainnet_wallet_identities%ROWTYPE;
   new_address_id UUID;
+  linked_user_id UUID;
 BEGIN
   SELECT * INTO m
     FROM bitcoin_mainnet_wallet_address_migrations
@@ -100,6 +101,27 @@ BEGIN
   IF NOT FOUND OR i.network_id <> 'bitcoin-mainnet' OR i.status <> 'verified'
      OR i.verified_at IS NULL OR octet_length(i.proof_digest) <> 32 THEN
     RAISE EXCEPTION 'new Bitcoin Mainnet identity is not verified for this account';
+  END IF;
+
+  SELECT user_id INTO linked_user_id
+    FROM wallet_links
+   WHERE chain_key='bitcoin-mainnet' AND address=i.address
+   FOR UPDATE;
+  IF linked_user_id IS NOT NULL AND linked_user_id <> m.user_id THEN
+    RAISE EXCEPTION 'Bitcoin Mainnet address is already linked to another account';
+  END IF;
+  INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
+  VALUES(gen_random_uuid(),m.user_id,'bitcoin-mainnet',i.address,i.verified_at,'bitcoin-mainnet-'||i.proof_method)
+  ON CONFLICT (chain_key,address) DO UPDATE
+    SET verified_at=EXCLUDED.verified_at,
+        verification_method=EXCLUDED.verification_method
+    WHERE wallet_links.user_id=EXCLUDED.user_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM wallet_links
+     WHERE user_id=m.user_id AND chain_key='bitcoin-mainnet' AND address=i.address
+       AND verified_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'verified Bitcoin Mainnet wallet link could not be persisted';
   END IF;
 
   UPDATE user_deposit_addresses
