@@ -28,6 +28,8 @@ on:
       - "tests/sql/029_bitcoin_mainnet_withdrawal_job_queue.test.sql"
       - "tests/sql/030_bitcoin_mainnet_atomic_approval_enqueue.test.sql"
       - "migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
+      - "migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "tests/sql/032_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql"
       - "tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql"
       - "bitcoin-mainnet-withdrawal-signer-worker.js"
       - "bitcoin-mainnet-withdrawal-signer-worker.test.js"
@@ -249,6 +251,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/031_bitcoin_mainnet_withdrawal_signed_queue_state.test.sql
+      - name: Apply Bitcoin Mainnet withdrawal settlement and reorg reversal functions
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/032_bitcoin_mainnet_withdrawal_ledger_settlement.sql
+      - name: Verify Bitcoin Mainnet withdrawal settlement and reorg reversal
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/032_bitcoin_mainnet_withdrawal_ledger_settlement.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
