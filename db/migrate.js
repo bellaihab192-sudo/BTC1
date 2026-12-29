@@ -72,6 +72,8 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NOT NULL AS bitcoin_withdrawal_executions,
       to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_withdrawal_jobs,
+      to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NOT NULL AS bitcoin_mainnet_atomic_approval,
+      to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_withdrawal_job_claim,
       to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NOT NULL AS bitcoin_withdrawal_utxo_maturity_guard,
       to_regclass('public.bridge_transfers') IS NOT NULL AS bridge_transfers,
       to_regclass('public.staking_programs') IS NOT NULL AS staking_programs,
