@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdrawal-signing-stage.js";
 
 const enabled = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED === "true";
 const databaseUrl = Bun.env.DATABASE_URL || "";
@@ -70,9 +71,11 @@ async function processOne() {
 
   try {
     const [withdrawal] = await sql`
-      SELECT w.destination_address,
+      SELECT w.network_id,w.asset_id,w.status,w.destination_address,
              w.amount_base_units::text AS amount_satoshis,
+             w.amount_base_units::text,
              w.fee_base_units::text AS fee_satoshis,
+             w.fee_base_units::text,
              e.status AS execution_status,
              e.signed_raw_tx_hex,
              e.expected_txid
@@ -103,10 +106,16 @@ async function processOne() {
       throw new Error("withdrawal amount or fee ceiling is outside the supported satoshi range");
     }
     const reserved = await sql`
-      SELECT txid,output_index::text
-        FROM bitcoin_mainnet_withdrawal_utxo_reservations
-       WHERE withdrawal_id=${job.withdrawal_id}::uuid AND status='reserved'
-       ORDER BY txid,output_index
+      SELECT x.txid,x.output_index::text,x.amount_satoshis::text,
+             u.script_pub_key,u.confirmations,u.proof_verified,
+             u.status,u.spent_by_txid,a.address AS reserve_address,
+             a.status AS address_status
+        FROM bitcoin_mainnet_withdrawal_utxo_reservations x
+        JOIN bitcoin_mainnet_reserve_utxos u
+          ON u.txid=x.txid AND u.output_index=x.output_index
+        JOIN bitcoin_mainnet_reserve_addresses a ON a.id=u.reserve_address_id
+       WHERE x.withdrawal_id=${job.withdrawal_id}::uuid AND x.status='reserved'
+       ORDER BY x.txid,x.output_index
     `;
     if (reserved.length === 0 || reserved.length > 100) {
       throw new Error("approved withdrawal has no usable reserved UTXO set");
@@ -140,15 +149,31 @@ async function processOne() {
     let payload;
     try { payload=JSON.parse(responseText); } catch { throw new Error("signer returned invalid JSON"); }
     const signed = validateSignerResult(payload,reservedInputs,Number(maxFeeSats));
+    const treasuryRows = await sql`
+      SELECT address FROM bitcoin_mainnet_reserve_addresses
+       WHERE status='active'
+       ORDER BY address
+    `;
+    const validated = validateSignedBitcoinMainnetWithdrawal({
+      rawTxHex:signed.rawTxHex,
+      withdrawal,
+      reservedUtxos:reserved,
+      treasuryAddresses:treasuryRows.map(row=>row.address)
+    });
+    if (validated.txid !== signed.txid || validated.networkFeeSatoshis !== signed.feeSats) {
+      throw new Error("signed transaction TXID or independently calculated fee differs from signer metadata");
+    }
 
-    // Persist raw bytes and locally decoded TXID before changing the queue to signed.
+    // Persist raw bytes and locally decoded TXID only after independently checking
+    // every input, destination amount, change allowlist, and actual network fee.
+    // The transaction is still NOT broadcast.
     // The transaction is still NOT broadcast. Queue and execution state commit together.
     await sql.begin(async tx => {
       await tx`SELECT public.persist_bitcoin_mainnet_signed_withdrawal(
-        ${job.withdrawal_id}::uuid,${signed.rawTxHex},${signed.txid}
+        ${job.withdrawal_id}::uuid,${validated.rawTxHex},${validated.txid}
       )`;
       await tx`SELECT public.record_bitcoin_mainnet_withdrawal_fee(
-        ${job.withdrawal_id}::uuid,${signed.feeSats}::numeric
+        ${job.withdrawal_id}::uuid,${validated.networkFeeSatoshis}::numeric
       )`;
       const updated = await tx`
         UPDATE bitcoin_mainnet_withdrawal_jobs
@@ -159,7 +184,7 @@ async function processOne() {
       `;
       if (!updated[0]) throw new Error("withdrawal queue lease was lost before signed-state commit");
     });
-    console.log("Bitcoin Mainnet withdrawal signed and durably persisted; broadcast remains disabled:",job.withdrawal_id,signed.txid);
+    console.log("Bitcoin Mainnet withdrawal signed and durably persisted; broadcast remains disabled:",job.withdrawal_id,validated.txid);
     return true;
   } catch (error) {
     const code = error?.message?.startsWith("signer_http_") ? error.message : "withdrawal_signing_or_persistence_failed";
