@@ -13,8 +13,7 @@ CREATE TABLE IF NOT EXISTS bitcoin_mainnet_unified_reserve_policy (
   accounting_mode text NOT NULL DEFAULT 'single_non_additive'
     CHECK (accounting_mode = 'single_non_additive'),
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (external_reserve_address_id IS NULL OR external_reserve_address_id IS NOT NULL)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- Register the official internal reserve wallet as the identity anchor.
