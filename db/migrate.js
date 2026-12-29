@@ -51,6 +51,7 @@ try {
     new URL("../migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql", import.meta.url),
     new URL("../migrations/029_bitcoin_mainnet_withdrawal_job_queue.sql", import.meta.url),
     new URL("../migrations/030_bitcoin_mainnet_atomic_approval_enqueue.sql", import.meta.url),
+    new URL("../migrations/031_bitcoin_mainnet_withdrawal_signed_queue_state.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -72,6 +73,7 @@ try {
       to_regclass('public.bitcoin_mainnet_withdrawal_utxo_reservations') IS NOT NULL AS bitcoin_withdrawal_utxo_reservations,
       to_regclass('public.bitcoin_mainnet_withdrawal_executions') IS NOT NULL AS bitcoin_withdrawal_executions,
       to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_withdrawal_jobs,
+      to_regclass('public.bitcoin_mainnet_withdrawal_jobs') IS NOT NULL AS bitcoin_mainnet_withdrawal_jobs_signed_state,
       to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NOT NULL AS bitcoin_mainnet_atomic_approval,
       to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_withdrawal_job_claim,
       to_regprocedure('public.enforce_bitcoin_mainnet_withdrawal_utxo_maturity()') IS NOT NULL AS bitcoin_withdrawal_utxo_maturity_guard,
