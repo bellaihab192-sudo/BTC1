@@ -30,3 +30,12 @@ Only limit orders are accepted. Market orders, margin, derivatives, fees, deposi
 5. Run database-backed integration tests, backup/restore checks, load/concurrency tests, and security review before enabling production order entry.
 
 The GitHub Actions workflow applies both migrations on PostgreSQL 16 and runs the integration tests. CI does not create or configure a production database and does not deploy this branch to Railway.
+
+## Bitcoin Mainnet withdrawal approval API
+
+- `POST /api/v1/admin/bitcoin-mainnet/withdrawals/{withdrawal-uuid}/approve` is a reviewer-only endpoint.
+- It requires `x-withdrawal-review-token`, plus server-side `BITCOIN_MAINNET_WITHDRAWAL_REVIEW_TOKEN` and a fixed operator UUID in `BITCOIN_MAINNET_WITHDRAWAL_REVIEWER_ID`.
+- Optional JSON body: `{"reviewNote":"..."}`.
+- The endpoint invokes `approve_bitcoin_mainnet_withdrawal` in PostgreSQL. Approval, user available-to-locked ledger posting, verified reserve UTXO reservation, execution row, audit event and durable queue insertion happen in one transaction.
+- The endpoint does not sign or broadcast a transaction. The review token must be a high-entropy secret stored only in Railway service variables; never put it in browser code or commit it.
+- Keep `exchange_networks.withdrawal_enabled` and the BTC asset withdrawal flag disabled until the Bitcoin Core Mainnet signer/worker and custody readiness checks pass.
