@@ -2,37 +2,83 @@ import { describe, expect, test } from "bun:test";
 import { normalizeNativeReserveSnapshot } from "./native-network-reserve-sync.js";
 
 const identity = {
-  chain_id: "btc-mainnet-v31",
+  chain_id: "btc-mainnet-v10",
   asset_id: "btc:native",
   symbol: "BTC",
   genesis_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  network_status: "Bitcoin Mainnet"
+  network_status: "mainnet_active"
 };
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
+const blockHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const balance = {
-  network_id: "btc-mainnet-v31",
+  network_id: "btc-mainnet-v10",
   address,
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
   height: 72,
-  utxos: [{ output: { value: 100 } }, { output: { value: 200 } }]
+  block_hash: blockHash,
+  spendable_utxos: [
+    { outpoint: { txid: "1".repeat(64), index: 0 } }
+  ],
+  utxos: [
+    { outpoint: { txid: "1".repeat(64), index: 0 }, output: { value: 100, address, asset_id: "btc:native" }, coinbase: false, height: 70 },
+    { outpoint: { txid: "2".repeat(64), index: 1 }, output: { value: 200, address, asset_id: "btc:native" }, coinbase: false, height: 71 }
+  ]
 };
-const tip = { height: 72, tip_hash: "b".repeat(64) };
-const expected = { expectedChainId: identity.chain_id, expectedGenesisHash: identity.genesis_hash };
-const snapshot = (values) => normalizeNativeReserveSnapshot({ ...values, ...expected });
+const tip = {
+  chain_id: identity.chain_id,
+  genesis_hash: identity.genesis_hash,
+  height: 72,
+  tip_hash: blockHash
+};
+const expected = {
+  expectedChainId: identity.chain_id,
+  expectedGenesisHash: identity.genesis_hash,
+  nodeUrl: "http://v31-mainnet.railway.internal:8081"
+};
+const snapshot = (values, config = expected) =>
+  normalizeNativeReserveSnapshot({ ...values, ...config });
 
 describe("native network reserve snapshot", () => {
-  test("accepts matching identity and UTXO-backed balance", () => {
+  test("accepts matching active V31 identity and UTXO-backed balance", () => {
     const result = snapshot({ identity, balance, tip, address });
     expect(result.balanceSatoshis).toBe("300");
     expect(result.spendableBalanceSatoshis).toBe("100");
     expect(result.utxoCount).toBe(2);
+    expect(result.utxos[0].isSpendable).toBe(true);
+    expect(result.utxos[1].isSpendable).toBe(false);
     expect(result.height).toBe(72);
+    expect(result.networkStatus).toBe("mainnet_active");
+  });
+
+  test("rejects missing explicit V31 service URL", () => {
+    expect(() => snapshot({ identity, balance, tip, address }, { ...expected, nodeUrl: "" })).toThrow();
   });
 
   test("rejects a different chain identity", () => {
     expect(() => snapshot({
       identity: { ...identity, chain_id: "testnet" }, balance, tip, address
+    })).toThrow();
+  });
+
+  test("rejects a non-active network", () => {
+    expect(() => snapshot({
+      identity: { ...identity, network_status: "mainnet_verification_required" }, balance, tip, address
+    })).toThrow();
+  });
+
+  test("rejects a V31 canonical tip from a different chain or genesis", () => {
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, chain_id: "another-chain" }, address
+    })).toThrow();
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, genesis_hash: "c".repeat(64) }, address
+    })).toThrow();
+  });
+
+  test("rejects a canonical tip whose block hash differs from the wallet snapshot", () => {
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, tip_hash: "d".repeat(64) }, address
     })).toThrow();
   });
 
