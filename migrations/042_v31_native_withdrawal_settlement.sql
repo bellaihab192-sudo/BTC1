@@ -354,8 +354,9 @@ CREATE OR REPLACE FUNCTION claim_v31_native_withdrawal_submission_job(
 ) RETURNS TABLE(job_id uuid,withdrawal_id uuid,attempts integer,signed_payload jsonb,transaction_hash text)
 LANGUAGE plpgsql
 AS $
-DECLARE claimed v31_native_withdrawal_submission_jobs%ROWTYPE;
-DECLARE e v31_native_withdrawal_executions%ROWTYPE;
+DECLARE
+  claimed v31_native_withdrawal_submission_jobs%ROWTYPE;
+  e v31_native_withdrawal_executions%ROWTYPE;
 BEGIN
   IF p_worker_id IS NULL OR length(trim(p_worker_id))<3 OR length(p_worker_id)>128 THEN
     RAISE EXCEPTION 'valid V31 submitter identity is required';
@@ -401,7 +402,8 @@ CREATE OR REPLACE FUNCTION mark_v31_native_withdrawal_submitted(
 ) RETURNS void
 LANGUAGE plpgsql
 AS $
-DECLARE e v31_native_withdrawal_executions%ROWTYPE;
+DECLARE
+  e v31_native_withdrawal_executions%ROWTYPE;
 BEGIN
   SELECT * INTO e FROM v31_native_withdrawal_executions
    WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
@@ -409,12 +411,11 @@ BEGIN
      OR e.expected_transaction_hash IS DISTINCT FROM p_accepted_transaction_hash THEN
     RAISE EXCEPTION 'V31 node acknowledgement does not match the persisted signed transaction';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM v31_native_withdrawal_submission_jobs
-     WHERE withdrawal_id=p_withdrawal_id AND status='leased'
-       AND lease_owner=p_worker_id AND lease_expires_at>now()
-     FOR UPDATE
-  ) THEN
+  PERFORM 1 FROM v31_native_withdrawal_submission_jobs
+   WHERE withdrawal_id=p_withdrawal_id AND status='leased'
+     AND lease_owner=p_worker_id AND lease_expires_at>now()
+   FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'submitter does not hold the active V31 submission lease';
   END IF;
   UPDATE v31_native_withdrawal_executions
