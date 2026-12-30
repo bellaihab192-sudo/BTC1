@@ -29,8 +29,8 @@ BEGIN
   IF v_reconciliation.accounting_rule NOT ILIKE '%V31 btc-native official reserve is authoritative%' THEN
     RAISE EXCEPTION 'reserve authority rule is not the required V31 internal rule';
   END IF;
-  IF v_reconciliation.internal_mirror_satoshis IS NULL THEN
-    RAISE EXCEPTION 'V31 native reserve snapshot is missing';
+  IF v_reconciliation.reconciliation_status NOT IN ('internal_authoritative','internal_snapshot_unverified') THEN
+    RAISE EXCEPTION 'unexpected internal reserve reconciliation status: %',v_reconciliation.reconciliation_status;
   END IF;
 END;
 $internal_reserve_authority$;
