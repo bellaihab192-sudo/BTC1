@@ -2,31 +2,31 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 const wallet = readFileSync(new URL("./wallet.html", import.meta.url), "utf8");
+const server = readFileSync(new URL("./server.js", import.meta.url), "utf8");
+const packageJson = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
-describe("official wallet Bitcoin Mainnet withdrawal UI", () => {
-  test("submits authenticated withdrawal requests with an idempotency key", () => {
-    expect(wallet).toContain('id="mainnetWithdrawalAddress"');
-    expect(wallet).toContain('id="mainnetWithdrawalAmount"');
-    expect(wallet).toContain("/api/v1/exchange/withdrawals");
-    expect(wallet).toContain("'idempotency-key':idempotencyKey");
-    expect(wallet).toContain("network:'bitcoin-mainnet',asset:'BTC'");
+describe("native BTC wallet transfer only", () => {
+  test("keeps the native V31 send flow", () => {
+    expect(wallet).toContain('id="nativeSendCard"');
+    expect(wallet).toContain('id="toAddress"');
+    expect(wallet).toContain('id="sendAmount"');
+    expect(wallet).toContain('id="send"');
   });
 
-  test("lists withdrawal request history without exposing private key material", () => {
-    expect(wallet).toContain("/api/v1/exchange/withdrawals?limit=20");
-    expect(wallet).toContain("credentials:'same-origin'");
-    expect(wallet).toContain("لا تُدخل مفتاحك الخاص أو عبارة الاسترداد هنا.");
+  test("removes all external Bitcoin Core withdrawal UI and API calls", () => {
+    expect(wallet).not.toContain("mainnetWithdrawal");
+    expect(wallet).not.toContain("bitcoinWithdrawalCard");
+    expect(wallet).not.toContain("bitcoinSendCard");
+    expect(wallet).not.toContain("/api/v1/exchange/withdrawals");
+    expect(server).toContain("permanently disabled");
+    expect(server).toContain(",410);");
+    expect(server).not.toContain("createUserBitcoinMainnetWithdrawal");
   });
 
-  test("does not expose direct raw transaction broadcast controls", () => {
-    expect(wallet).not.toContain('id="bitcoinRawTx"');
-    expect(wallet).not.toContain('id="bitcoinBroadcast"');
-    expect(wallet).not.toContain("$('bitcoinBroadcast').onclick");
-  });
-
-  test("explains the reviewer approval boundary and keeps browser signing disabled", () => {
-    expect(wallet).toContain("ينتظر مراجعة وموافقة مشغّل مخوّل");
-    expect(wallet).toContain("لا يوقّع المتصفح المعاملة ولا يبثها");
-    expect(wallet).toContain("لم يُحجز الرصيد ولم تُوقّع أو تُبث المعاملة");
+  test("does not start external Bitcoin Core signer or broadcaster services", () => {
+    expect(server).not.toContain("startBitcoinMainnetWithdrawalSignerWorker");
+    expect(packageJson.scripts["start:bitcoin-mainnet-withdrawal-signer"]).toBeUndefined();
+    expect(packageJson.scripts["start:bitcoin-mainnet-withdrawal-broadcaster"]).toBeUndefined();
+    expect(packageJson.scripts["start:bitcoin-mainnet-withdrawal-observer"]).toBeUndefined();
   });
 });
