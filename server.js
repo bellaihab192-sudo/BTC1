@@ -6,6 +6,7 @@ import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
+import { readAndStoreBnbWalletBalances } from "./bnb-wallet-balance.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
@@ -452,6 +453,18 @@ Bun.serve({
           const supplied = req.headers.get("x-mining-admin-token") || "";
           if (!MINING_ADMIN_TOKEN || supplied !== MINING_ADMIN_TOKEN) return fail("operator authorization required",401);
           return Response.json(await advanceBnbBinPoolIndex(),{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bnb/wallet-balance" && req.method === "GET") {
+          const address = url.searchParams.get("address") || "";
+          try {
+            const snapshot = await readAndStoreBnbWalletBalances({
+              address,
+              rpcUrl: Bun.env.BNB_MAINNET_RPC_URL || undefined
+            });
+            return Response.json(snapshot,{headers:noStore});
+          } catch (error) {
+            return fail(error.message || "BNB wallet balance snapshot unavailable",error.status || 503);
+          }
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
