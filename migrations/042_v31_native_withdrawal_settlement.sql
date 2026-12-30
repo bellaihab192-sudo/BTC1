@@ -210,7 +210,10 @@ BEGIN
      WHERE n.reserve_address_id=reserve_addr.id
        AND n.network_id='btc-native'
        AND n.reserve_address=reserve_addr.address
+       AND n.output_address=reserve_addr.address
+       AND n.asset_id='btc:native'
        AND n.is_spendable=TRUE
+       AND (n.coinbase=FALSE OR n.output_height+100<=latest_sync.block_height)
        AND n.snapshot_block_height=latest_sync.block_height
        AND lower(n.snapshot_block_hash)=lower(latest_sync.block_hash)
        AND n.value_satoshis > 0
