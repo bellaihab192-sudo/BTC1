@@ -2,24 +2,24 @@ import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 // Do not silently point the reserve worker at a generic/legacy node service.
-const NODE_URL = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
+const NODE_URL = (Bun.env.BTC_NODE_URL || "").trim().replace(/\/$/, "");
 const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
 const NATIVE_NETWORK_ID = "btc-native";
-const EXPECTED_CHAIN_ID = (Bun.env.BTC_NATIVE_EXPECTED_CHAIN_ID || "").trim();
-const EXPECTED_GENESIS_HASH = (Bun.env.BTC_NATIVE_EXPECTED_GENESIS_HASH || "").trim().toLowerCase();
+const EXPECTED_CHAIN_ID = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
+const EXPECTED_GENESIS_HASH = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
 
 let sql;
 let started = false;
 let running = false;
 
 function assertV31Configuration(expectedChainId, expectedGenesisHash, nodeUrl = NODE_URL) {
-  if (!nodeUrl) throw new Error("BTC_V31_NODE_URL must explicitly identify the deployed V31 service");
+  if (!nodeUrl) throw new Error("BTC_NODE_URL must explicitly identify the deployed V31 service");
   if (!expectedChainId || expectedChainId === "btc-mainnet-v10" ||
       !/^[a-zA-Z0-9:_-]{3,128}$/.test(expectedChainId)) {
-    throw new Error("BTC_NATIVE_EXPECTED_CHAIN_ID must match the deployed V31 chain_id; legacy V10 is rejected");
+    throw new Error("BTC_V31_CHAIN_ID must match the deployed V31 chain_id; legacy V10 is rejected");
   }
   if (!/^[0-9a-f]{64}$/.test(expectedGenesisHash || "")) {
-    throw new Error("BTC_NATIVE_EXPECTED_GENESIS_HASH must match the deployed V31 genesis_hash");
+    throw new Error("BTC_V31_GENESIS_HASH must match the deployed V31 genesis_hash");
   }
 }
 
