@@ -109,6 +109,13 @@ export async function getAmmQuote({ poolId, assetInId, amountIn }) {
   };
 }
 
+export function assertNativeAmmSettlementSupported(pool) {
+  const nativeIds = new Set(["btc-native", "btc:native"]);
+  if (pool && (nativeIds.has(pool.asset0_id) || nativeIds.has(pool.asset1_id))) {
+    fail("native BTC AMM swaps cannot settle through the database-only ledger path; V31 consensus transaction construction, signing, broadcast, and canonical confirmation are not integrated", 503);
+  }
+}
+
 export async function executeAmmSwap({ userId, poolId, assetInId, amountIn, minAmountOut, idempotencyKey }) {
   if (Bun.env.AMM_SWAPS_ENABLED !== "true") fail("AMM swaps are disabled pending reserve, custody and settlement verification", 503);
   if (!userId || !poolId || !assetInId) fail("authentication and swap fields are required", 400);
@@ -124,6 +131,7 @@ export async function executeAmmSwap({ userId, poolId, assetInId, amountIn, minA
       WHERE p.id=${poolId} AND p.status='active' FOR UPDATE OF p`;
     const p = poolRows[0];
     if (!p || !p.trading0 || !p.trading1) fail("pool or one of its assets is disabled", 409);
+    assertNativeAmmSettlementSupported(p);
     const assetIds = [p.asset0_id, p.asset1_id].sort();
     for (const assetId of assetIds) await tx`SELECT pg_advisory_xact_lock(hashtext(${"amm-asset:" + assetId}))`;
     const inputIs0 = assetInId === p.asset0_id;
