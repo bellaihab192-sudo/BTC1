@@ -31,19 +31,19 @@ describe("native network reserve snapshot", () => {
 
   test("rejects a different chain identity", () => {
     expect(() => normalizeNativeReserveSnapshot({
-      identity: { ...identity, chain_id: "testnet" }, balance, tip, address
+      identity: { ...identity, chain_id: "testnet" }, balance, tip, address, ...expectedIdentity
     })).toThrow();
   });
 
   test("rejects a balance that does not match the UTXO sum", () => {
     expect(() => normalizeNativeReserveSnapshot({
-      identity, balance: { ...balance, balance_satoshi: "301" }, tip, address
+      identity, balance: { ...balance, balance_satoshi: "301" }, tip, address, ...expectedIdentity
     })).toThrow();
   });
 
   test("rejects a stale tip height", () => {
     expect(() => normalizeNativeReserveSnapshot({
-      identity, balance, tip: { ...tip, height: 71 }, address
+      identity, balance, tip: { ...tip, height: 71 }, address, ...expectedIdentity
     })).toThrow();
   });
 });
