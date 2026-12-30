@@ -123,6 +123,24 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div class="notice" style="margin:10px 0">PancakeSwap V2 Router على BNB Mainnet: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code> · Chain ID: 56. هذا هو Router المستخدم في مسارات التبديل والإيداع في هذه الصفحة.</div>
   <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
   <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
+  <div id="bnbWalletBalances" style="display:none;margin-top:14px">
+    <h3>الأرصدة الفعلية لمحفظة BNB — قراءة الشبكة ومزامنة PostgreSQL</h3>
+    <div id="bnbWalletBalanceCards" class="data-grid"></div>
+    <p id="bnbWalletBalanceMeta" class="muted" role="status" aria-live="polite">—</p>
+    <div class="panel" style="margin-top:12px">
+      <h3>تحويل أصل من محفظتك</h3>
+      <p class="muted">يتطلب توقيعك في MetaMask أو Trust Wallet. لا يمكن تعديل رصيد العقد مباشرة أو تزويره في قاعدة البيانات.</p>
+      <label for="bnbTransferAsset">الأصل</label>
+      <select id="bnbTransferAsset"><option value="BNB">BNB</option><option value="BTC">BTC</option><option value="BTCB">BTCB</option><option value="USDT">USDT</option><option value="WBNB">WBNB</option></select>
+      <label for="bnbTransferRecipient">عنوان المستلم</label>
+      <input id="bnbTransferRecipient" inputmode="text" autocomplete="off" placeholder="0x…">
+      <label for="bnbTransferAmount">الكمية</label>
+      <input id="bnbTransferAmount" inputmode="decimal" placeholder="0.00">
+      <button type="button" class="tradebtn" id="bnbTransferSubmit" disabled>وقّع التحويل في المحفظة</button>
+      <div id="bnbTransferStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">اربط محفظتك أولاً.</div>
+    </div>
+    <button type="button" class="tab" id="refreshBnbWalletBalances">تحديث ومطابقة أرصدة الشبكة وقاعدة البيانات</button>
+  </div>
   <div id="bnbTokenServerStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px">جارٍ التحقق المستقل من عقد العملة عبر BNB Mainnet…</div>
   <div id="bnbInfinityServerStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ فحص عقود ومجمعات PancakeSwap Infinity للقراءة فقط…</div>
   <div class="muted" style="margin-top:8px;font-size:12px">نتائج Bin الحالية فحص محدود لنطاق كتل وليست دليلاً على اكتمال اكتشاف المجمعات أو صحة السعر. لا تُفعّل المبادلات أو الإيداع قبل التحقق الكامل من السيولة والاقتباس والمحاكاة.</div>
@@ -477,6 +495,97 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const balanceRaw = await provider.request({method:"eth_call",params:[{to:btcToken,data:"0x70a08231"+addressWord},"latest"]});
     return {name,symbol,decimals,totalSupply:BigInt(await provider.request({method:"eth_call",params:[{to:btcToken,data:"0x18160ddd"},"latest"]})),walletBalance:BigInt(balanceRaw)};
   }
+  const ASSET_SYMBOLS=["BNB","BTC","BTCB","USDT","WBNB"];
+  const $bnb=id=>document.getElementById(id);
+  let latestBnbSnapshot=null;
+  function formatUnits(raw,decimals){
+    const value=BigInt(raw),base=10n**BigInt(decimals),whole=value/base;
+    const fraction=(value%base).toString().padStart(decimals,"0").replace(/0+$/,"");
+    return whole.toString()+(fraction?"."+fraction:"");
+  }
+  function parseUnits(text,decimals){
+    const value=String(text||"").trim();
+    if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value))throw new Error("أدخل كمية رقمية موجبة صحيحة.");
+    const [whole,fraction=""]=value.split(".");
+    if(fraction.length>decimals)throw new Error("عدد المنازل العشرية يتجاوز دقة الأصل.");
+    const raw=BigInt(whole)*10n**BigInt(decimals)+BigInt((fraction+"0".repeat(decimals)).slice(0,decimals)||"0");
+    if(raw<=0n)throw new Error("الكمية يجب أن تكون أكبر من صفر.");
+    return raw;
+  }
+  async function refreshBnbWalletBalances(){
+    if(!activeProvider||!activeAccount)return;
+    const panel=$bnb("bnbWalletBalances"),meta=$bnb("bnbWalletBalanceMeta");
+    try{
+      const chain=await activeProvider.request({method:"eth_chainId"});
+      if(String(chain).toLowerCase()!=="0x38")throw new Error("حوّل المحفظة إلى BNB Mainnet (56).");
+      const response=await fetch("/api/v1/exchange/bnb/wallet-balance?address="+encodeURIComponent(activeAccount),{cache:"no-store",credentials:"same-origin"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"تعذر جلب الأرصدة.");
+      if(data.chainId!==56||data.address.toLowerCase()!==activeAccount.toLowerCase())throw new Error("هوية الشبكة أو المحفظة لا تطابق الاتصال.");
+      latestBnbSnapshot=data;
+      const cards=$bnb("bnbWalletBalanceCards");cards.replaceChildren();
+      for(const symbol of ASSET_SYMBOLS){
+        const item=data.balances[symbol];if(!item)continue;
+        const card=document.createElement("button");card.type="button";card.className="panel";card.style.cssText="text-align:start;cursor:pointer";
+        const title=document.createElement("b");title.textContent=symbol+" · "+formatUnits(item.onChainRaw,item.decimals);
+        const sub=document.createElement("small");sub.style.display="block";sub.className="muted";
+        sub.textContent="PostgreSQL mirror: "+formatUnits(item.databaseRaw,item.decimals)+(item.previousDatabaseRaw===null?" · أول مزامنة":" · السابق: "+formatUnits(item.previousDatabaseRaw,item.decimals));
+        const identity=document.createElement("small");identity.style.display="block";identity.className="muted";
+        identity.textContent=symbol==="BNB"?"أصل الشبكة الأصلي":(item.identityVerified?"رمز العقد مطابق للاسم المسجل":"تحذير: هوية الرمز تحتاج مراجعة مستقلة");
+        card.append(title,sub,identity);
+        card.addEventListener("click",()=>{$bnb("bnbTransferAsset").value=symbol;$bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+". أدخل عنوان المستلم والكمية ثم وقّع المعاملة في محفظتك.";});
+        cards.append(card);
+      }
+      meta.textContent="BNB Mainnet · الكتلة "+data.blockNumber+" · "+data.blockHash+" · تم حفظ أحدث أرصدة السلسلة كنسخة مرآة في PostgreSQL.";
+      $bnb("bnbTransferSubmit").disabled=false;
+      panel.style.display="block";
+    }catch(error){
+      panel.style.display="block";meta.textContent="فشل تحديث الأرصدة: "+(error.message||error);
+      $bnb("bnbTransferSubmit").disabled=true;
+    }
+  }
+  async function waitForBnbReceipt(hash){
+    for(let i=0;i<40;i++){
+      const receipt=await activeProvider.request({method:"eth_getTransactionReceipt",params:[hash]});
+      if(receipt){
+        if(String(receipt.status).toLowerCase()!=="0x1")throw new Error("المعاملة فشلت على BNB Mainnet.");
+        return receipt;
+      }
+      await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+    throw new Error("المعاملة ما زالت قيد الانتظار؛ حدّث الرصيد لاحقاً بعد ظهور التأكيد.");
+  }
+  $bnb("refreshBnbWalletBalances")?.addEventListener("click",refreshBnbWalletBalances);
+  $bnb("bnbTransferSubmit")?.addEventListener("click",async()=>{
+    const button=$bnb("bnbTransferSubmit"),status=$bnb("bnbTransferStatus");
+    button.disabled=true;
+    try{
+      if(!activeProvider||!activeAccount)throw new Error("اربط محفظة BNB أولاً.");
+      if(String(await activeProvider.request({method:"eth_chainId"})).toLowerCase()!=="0x38")throw new Error("الشبكة الحالية ليست BNB Mainnet (56).");
+      const symbol=$bnb("bnbTransferAsset").value;
+      const recipient=$bnb("bnbTransferRecipient").value.trim();
+      if(!ASSET_SYMBOLS.includes(symbol)||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("الأصل أو عنوان المستلم غير صالح.");
+      const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
+      if(symbol!=="BNB"&&!asset.identityVerified)throw new Error("تعذر التحقق من رمز العقد؛ تم إيقاف التحويل لحماية أموالك.");
+      const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
+      let tx;
+      if(symbol==="BNB"){
+        tx={from:activeAccount,to:recipient,value:"0x"+amount.toString(16)};
+      }else{
+        const addressWord=recipient.slice(2).toLowerCase().padStart(64,"0");
+        const amountWord=amount.toString(16).padStart(64,"0");
+        tx={from:activeAccount,to:asset.tokenAddress,data:"0xa9059cbb"+addressWord+amountWord,value:"0x0"};
+      }
+      status.textContent="يرجى مراجعة تفاصيل التحويل وتوقيعه في محفظتك…";
+      const hash=await activeProvider.request({method:"eth_sendTransaction",params:[tx]});
+      status.textContent="تم إرسال المعاملة للتأكيد: "+hash;
+      const receipt=await waitForBnbReceipt(hash);
+      status.textContent="تم تأكيد المعاملة في الكتلة "+BigInt(receipt.blockNumber).toString()+". جارٍ تحديث PostgreSQL من رصيد الشبكة…";
+      await refreshBnbWalletBalances();
+      status.textContent="تم تأكيد التحويل وتحديث مرآة قاعدة البيانات. TX: "+hash;
+    }catch(error){status.textContent="لم يكتمل التحويل: "+(error.message||error);}
+    finally{button.disabled=!activeProvider||!activeAccount;}
+  });
   async function verifyConnection(provider, account) {
     const currentChain = await provider.request({method:"eth_chainId"});
     if (String(currentChain).toLowerCase() !== chainId) throw new Error("المحفظة متصلة، لكنها ليست على BNB Smart Chain Mainnet (56). بدّل الشبكة داخل المحفظة.");
