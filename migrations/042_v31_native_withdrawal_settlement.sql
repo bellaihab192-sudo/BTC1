@@ -476,8 +476,8 @@ DECLARE
   journal_id uuid;
   event_id uuid;
 BEGIN
-  IF p_transaction_hash IS NULL OR length(p_transaction_hash)<8
-     OR length(p_transaction_hash)>128 OR p_confirmations<0 THEN
+  IF p_transaction_hash IS NULL OR p_transaction_hash !~ '^[0-9a-fA-F]{64}$'
+     OR p_confirmations<0 THEN
     RAISE EXCEPTION 'invalid V31 transaction observation';
   END IF;
   SELECT * INTO e FROM v31_native_withdrawal_executions
@@ -496,8 +496,114 @@ BEGIN
       RAISE EXCEPTION 'a previously finalized withdrawal must be reported as non-canonical before finality can be reversed';
     END IF;
     IF p_confirmations>0 AND
-       (p_block_hash IS NULL OR p_block_hash !~ '^[0-9a-fA-F]{64} for requests
--- on bitcoin-mainnet. The new V31 route must be explicitly btc-native.
+       (p_block_hash IS NULL OR p_block_hash !~ '^[0-9a-fA-F]{64}$'
+        OR p_block_height IS NULL OR p_block_height<0) THEN
+      RAISE EXCEPTION 'canonical V31 observation requires a valid block hash and height';
+    END IF;
+    new_status := CASE
+      WHEN p_confirmations>=required_confirmations THEN 'confirmed'
+      WHEN p_confirmations>0 THEN 'confirming'
+      ELSE 'submitted'
+    END;
+
+    IF new_status='confirmed' AND e.status<>'confirmed' THEN
+      SELECT id INTO locked_account FROM ledger_accounts
+       WHERE owner_user_id=w.user_id AND asset_id='btc-native'
+         AND account_type='user_locked' FOR UPDATE;
+      IF locked_account IS NULL THEN RAISE EXCEPTION 'locked native BTC ledger account is missing'; END IF;
+      INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+      VALUES(NULL,'btc-native','custody') ON CONFLICT DO NOTHING;
+      SELECT id INTO custody_account FROM ledger_accounts
+       WHERE owner_user_id IS NULL AND asset_id='btc-native'
+         AND account_type='custody' FOR UPDATE;
+      IF custody_account IS NULL THEN RAISE EXCEPTION 'native BTC custody settlement account is missing'; END IF;
+
+      required_sats := w.amount_base_units+w.fee_base_units;
+      journal_id := gen_random_uuid();
+      event_id := gen_random_uuid();
+      INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+      VALUES(journal_id,'v31_native_withdrawal_settlement',event_id,'pending');
+      INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+      VALUES
+        (gen_random_uuid(),journal_id,locked_account,'btc-native',-required_sats),
+        (gen_random_uuid(),journal_id,custody_account,'btc-native',required_sats);
+      UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
+      INSERT INTO v31_native_withdrawal_settlement_events
+        (id,withdrawal_id,event_type,transaction_hash,block_hash,block_height,journal_id)
+      VALUES(event_id,w.id,'confirmed',p_transaction_hash,p_block_hash,p_block_height,journal_id);
+      UPDATE v31_native_withdrawal_reservations
+         SET status='consumed',updated_at=now()
+       WHERE withdrawal_id=w.id AND status='reserved';
+    END IF;
+
+    UPDATE v31_native_withdrawal_executions
+       SET status=new_status,confirmations=p_confirmations,
+           canonical_block_hash=p_block_hash,canonical_block_height=p_block_height,
+           last_observed_at=now(),updated_at=now()
+     WHERE withdrawal_id=w.id;
+    UPDATE multichain_withdrawal_requests
+       SET status=CASE WHEN new_status='submitted' THEN 'broadcast' ELSE new_status END,
+           confirmed_at=CASE WHEN new_status='confirmed' THEN now() ELSE NULL END,
+           updated_at=now()
+     WHERE id=w.id;
+  ELSE
+    IF e.status='confirmed' THEN
+      SELECT ev.* INTO prior_confirmation
+        FROM v31_native_withdrawal_settlement_events ev
+       WHERE ev.withdrawal_id=w.id AND ev.event_type='confirmed'
+         AND NOT EXISTS (
+           SELECT 1 FROM v31_native_withdrawal_settlement_events rev
+            WHERE rev.event_type='reorg_reversal'
+              AND rev.reverses_event_id=ev.id
+         )
+       ORDER BY ev.created_at DESC LIMIT 1 FOR UPDATE;
+      IF FOUND THEN
+        SELECT id INTO locked_account FROM ledger_accounts
+         WHERE owner_user_id=w.user_id AND asset_id='btc-native'
+           AND account_type='user_locked' FOR UPDATE;
+        SELECT id INTO custody_account FROM ledger_accounts
+         WHERE owner_user_id IS NULL AND asset_id='btc-native'
+           AND account_type='custody' FOR UPDATE;
+        IF locked_account IS NULL OR custody_account IS NULL THEN
+          RAISE EXCEPTION 'native BTC settlement accounts are missing for reorg reversal';
+        END IF;
+        required_sats := w.amount_base_units+w.fee_base_units;
+        journal_id := gen_random_uuid();
+        event_id := gen_random_uuid();
+        INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+        VALUES(journal_id,'v31_native_withdrawal_reorg_reversal',event_id,'pending');
+        INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+        VALUES
+          (gen_random_uuid(),journal_id,custody_account,'btc-native',-required_sats),
+          (gen_random_uuid(),journal_id,locked_account,'btc-native',required_sats);
+        UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
+        INSERT INTO v31_native_withdrawal_settlement_events
+          (id,withdrawal_id,event_type,transaction_hash,journal_id,reverses_event_id)
+        VALUES(event_id,w.id,'reorg_reversal',p_transaction_hash,journal_id,prior_confirmation.id);
+        UPDATE v31_native_withdrawal_reservations
+           SET status='reserved',updated_at=now()
+         WHERE withdrawal_id=w.id AND status='consumed';
+      END IF;
+    END IF;
+    new_status := 'reorged';
+    UPDATE v31_native_withdrawal_executions
+       SET status='reorged',confirmations=0,canonical_block_hash=NULL,
+           canonical_block_height=NULL,last_observed_at=now(),updated_at=now()
+     WHERE withdrawal_id=w.id;
+    UPDATE multichain_withdrawal_requests
+       SET status='reorged',confirmed_at=NULL,updated_at=now()
+     WHERE id=w.id;
+  END IF;
+  INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+  VALUES('withdrawal',w.id::text,'v31_native_confirmation_observation',
+         CASE WHEN new_status='confirmed' THEN 'completed' ELSE 'deferred' END,
+         jsonb_build_object('tx_hash',p_transaction_hash,'confirmations',p_confirmations,
+           'canonical',p_canonical,'status',new_status,'block_hash',p_block_hash,
+           'block_height',p_block_height));
+  RETURN new_status;
+END;
+$v31$;
+
 CREATE OR REPLACE FUNCTION reject_legacy_external_bitcoin_mainnet_withdrawals()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
