@@ -144,9 +144,10 @@ async function nodeJson(path) {
 }
 
 
-export function normalizeCanonicalAmmReadiness({ identity, poolsSnapshot, reservesSnapshot, stateSnapshot }) {
-  const chainId = EXPECTED_CHAIN_ID;
-  const genesisHash = EXPECTED_GENESIS_HASH;
+export function normalizeCanonicalAmmReadiness({ identity, poolsSnapshot, reservesSnapshot, stateSnapshot,
+  expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
+  const chainId = expectedChainId;
+  const genesisHash = String(expectedGenesisHash || "").toLowerCase();
   if (!identity || identity.chain_id !== chainId ||
       String(identity.genesis_hash || "").toLowerCase() !== genesisHash ||
       identity.network_status !== "mainnet_active") {
