@@ -77,11 +77,13 @@ export async function readAndStoreBnbWalletBalances({
     return payload.result;
   }
 
-  const [chainId,blockHex,block] = await Promise.all([
-    rpc("eth_chainId",[]),rpc("eth_blockNumber",[]),rpc("eth_getBlockByNumber",["latest",false])
-  ]);
+  const [chainId,blockHex] = await Promise.all([rpc("eth_chainId",[]),rpc("eth_blockNumber",[])]);
   if (String(chainId).toLowerCase()!==CHAIN_ID_HEX) throw Object.assign(new Error("configured RPC is not BNB Smart Chain Mainnet (56)"),{status:503});
-  if (typeof blockHex!=="string" || !/^0x[0-9a-f]+$/i.test(blockHex) || !block?.hash || !/^0x[0-9a-f]{64}$/i.test(block.hash)) {
+  if (typeof blockHex!=="string" || !/^0x[0-9a-f]+$/i.test(blockHex)) {
+    throw Object.assign(new Error("BNB RPC returned an invalid block number"),{status:503});
+  }
+  const block=await rpc("eth_getBlockByNumber",[blockHex,false]);
+  if (!block?.hash || !/^0x[0-9a-f]{64}$/i.test(block.hash)) {
     throw Object.assign(new Error("BNB RPC returned an invalid block identity"),{status:503});
   }
   const blockNumber=BigInt(blockHex).toString();
