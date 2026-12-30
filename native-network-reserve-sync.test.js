@@ -31,13 +31,14 @@ const tip = {
   height: 72,
   tip_hash: blockHash
 };
+const nodeStatus = { height: 72, tip_hash: blockHash };
 const expected = {
   expectedChainId: identity.chain_id,
   expectedGenesisHash: identity.genesis_hash,
-  nodeUrl: "http://v31-mainnet.railway.internal:8081"
+  nodeUrl: "http://btc-mainnet-node.railway.internal:8081"
 };
 const snapshot = (values, config = expected) =>
-  normalizeNativeReserveSnapshot({ ...values, ...config });
+  normalizeNativeReserveSnapshot({ ...values, nodeStatus: values.nodeStatus ?? nodeStatus, ...config });
 
 describe("native network reserve snapshot", () => {
   test("accepts matching active V31 identity and UTXO-backed balance", () => {
@@ -74,6 +75,14 @@ describe("native network reserve snapshot", () => {
     expect(() => snapshot({
       identity, balance, tip: { ...tip, genesis_hash: "c".repeat(64) }, address
     })).toThrow();
+  });
+
+  test("rejects a V31 node status height mismatch", () => {
+    expect(() => snapshot({ identity, balance, tip, address, nodeStatus: { ...nodeStatus, height: 71 } })).toThrow();
+  });
+
+  test("rejects a V31 node status tip hash mismatch", () => {
+    expect(() => snapshot({ identity, balance, tip, address, nodeStatus: { ...nodeStatus, tip_hash: "e".repeat(64) } })).toThrow();
   });
 
   test("rejects a canonical tip whose block hash differs from the wallet snapshot", () => {
