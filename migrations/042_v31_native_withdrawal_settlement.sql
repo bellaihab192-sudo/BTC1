@@ -353,7 +353,7 @@ CREATE OR REPLACE FUNCTION claim_v31_native_withdrawal_submission_job(
   p_lease_seconds integer DEFAULT 90
 ) RETURNS TABLE(job_id uuid,withdrawal_id uuid,attempts integer,signed_payload jsonb,transaction_hash text)
 LANGUAGE plpgsql
-AS $
+AS $v31$
 DECLARE
   claimed v31_native_withdrawal_submission_jobs%ROWTYPE;
   e v31_native_withdrawal_executions%ROWTYPE;
@@ -391,7 +391,7 @@ BEGIN
   RETURN QUERY SELECT claimed.id,claimed.withdrawal_id,claimed.attempts,
                       e.signed_payload,e.expected_transaction_hash;
 END;
-$;
+$v31$;
 
 -- Acknowledge submission only after the V31 node accepts the exact persisted
 -- transaction hash. The submitter cannot substitute a different transaction.
@@ -401,7 +401,7 @@ CREATE OR REPLACE FUNCTION mark_v31_native_withdrawal_submitted(
   p_accepted_transaction_hash text
 ) RETURNS void
 LANGUAGE plpgsql
-AS $
+AS $v31$
 DECLARE
   e v31_native_withdrawal_executions%ROWTYPE;
 BEGIN
@@ -430,7 +430,7 @@ BEGIN
          updated_at=now()
    WHERE id=p_withdrawal_id AND status='approved';
 END;
-$;
+$v31$;
 
 -- Block the legacy external Bitcoin Core approval/broadcast route for requests
 -- on bitcoin-mainnet. The new V31 route must be explicitly btc-native.
