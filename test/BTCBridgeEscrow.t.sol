@@ -47,6 +47,38 @@ contract BTCBridgeEscrowTest {
     uint256 private constant VALIDATOR_KEY = 0xA11CE;
     bytes32 private constant NATIVE_CHAIN = keccak256("BTC-NATIVE-MAINNET");
 
+    function testBridgeAllocationCapIsExactlyTwoMillionBTC() external {
+        MockBTC token = new MockBTC(8);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        require(escrow.MAX_BRIDGE_ALLOCATION_SATS() == 200_000_000_000_000, "2m BTC cap");
+    }
+
+    function testNativeDepositCannotExceedTwoMillionBTCAllocation() external {
+        MockBTC token = new MockBTC(8);
+        address[] memory validators_ = new address[](1);
+        validators_[0] = vm.addr(VALIDATOR_KEY);
+        BTCBridgeEscrow escrow = new BTCBridgeEscrow(address(token), NATIVE_CHAIN, validators_, 1);
+        bytes32 reserveHash = keccak256("native-block-cap");
+        uint64 observedAt = uint64(block.timestamp);
+        uint256 cap = escrow.MAX_BRIDGE_ALLOCATION_SATS();
+        bytes[] memory reserveSignatures = new bytes[](1);
+        reserveSignatures[0] = _sign(
+            VALIDATOR_KEY,
+            _reserveDigest(address(escrow), block.chainid, reserveHash, 10, cap + 1, cap + 1, observedAt, 1)
+        );
+        escrow.attestReserve(reserveHash, 10, cap + 1, cap + 1, observedAt, 1, reserveSignatures);
+
+        bytes[] memory noDepositSignatures = new bytes[](0);
+        vm.expectRevert();
+        escrow.releaseAgainstNativeDeposit(
+            keccak256("over-cap-deposit"), 0, keccak256("deposit-block-over-cap"), 10,
+            cap + 1, address(0xBEEF), uint64(block.timestamp + 1 hours), noDepositSignatures
+        );
+        require(escrow.outstandingSats() == 0, "over-cap liability recorded");
+    }
+
     function testConstructorAcceptsEightDecimalTokenAndValidator() external {
         MockBTC token = new MockBTC(8);
         address validator = vm.addr(VALIDATOR_KEY);
