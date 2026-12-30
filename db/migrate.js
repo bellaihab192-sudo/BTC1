@@ -61,6 +61,7 @@ try {
     new URL("../migrations/038_trusted_asset_user_ledger_accounts.sql", import.meta.url),
     new URL("../migrations/039_disable_external_bitcoin_core_withdrawals.sql", import.meta.url),
     new URL("../migrations/040_bnb_wallet_balance_snapshots.sql", import.meta.url),
+    new URL("../migrations/041_v31_internal_reserve_authority.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
