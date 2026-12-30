@@ -13,6 +13,10 @@ export function encodeBnbBalanceOf(address) {
   return "70a08231" + address.slice(2).toLowerCase().padStart(64, "0");
 }
 
+export function isBnbTokenTransferVerified({verificationStatus,onChainSymbol,expectedSymbol}) {
+  return verificationStatus === "verified" && typeof onChainSymbol === "string" && onChainSymbol.toUpperCase() === expectedSymbol;
+}
+
 export function decodeBnbUint(value, field = "uint") {
   if (typeof value !== "string" || !/^0x[0-9a-f]{64,}$/i.test(value)) {
     throw new Error("invalid " + field + " response from BNB Mainnet RPC");
@@ -121,7 +125,8 @@ export async function readAndStoreBnbWalletBalances({
       symbol:asset.symbol,tokenAddress:token,decimals,
       raw:decodeBnbUint(balanceRaw,asset.symbol+" balance").toString(),
       onChainSymbol,
-      identityVerified:onChainSymbol.toUpperCase()===asset.symbol,
+      identityVerified:isBnbTokenTransferVerified({verificationStatus:asset.verification_status,onChainSymbol,expectedSymbol:asset.symbol}),
+      onChainIdentityMatched:onChainSymbol.toUpperCase()===asset.symbol,
       verificationStatus:asset.verification_status
     };
   }));
