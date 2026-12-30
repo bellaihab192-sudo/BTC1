@@ -45,8 +45,11 @@ const RESPONSIVE_CSS = `
     header{max-width:100%;width:100%}
     header .nav,.nav,.navlinks,nav{max-width:100%;flex-wrap:wrap;gap:10px}
     main{width:100%;max-width:100%;padding-left:14px;padding-right:14px}
-    .layout{grid-template-columns:minmax(0,1fr)!important}
+    .layout,.left,.grid{grid-template-columns:minmax(0,1fr)!important}
     .marketbar,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    main,section,article,.panel,.card{min-width:0;max-width:100%}
+    .table,.table-wrap,.table-container{max-width:100%;overflow-x:auto}
+    img,video,canvas,svg{height:auto;max-width:100%}
     .panel,.card,.metric,.service,.glass{min-width:0;max-width:100%}
     .search,.search-row,.actions{max-width:100%;flex-wrap:wrap}
     .search input,.search-row input{width:100%;min-width:0}
