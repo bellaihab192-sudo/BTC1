@@ -178,6 +178,7 @@ BEGIN
      OR latest_sync.finished_at IS NULL
      OR latest_sync.finished_at < now() - interval '5 minutes'
      OR latest_sync.node_network_status <> 'mainnet_active'
+     OR latest_sync.node_chain_id <> 'btc-mainnet-v31'
      OR latest_sync.spendable_balance_satoshis <> reserve_addr.verified_spendable_balance_satoshis THEN
     RAISE EXCEPTION 'latest successful V31 Mainnet reserve sync is missing or not active';
   END IF;
