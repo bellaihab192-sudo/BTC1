@@ -9,7 +9,7 @@ describe("external Bitcoin Core withdrawal removal", () => {
   test("server permanently rejects external customer and admin withdrawal routes", () => {
     expect(server).toContain('url.pathname === "/api/v1/exchange/withdrawals"');
     expect(server).toContain("permanently disabled");
-    expect(server).toContain("},410)");
+    expect(server).toContain(",410);");
     expect(server).not.toContain("createUserBitcoinMainnetWithdrawal");
     expect(server).not.toContain("startBitcoinMainnetWithdrawalSignerWorker");
     expect(server).not.toContain("/bridge/btc/broadcast");
