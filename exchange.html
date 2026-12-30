@@ -566,6 +566,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       const recipient=$bnb("bnbTransferRecipient").value.trim();
       if(!ASSET_SYMBOLS.includes(symbol)||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("الأصل أو عنوان المستلم غير صالح.");
       const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
+      if(symbol!=="BNB"&&!asset.identityVerified)throw new Error("تعذر التحقق من رمز العقد؛ تم إيقاف التحويل لحماية أموالك.");
       const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
       let tx;
       if(symbol==="BNB"){
