@@ -119,7 +119,7 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Apply complete Bitcoin Mainnet PostgreSQL bootstrap
         run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
-      - name: Verify BNB wallet balance snapshots exist
-        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -c "SELECT 1 FROM bnb_wallet_balance_snapshots LIMIT 0"
+      - name: Verify BNB wallet balance snapshot schema
+        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/040_bnb_wallet_balance_snapshots.test.sql
       - name: Verify external Bitcoin Core withdrawals are disabled
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql
