@@ -2,6 +2,16 @@
 -- internal BTC liquidity. External Bitcoin Core UTXOs are not a funding source.
 BEGIN;
 
+-- Ensure the canonical V31 native network ID exists in the exchange registry.
+-- It remains disabled for external deposits/withdrawals.
+INSERT INTO exchange_networks
+  (id, display_name, family, chain_id, native_asset_id, confirmations_required,
+   deposit_enabled, withdrawal_enabled, bridge_enabled)
+VALUES
+  ('btc-native', 'Bitcoin Mainnet (V31 Native)', 'bitcoin', NULL, 'btc-native', 100,
+   FALSE, FALSE, FALSE)
+ON CONFLICT (id) DO NOTHING;
+
 UPDATE bitcoin_mainnet_unified_reserve_policy
    SET native_network_id = 'btc-native',
        external_reserve_address_id = NULL,
