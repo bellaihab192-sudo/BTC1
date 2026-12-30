@@ -39,8 +39,18 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
   if (parsedUrl.protocol !== "https:" && !localOrPrivate) {
     throw new Error("Bitcoin Core RPC credentials require HTTPS outside loopback or private Railway networking");
   }
-  if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
+  const chainstackKeyProtected = parsedUrl.protocol === "https:" &&
+    parsedUrl.hostname === "bitcoin-mainnet.core.chainstack.com" &&
+    parsedUrl.pathname.split("/").filter(Boolean).length === 1 &&
+    parsedUrl.pathname.length > 1;
+  const hasBasicAuth = typeof username === "string" && username.length > 0 &&
+    typeof password === "string" && password.length > 0;
+  if (!chainstackKeyProtected && !hasBasicAuth) {
     throw new Error("Bitcoin Core RPC credentials are required");
+  }
+  if ((typeof username === "string" && username.length > 0) !==
+      (typeof password === "string" && password.length > 0)) {
+    throw new Error("both Bitcoin Core RPC username and password are required for Basic Auth");
   }
   if (typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs < 100) {
     throw new Error("valid Bitcoin Core RPC transport and timeout are required");
@@ -53,10 +63,13 @@ export function createBitcoinMainnetRpc({ url, username, password, fetchImpl = f
     try {
       const response = await fetchImpl(url, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
-        },
+        headers: (() => {
+          const headers = { "content-type": "application/json" };
+          if (hasBasicAuth) {
+            headers.authorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+          }
+          return headers;
+        })(),
         body: JSON.stringify({ jsonrpc: "1.0", id: ++requestId, method, params }),
         signal: controller.signal,
       });

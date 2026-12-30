@@ -13,6 +13,29 @@ describe("Bitcoin Mainnet JSON-RPC adapter", () => {
     expect(() => createBitcoinMainnetRpc({ url: "http://127.0.0.1:8332", username: "", password: "x" })).toThrow();
   });
 
+  test("supports Chainstack key-protected HTTPS URLs without Basic Auth", async () => {
+    let requestOptions;
+    const rpc = createBitcoinMainnetRpc({
+      url: "https://bitcoin-mainnet.core.chainstack.com/abcdefghijklmnop1234567890",
+      username: "",
+      password: "",
+      fetchImpl: async (_url, options) => {
+        requestOptions = options;
+        return { ok: true, status: 200, json: async () => ({ result: { chain: "main", blocks: 1 }, error: null }) };
+      },
+    });
+    expect((await rpc.verifyMainnet()).chain).toBe("main");
+    expect(requestOptions.headers.authorization).toBeUndefined();
+  });
+
+  test("rejects a Chainstack endpoint without its key path", () => {
+    expect(() => createBitcoinMainnetRpc({
+      url: "https://bitcoin-mainnet.core.chainstack.com/",
+      username: "",
+      password: "",
+    })).toThrow("credentials are required");
+  });
+
   test("verifies main chain and sends authenticated JSON-RPC", async () => {
     const calls = [];
     const rpc = createBitcoinMainnetRpc({
