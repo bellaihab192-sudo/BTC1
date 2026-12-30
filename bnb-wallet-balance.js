@@ -110,7 +110,7 @@ export async function readAndStoreBnbWalletBalances({
     if (!Number.isInteger(decimals)||decimals<0||decimals>18) throw new Error("invalid configured decimals for "+asset.symbol);
     if (asset.symbol==="BNB") {
       const raw=decodeBnbUint(await rpc("eth_getBalance",[wallet,blockHex]),"BNB balance");
-      return {symbol:asset.symbol,tokenAddress:null,decimals,raw:raw.toString(),identityVerified:true,verificationStatus:"native-chain-asset"};
+      return {symbol:asset.symbol,tokenAddress:null,decimals,raw:raw.toString(),identityVerified:true,verificationStatus:"verified",registryVerificationStatus:"verified"};
     }
     const token=asset.token_address;
     if (!isValidBnbWalletAddress(token)) throw new Error("invalid registered contract address for "+asset.symbol);
@@ -153,23 +153,27 @@ export async function readAndStoreBnbWalletBalances({
       });
       if (identityMatches) {
         if (item.symbol === "BNB") {
-          await tx`
+          const verified = await tx`
             UPDATE bnb_mainnet_assets
                SET verification_status='verified', verified_at=now(),
                    verification_block=${blockNumber}, updated_at=now()
              WHERE chain_id=56 AND symbol='BNB' AND payout_mode='native'
                AND lower(token_address)='0x0000000000000000000000000000000000000000'
                AND decimals=${item.decimals}
+            RETURNING symbol
           `;
+          if (verified.length !== 1) throw Object.assign(new Error("native BNB registry entry did not match the verified Mainnet identity"), {status:409});
         } else {
-          await tx`
+          const verified = await tx`
             UPDATE bnb_mainnet_assets
                SET verification_status='verified', verified_at=now(),
                    verification_block=${blockNumber}, updated_at=now()
              WHERE chain_id=56 AND symbol=${item.symbol} AND payout_mode='erc20'
                AND lower(token_address)=lower(${item.tokenAddress})
                AND decimals=${item.decimals}
+            RETURNING symbol
           `;
+          if (verified.length !== 1) throw Object.assign(new Error(item.symbol + " registry entry did not match the verified Mainnet contract"), {status:409});
         }
       }
       await tx`
