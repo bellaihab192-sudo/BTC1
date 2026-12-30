@@ -15,7 +15,7 @@ const balance = {
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
   height: 72,
-  utxos: [{ output: { value: 100 } }, { output: { value: 200 } }]
+  utxos: [{ output: { value: 100, address } }, { output: { value: 200, address } }]
 };
 const tip = { asset: "BTC", unit: "satoshi", height: 72, tip_hash: "b".repeat(64) };
 const nodeStatus = { height: 72, tip_hash: "b".repeat(64) };
