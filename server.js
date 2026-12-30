@@ -522,7 +522,7 @@ Bun.serve({
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
         }
-        if (url.pathname === "/api/v1/amm/native-mainnet-btc-btcb" && req.method === "GET") {
+        if (url.pathname === "/api/v1/exchange/amm/native-mainnet-btc-btcb" && req.method === "GET") {
           try {
             return Response.json(await getNativeMainnetBtcBtcbPool(), {headers:noStore});
           } catch (error) {
