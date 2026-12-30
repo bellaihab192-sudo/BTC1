@@ -118,7 +118,7 @@ BEGIN
    WHERE id = NEW.funding_account_id
      AND asset_id = NEW.funding_asset_id;
   IF account_owner IS DISTINCT FROM NEW.user_id OR account_type IS DISTINCT FROM 'user_available' THEN
-    RAISE EXCEPTION 'bank card funding account must be the same user's available ledger account'
+    RAISE EXCEPTION 'bank card funding account must be the same user''s available ledger account'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
