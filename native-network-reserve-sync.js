@@ -143,6 +143,93 @@ async function nodeJson(path) {
   return response.json();
 }
 
+
+export function normalizeCanonicalAmmReadiness({ identity, poolsSnapshot, reservesSnapshot, stateSnapshot,
+  expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
+  const chainId = expectedChainId;
+  const genesisHash = String(expectedGenesisHash || "").toLowerCase();
+  if (!identity || identity.chain_id !== chainId ||
+      String(identity.genesis_hash || "").toLowerCase() !== genesisHash ||
+      identity.network_status !== "mainnet_active") {
+    throw new Error("canonical AMM identity is not the configured active V31 Mainnet");
+  }
+  const snapshots = [poolsSnapshot, reservesSnapshot, stateSnapshot];
+  const height = Number(poolsSnapshot?.height);
+  const tipHash = String(poolsSnapshot?.tip_hash || "").toLowerCase();
+  if (!Number.isSafeInteger(height) || height < 0 || !/^[0-9a-f]{64}$/.test(tipHash)) {
+    throw new Error("canonical AMM snapshot has an invalid height or tip hash");
+  }
+  for (const snapshot of snapshots) {
+    if (snapshot?.network_id !== chainId || Number(snapshot.height) !== height ||
+        String(snapshot.tip_hash || "").toLowerCase() !== tipHash) {
+      throw new Error("V31 AMM registry, reserves, and state are not pinned to one canonical tip");
+    }
+  }
+  if (!Array.isArray(poolsSnapshot.pools) || !Array.isArray(reservesSnapshot.reserves)) {
+    throw new Error("V31 AMM registry or reserve snapshot is malformed");
+  }
+  const pools = poolsSnapshot.pools;
+  const poolIds = new Set();
+  for (const pool of pools) {
+    if (!pool || typeof pool.pool_id !== "string" || !pool.pool_id ||
+        typeof pool.asset0 !== "string" || typeof pool.asset1 !== "string" ||
+        poolIds.has(pool.pool_id)) {
+      throw new Error("V31 AMM registry contains an invalid or duplicate pool");
+    }
+    poolIds.add(pool.pool_id);
+  }
+  const reserveIds = new Set();
+  let fundedPoolCount = 0;
+  for (const reserve of reservesSnapshot.reserves) {
+    const poolId = reserve?.pool_id;
+    if (typeof poolId !== "string" || reserveIds.has(poolId) || !poolIds.has(poolId)) {
+      throw new Error("V31 AMM reserve view references an unknown or duplicate pool");
+    }
+    reserveIds.add(poolId);
+    const registration = pools.find(pool => pool.pool_id === poolId);
+    if (reserve.asset0 !== registration.asset0 || reserve.asset1 !== registration.asset1) {
+      throw new Error("V31 AMM reserve assets do not match canonical pool registration");
+    }
+    const reserve0 = BigInt(integerString(String(reserve.reserve0 ?? reserve.reserve0_base_units ?? "0"), "AMM reserve0"));
+    const reserve1 = BigInt(integerString(String(reserve.reserve1 ?? reserve.reserve1_base_units ?? "0"), "AMM reserve1"));
+    if (reserve0 > 0n && reserve1 > 0n) fundedPoolCount++;
+  }
+  const registryConsistent = reserveIds.size === poolIds.size;
+  const consensusIntegrated = stateSnapshot.consensus_integrated === true;
+  const executionAvailable = stateSnapshot.execution_available === true;
+  const swapsEnabled = reservesSnapshot.swaps_enabled === true;
+  const lpSharesEnabled = reservesSnapshot.lp_shares_enabled === true;
+  const ready = registryConsistent && fundedPoolCount > 0 && consensusIntegrated &&
+    executionAvailable && swapsEnabled && lpSharesEnabled;
+  return {
+    available: true,
+    networkId: chainId,
+    height,
+    tipHash,
+    registeredPoolCount: pools.length,
+    reservePoolCount: reservesSnapshot.reserves.length,
+    fundedPoolCount,
+    registryConsistent,
+    consensusIntegrated,
+    executionAvailable,
+    swapsEnabled,
+    lpSharesEnabled,
+    ready,
+    stateSource: stateSnapshot.state_source || "unknown",
+    reason: ready ? null : "V31 canonical AMM funding, LP consensus, and executable settlement gates are not all satisfied"
+  };
+}
+
+async function readCanonicalAmmReadiness() {
+  const [identity, poolsSnapshot, reservesSnapshot, stateSnapshot] = await Promise.all([
+    nodeJson("/api/v1/network/identity"),
+    nodeJson("/api/v1/amm/pools"),
+    nodeJson("/api/v1/amm/reserves"),
+    nodeJson("/api/v1/amm/state")
+  ]);
+  return normalizeCanonicalAmmReadiness({ identity, poolsSnapshot, reservesSnapshot, stateSnapshot });
+}
+
 export async function syncNativeNetworkReserveOnce() {
   assertV31Configuration(EXPECTED_CHAIN_ID, EXPECTED_GENESIS_HASH);
   const client = db();
@@ -279,14 +366,31 @@ export async function getNativeNetworkReserveStatus() {
       )`,
     [NATIVE_NETWORK_ID]
   );
+  const reserveBackingVerified = Boolean(backings[0] && backings[0].status === "verified" &&
+    backings[0].last_verified_at && Date.now() - new Date(backings[0].last_verified_at).getTime() <= 120000);
+  let canonicalAmm;
+  try {
+    canonicalAmm = await readCanonicalAmmReadiness();
+  } catch (error) {
+    canonicalAmm = {
+      available: false, registeredPoolCount: 0, reservePoolCount: 0,
+      fundedPoolCount: 0, consensusIntegrated: false, executionAvailable: false,
+      swapsEnabled: false, lpSharesEnabled: false, ready: false,
+      reason: String(error?.message || error).slice(0, 300)
+    };
+  }
+  const dexBackingLinked = reserveBackingVerified && canonicalAmm.available === true &&
+    canonicalAmm.registryConsistent === true && canonicalAmm.fundedPoolCount > 0;
   return {
     reserve: reserves[0] || null,
     latestSync: runs[0] || null,
     trustedAsset: trustedAssets[0] || null,
     nativeUtxoSnapshot: nativeUtxoSnapshots[0] || null,
     dexBacking: backings[0] || null,
-    dexBackingLinked: Boolean(backings[0] && backings[0].status === "verified"),
-    dexTradingEnabled: false,
+    reserveBackingVerified,
+    canonicalAmm,
+    dexBackingLinked,
+    dexTradingEnabled: dexBackingLinked && canonicalAmm.ready === true,
     payoutsEnabled: false
   };
 }
