@@ -2,15 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { normalizeNativeReserveSnapshot } from "./native-network-reserve-sync.js";
 
 const identity = {
-  chain_id: "btc-mainnet-v10",
+  chain_id: "btc-mainnet-v31-test-fixture",
   asset_id: "btc:native",
   symbol: "BTC",
-  genesis_hash: "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31",
+  genesis_hash: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   network_status: "Bitcoin Mainnet"
 };
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
 const balance = {
-  network_id: "btc-mainnet-v10",
+  network_id: "btc-mainnet-v31-test-fixture",
   address,
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
@@ -18,10 +18,11 @@ const balance = {
   utxos: [{ output: { value: 100 } }, { output: { value: 200 } }]
 };
 const tip = { height: 72, tip_hash: "a".repeat(64) };
+const expectedIdentity = { expectedChainId: "btc-mainnet-v31-test-fixture", expectedGenesisHash: "c".repeat(64) };
 
 describe("native network reserve snapshot", () => {
   test("accepts matching identity and UTXO-backed balance", () => {
-    const result = normalizeNativeReserveSnapshot({ identity, balance, tip, address });
+    const result = normalizeNativeReserveSnapshot({ identity, balance, tip, address, ...expectedIdentity });
     expect(result.balanceSatoshis).toBe("300");
     expect(result.spendableBalanceSatoshis).toBe("100");
     expect(result.utxoCount).toBe(2);
