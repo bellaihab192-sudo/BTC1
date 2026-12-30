@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { normalizeNativeReserveSnapshot } from "./native-network-reserve-sync.js";
+import { normalizeNativeReserveSnapshot, normalizeCanonicalAmmReadiness } from "./native-network-reserve-sync.js";
 
 const identity = {
   chain_id: "btc-mainnet-v10",
@@ -101,5 +101,71 @@ describe("native network reserve snapshot", () => {
     expect(() => snapshot({
       identity, balance, tip: { ...tip, height: 71 }, address
     })).toThrow();
+  });
+});
+
+
+describe("canonical V31 AMM readiness", () => {
+  const ammIdentity = {
+    chain_id: "btc-mainnet-v10",
+    genesis_hash: "a".repeat(64),
+    network_status: "mainnet_active"
+  };
+  const poolsSnapshot = {
+    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64), pools: []
+  };
+  const reservesSnapshot = {
+    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64),
+    reserves: [], lp_shares_enabled: false, swaps_enabled: false
+  };
+  const stateSnapshot = {
+    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64),
+    state_source: "checksummed_local_development_snapshot",
+    consensus_integrated: false, execution_available: false
+  };
+  const config = {
+    expectedChainId: "btc-mainnet-v10",
+    expectedGenesisHash: "a".repeat(64)
+  };
+
+  test("does not treat a verified wallet reserve as a funded executable AMM", () => {
+    const result = normalizeCanonicalAmmReadiness({
+      identity: ammIdentity, poolsSnapshot, reservesSnapshot, stateSnapshot, ...config
+    });
+    expect(result.registeredPoolCount).toBe(0);
+    expect(result.reservePoolCount).toBe(0);
+    expect(result.fundedPoolCount).toBe(0);
+    expect(result.consensusIntegrated).toBe(false);
+    expect(result.executionAvailable).toBe(false);
+    expect(result.ready).toBe(false);
+  });
+
+  test("rejects AMM snapshots from different canonical tips", () => {
+    expect(() => normalizeCanonicalAmmReadiness({
+      identity: ammIdentity, poolsSnapshot,
+      reservesSnapshot: { ...reservesSnapshot, tip_hash: "c".repeat(64) },
+      stateSnapshot, ...config
+    })).toThrow();
+  });
+
+  test("requires registered, funded pools and every execution gate", () => {
+    const pools = {
+      ...poolsSnapshot,
+      pools: [{ pool_id: "native-btc-usdt", asset0: "btc:native", asset1: "token:usdt" }]
+    };
+    const reserves = {
+      ...reservesSnapshot, swaps_enabled: true, lp_shares_enabled: true,
+      reserves: [{
+        pool_id: "native-btc-usdt", asset0: "btc:native", asset1: "token:usdt",
+        reserve0: "100000000", reserve1: "200000000"
+      }]
+    };
+    const state = { ...stateSnapshot, consensus_integrated: true, execution_available: true };
+    const result = normalizeCanonicalAmmReadiness({
+      identity: ammIdentity, poolsSnapshot: pools, reservesSnapshot: reserves,
+      stateSnapshot: state, ...config
+    });
+    expect(result.fundedPoolCount).toBe(1);
+    expect(result.ready).toBe(true);
   });
 });
