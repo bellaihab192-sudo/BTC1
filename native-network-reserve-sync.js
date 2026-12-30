@@ -167,7 +167,7 @@ export async function getNativeNetworkReserveStatus() {
     [NATIVE_NETWORK_ID]
   );
   const backings = await client.unsafe(
-    "SELECT dex_id, network_id, asset_id, backing_type, verified_total_satoshis::text AS verified_total_satoshis, verified_available_satoshis::text AS verified_available_satoshis, utxo_count, block_height, block_hash, status, last_verified_at FROM dex_reserve_backings WHERE dex_id='bitcoin-mainnet-dex' AND network_id=$1 ORDER BY updated_at DESC LIMIT 1",
+    "SELECT dex_id, network_id, asset_id, backing_type, CASE WHEN status='verified' THEN verified_total_satoshis::text ELSE NULL END AS verified_total_satoshis, CASE WHEN status='verified' THEN verified_available_satoshis::text ELSE NULL END AS verified_available_satoshis, CASE WHEN status='verified' THEN utxo_count ELSE NULL END AS utxo_count, CASE WHEN status='verified' THEN block_height ELSE NULL END AS block_height, CASE WHEN status='verified' THEN block_hash ELSE NULL END AS block_hash, status, last_verified_at FROM dex_reserve_backings WHERE dex_id='bitcoin-mainnet-dex' AND network_id=$1 ORDER BY updated_at DESC LIMIT 1",
     [NATIVE_NETWORK_ID]
   );
   return {
