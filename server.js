@@ -73,13 +73,13 @@ const RESPONSIVE_CSS = `
 function applyResponsiveDocument(html){
   const viewport='<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
   let page=String(html);
-  if(/<meta\\s+name=["']viewport["']/i.test(page)){
-    page=page.replace(/<meta\\s+name=["']viewport["'][^>]*>/i,viewport);
+  if(/<meta\s+name=["']viewport["']/i.test(page)){
+    page=page.replace(/<meta\s+name=["']viewport["'][^>]*>/i,viewport);
   }else{
-    page=page.replace(/<head([^>]*)>/i,'<head$1>\\n'+viewport);
+    page=page.replace(/<head([^>]*)>/i,'<head$1>\n'+viewport);
   }
   if(!/id=["']btc-global-responsive["']/i.test(page)){
-    page=page.replace(/<\\/head>/i,'<style id="btc-global-responsive">'+RESPONSIVE_CSS+'</style>\\n</head>');
+    page=page.replace(/<\/head>/i,'<style id="btc-global-responsive">'+RESPONSIVE_CSS+'</style>\n</head>');
   }
   return page;
 }
