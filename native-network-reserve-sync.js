@@ -76,17 +76,41 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
   const spendableSatoshis = BigInt(integerString(balance.spendable_balance_satoshi, "spendable_balance_satoshi"));
   if (spendableSatoshis > balanceSatoshis) throw new Error("spendable balance exceeds total balance");
 
+  const spendableSet = new Set((Array.isArray(balance.spendable_utxos) ? balance.spendable_utxos : [])
+    .map(u => String(u?.outpoint?.txid || "").toLowerCase() + ":" + String(u?.outpoint?.index ?? "")));
   let utxoTotal = 0n;
-  for (const utxo of balance.utxos) {
+  let spendableUtxoTotal = 0n;
+  const normalizedUtxos = balance.utxos.map(utxo => {
     const output = utxo?.output;
-    if (!output || (output.asset_id && output.asset_id !== "btc:native")) {
-      throw new Error("reserve UTXO contains an invalid or non-native asset");
+    const outpoint = utxo?.outpoint;
+    const txid = String(outpoint?.txid || "").toLowerCase();
+    const outputIndex = Number(outpoint?.index);
+    if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isSafeInteger(outputIndex) || outputIndex < 0 ||
+        !output || output.address !== address ||
+        (output.asset_id && output.asset_id !== "btc:native")) {
+      throw new Error("reserve UTXO has an invalid outpoint, address, or non-native asset");
     }
     const value = BigInt(integerString(output.value, "UTXO output value"));
     if (value <= 0n) throw new Error("reserve UTXO value must be positive");
     utxoTotal += value;
-  }
+    const outputHeight = Number(utxo.height);
+    if (!Number.isSafeInteger(outputHeight) || outputHeight < 0) throw new Error("reserve UTXO height is invalid");
+    const coinbase = Boolean(utxo.coinbase);
+    const isSpendable = spendableSet.has(txid + ":" + String(outputIndex)) &&
+      !(coinbase && (height + 1 < outputHeight || height + 1 - outputHeight < 100));
+    if (isSpendable) spendableUtxoTotal += value;
+    return {
+      txid, outputIndex, valueSatoshis: value.toString(),
+      assetId: "btc:native", outputAddress: output.address,
+      coinbase, outputHeight,
+      poolId: output.liquidity_pool_id || null,
+      ammReservePoolId: output.amm_reserve_pool_id || null,
+      lpTokenPoolId: output.lp_token_pool_id || null,
+      isSpendable
+    };
+  });
   if (utxoTotal !== balanceSatoshis) throw new Error("wallet balance does not equal the sum of canonical native UTXOs");
+  if (spendableUtxoTotal !== spendableSatoshis) throw new Error("spendable balance does not equal the sum of mature, unreserved native UTXOs");
 
   return {
     chainId: identity.chain_id,
@@ -96,7 +120,8 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
     blockHash,
     balanceSatoshis: balanceSatoshis.toString(),
     spendableBalanceSatoshis: spendableSatoshis.toString(),
-    utxoCount: balance.utxos.length
+    utxoCount: normalizedUtxos.length,
+    utxos: normalizedUtxos
   };
 }
 
@@ -143,6 +168,24 @@ export async function syncNativeNetworkReserveOnce() {
         "UPDATE native_network_reserve_sync_runs SET node_chain_id=$1, node_genesis_hash=$2, node_network_status=$3, block_height=$4, block_hash=$5, balance_satoshis=$6, spendable_balance_satoshis=$7, utxo_count=$8, status='succeeded', finished_at=now(), error_code=NULL, error_message=NULL WHERE id=$9",
         [snapshot.chainId, snapshot.genesisHash, snapshot.networkStatus, snapshot.height, snapshot.blockHash, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, run.id]
       );
+      await tx.unsafe(
+        "DELETE FROM native_network_reserve_utxos WHERE reserve_address_id=$1",
+        [reserve.id]
+      );
+      for (const utxo of snapshot.utxos) {
+        await tx.unsafe(
+          `INSERT INTO native_network_reserve_utxos
+            (reserve_address_id, network_id, reserve_address, txid, output_index,
+             value_satoshis, asset_id, output_address, coinbase, output_height,
+             pool_id, amm_reserve_pool_id, lp_token_pool_id, is_spendable,
+             snapshot_block_height, snapshot_block_hash, snapshot_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())`,
+          [reserve.id, reserve.network_id, reserve.address, utxo.txid, utxo.outputIndex,
+           utxo.valueSatoshis, utxo.assetId, utxo.outputAddress, utxo.coinbase, utxo.outputHeight,
+           utxo.poolId, utxo.ammReservePoolId, utxo.lpTokenPoolId, utxo.isSpendable,
+           snapshot.height, snapshot.blockHash]
+        );
+      }
       await tx.unsafe(
         `INSERT INTO dex_reserve_backings
           (dex_id, reserve_address_id, network_id, asset_id, backing_type,
