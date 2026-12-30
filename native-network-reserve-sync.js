@@ -30,13 +30,13 @@ function integerString(value, label) {
   return value;
 }
 
-export function normalizeNativeReserveSnapshot({ identity, balance, tip, address }) {
-  if (!EXPECTED_CHAIN_ID || !/^[0-9a-f]{64}$/.test(EXPECTED_GENESIS_HASH)) {
+export function normalizeNativeReserveSnapshot({ identity, balance, tip, address, expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
+  if (!expectedChainId || !/^[0-9a-f]{64}$/.test(expectedGenesisHash)) {
     throw new Error("V31 chain ID and genesis hash must be explicitly configured before native reserve verification");
   }
-  if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID ||
+  if (!identity || identity.chain_id !== expectedChainId ||
       identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
-      String(identity.genesis_hash || "").toLowerCase() !== EXPECTED_GENESIS_HASH) {
+      String(identity.genesis_hash || "").toLowerCase() !== expectedGenesisHash) {
     throw new Error("native node identity does not match the configured Bitcoin Mainnet chain and genesis");
   }
   if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
