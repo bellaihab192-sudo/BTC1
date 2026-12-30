@@ -17,7 +17,13 @@ const balance = {
   spendable_balance_satoshi: "100",
   height: 72,
   block_hash: blockHash,
-  utxos: [{ output: { value: 100 } }, { output: { value: 200 } }]
+  spendable_utxos: [
+    { outpoint: { txid: "1".repeat(64), index: 0 } }
+  ],
+  utxos: [
+    { outpoint: { txid: "1".repeat(64), index: 0 }, output: { value: 100, address, asset_id: "btc:native" }, coinbase: false, height: 70 },
+    { outpoint: { txid: "2".repeat(64), index: 1 }, output: { value: 200, address, asset_id: "btc:native" }, coinbase: false, height: 71 }
+  ]
 };
 const tip = {
   chain_id: identity.chain_id,
@@ -39,6 +45,8 @@ describe("native network reserve snapshot", () => {
     expect(result.balanceSatoshis).toBe("300");
     expect(result.spendableBalanceSatoshis).toBe("100");
     expect(result.utxoCount).toBe(2);
+    expect(result.utxos[0].isSpendable).toBe(true);
+    expect(result.utxos[1].isSpendable).toBe(false);
     expect(result.height).toBe(72);
     expect(result.networkStatus).toBe("mainnet_active");
   });
