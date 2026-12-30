@@ -15,6 +15,9 @@ on:
       - "migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
       - "migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql"
       - "migrations/039_disable_external_bitcoin_core_withdrawals.sql"
+      - "migrations/040_bnb_wallet_balance_snapshots.sql"
+      - "bnb-wallet-balance.js"
+      - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
       - "wallet.html"
       - "wallet-mainnet-withdrawal-ui.test.js"
@@ -58,13 +61,14 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bnb-wallet-balance.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
@@ -115,5 +119,7 @@ jobs:
           sudo apt-get install -y postgresql-client
       - name: Apply complete Bitcoin Mainnet PostgreSQL bootstrap
         run: psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 -f db/postgresql_setup.sql
+      - name: Verify BNB wallet balance snapshots exist
+        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -c "SELECT 1 FROM bnb_wallet_balance_snapshots LIMIT 0"
       - name: Verify external Bitcoin Core withdrawals are disabled
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql
