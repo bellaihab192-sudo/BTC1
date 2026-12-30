@@ -10,7 +10,8 @@ const rawTxHex = tx.toHex();
 const txid = tx.getId();
 
 function harness({ status = "signed_persisted", withdrawalStatus = "broadcasting", observedTxid = null,
-  send = async () => txid, recover = async () => ({ txid, rawTxHex }),
+  send = async () => txid,
+  recover = async () => { const error = new Error("not found"); error.rpcCode = -5; throw error; },
   preflight = async () => ({ allowed: true, txid, rejectReason: null }) } = {}) {
   const calls = [];
   const row = { signed_raw_tx_hex: rawTxHex, expected_txid: txid, observed_txid: observedTxid,
@@ -56,8 +57,32 @@ describe("Bitcoin Mainnet persisted withdrawal broadcast worker", () => {
   });
 
   it("recovers a lost broadcast response only when Core proves the exact raw transaction", async () => {
-    const h = harness({ send: async () => { throw new Error("connection reset"); } });
+    const h = harness({
+      send: async () => { throw new Error("connection reset"); },
+      recover: async () => ({ txid, rawTxHex })
+    });
     expect((await h.worker(id)).txid).toBe(txid);
+  });
+
+  it("recognizes an already-known exact transaction before mempool preflight and never rebroadcasts it", async () => {
+    let preflightCalled = false;
+    let sendCalled = false;
+    const h = harness({
+      recover: async () => ({ txid, rawTxHex }),
+      preflight: async () => { preflightCalled = true; return { allowed: false, txid, rejectReason: "txn-already-in-mempool" }; },
+      send: async () => { sendCalled = true; return txid; }
+    });
+    expect((await h.worker(id)).txid).toBe(txid);
+    expect(preflightCalled).toBe(false);
+    expect(sendCalled).toBe(false);
+  });
+
+  it("fails closed when transaction lookup has an ambiguous RPC error", async () => {
+    const h = harness({
+      recover: async () => { const error = new Error("rpc timeout"); error.rpcCode = -28; throw error; }
+    });
+    await expect(h.worker(id)).rejects.toThrow("rpc timeout");
+    expect(h.calls.some((x) => x.query.includes("mark_bitcoin_mainnet_withdrawal_broadcast"))).toBe(false);
   });
 
   it("does not acknowledge an unknown transaction after a broadcast error", async () => {
