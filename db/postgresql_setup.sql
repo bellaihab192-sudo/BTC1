@@ -66,6 +66,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql
 \ir ../migrations/034_bitcoin_mainnet_unified_official_reserve.sql
 \ir ../migrations/036_native_network_reserve_utxo_snapshot.sql
+\ir ../migrations/037_trusted_native_btc_asset_registry.sql
 
 DO $$
 BEGIN
@@ -99,6 +100,7 @@ BEGIN
      OR to_regclass('public.bitcoin_mainnet_unified_reserve_policy') IS NULL
      OR to_regclass('public.bitcoin_mainnet_unified_reserve_reconciliation') IS NULL
      OR to_regclass('public.native_network_reserve_utxos') IS NULL
+     OR to_regclass('public.trusted_assets') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
      OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NULL
