@@ -1,5 +1,5 @@
 import {describe,expect,test} from "bun:test";
-import {isValidBnbWalletAddress,encodeBnbBalanceOf,decodeBnbUint,isBnbTokenTransferVerified} from "./bnb-wallet-balance.js";
+import {isValidBnbWalletAddress,encodeBnbBalanceOf,decodeBnbUint,isBnbTokenTransferVerified,shouldVerifyBnbAssetIdentity} from "./bnb-wallet-balance.js";
 
 describe("BNB wallet balance primitives",()=>{
   test("accepts only nonzero EVM addresses",()=>{
@@ -16,6 +16,13 @@ describe("BNB wallet balance primitives",()=>{
     expect(isBnbTokenTransferVerified({verificationStatus:"pending",onChainSymbol:"BTCB",expectedSymbol:"BTCB"})).toBe(false);
     expect(isBnbTokenTransferVerified({verificationStatus:"verified",onChainSymbol:"FAKE",expectedSymbol:"BTCB"})).toBe(false);
     expect(isBnbTokenTransferVerified({verificationStatus:"rejected",onChainSymbol:"BTCB",expectedSymbol:"BTCB"})).toBe(false);
+  });
+  test("verifies native BNB by chain identity and BEP-20 assets only by exact live symbol",()=>{
+    expect(shouldVerifyBnbAssetIdentity({symbol:"BNB",onChainSymbol:undefined})).toBe(true);
+    expect(shouldVerifyBnbAssetIdentity({symbol:"BTC",onChainSymbol:"BTC"})).toBe(true);
+    expect(shouldVerifyBnbAssetIdentity({symbol:"BTCB",onChainSymbol:"BTCB"})).toBe(true);
+    expect(shouldVerifyBnbAssetIdentity({symbol:"USDT",onChainSymbol:"OTHER"})).toBe(false);
+    expect(shouldVerifyBnbAssetIdentity({symbol:"WBNB",onChainSymbol:""})).toBe(false);
   });
   test("decodes uint256 without JavaScript number precision loss",()=>{
     expect(decodeBnbUint("0x"+"f".repeat(64)).toString()).toBe((2n**256n-1n).toString());
