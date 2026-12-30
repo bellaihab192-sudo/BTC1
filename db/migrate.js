@@ -58,6 +58,7 @@ try {
     new URL("../migrations/035_bank_cards_account_linking.sql", import.meta.url),
     new URL("../migrations/036_native_network_reserve_utxo_snapshot.sql", import.meta.url),
     new URL("../migrations/037_trusted_native_btc_asset_registry.sql", import.meta.url),
+    new URL("../migrations/038_trusted_asset_user_ledger_accounts.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -89,6 +90,8 @@ try {
       to_regclass('public.bank_card_provider_events') IS NOT NULL AS bank_card_provider_events,
       to_regclass('public.native_network_reserve_utxos') IS NOT NULL AS native_network_reserve_utxos,
       to_regclass('public.trusted_assets') IS NOT NULL AS trusted_assets,
+      to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NOT NULL AS ensure_trusted_asset_accounts_for_user,
+      to_regprocedure('public.ensure_user_accounts_for_trusted_asset()') IS NOT NULL AS ensure_user_accounts_for_trusted_asset,
       to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NOT NULL AS bitcoin_mainnet_broadcast_job_claim,
       to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NOT NULL AS bitcoin_mainnet_broadcast_enqueue,
       to_regprocedure('public.approve_bitcoin_mainnet_withdrawal(uuid,uuid,text)') IS NOT NULL AS bitcoin_mainnet_withdrawal_approval,

@@ -68,6 +68,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/035_bank_cards_account_linking.sql
 \ir ../migrations/036_native_network_reserve_utxo_snapshot.sql
 \ir ../migrations/037_trusted_native_btc_asset_registry.sql
+\ir ../migrations/038_trusted_asset_user_ledger_accounts.sql
 
 DO $$
 BEGIN
@@ -107,6 +108,8 @@ BEGIN
      OR to_regclass('public.bank_card_provider_events') IS NULL
      OR to_regclass('public.native_network_reserve_utxos') IS NULL
      OR to_regclass('public.trusted_assets') IS NULL
+     OR to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NULL
+     OR to_regprocedure('public.ensure_user_accounts_for_trusted_asset()') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
      OR to_regprocedure('public.claim_bitcoin_mainnet_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regprocedure('public.enqueue_bitcoin_mainnet_withdrawal_broadcast_job()') IS NULL
