@@ -15,10 +15,13 @@ on:
       - "migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
       - "migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql"
       - "migrations/039_disable_external_bitcoin_core_withdrawals.sql"
+      - "migrations/034_bitcoin_mainnet_unified_official_reserve.sql"
       - "migrations/040_bnb_wallet_balance_snapshots.sql"
+      - "migrations/041_v31_internal_reserve_authority.sql"
       - "bnb-wallet-balance.js"
       - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
+      - "tests/sql/041_v31_internal_reserve_authority.test.sql"
       - "wallet.html"
       - "wallet-mainnet-withdrawal-ui.test.js"
       - "bitcoin-deposit-address.integration.test.js"
@@ -123,3 +126,5 @@ jobs:
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/040_bnb_wallet_balance_snapshots.test.sql
       - name: Verify external Bitcoin Core withdrawals are disabled
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql
+      - name: Verify V31 internal reserve is authoritative
+        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/041_v31_internal_reserve_authority.test.sql
