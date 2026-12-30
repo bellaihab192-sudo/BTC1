@@ -4,8 +4,10 @@ const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
 const NATIVE_NETWORK_ID = "btc-native";
-const EXPECTED_CHAIN_ID = "btc-mainnet-v10";
-const EXPECTED_GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
+// The native reserve observer must be pinned to the deployed V31 identity.
+// Never fall back to the retired v10 chain identity or infer identity from a status flag.
+const EXPECTED_CHAIN_ID = Bun.env.BTC_V31_CHAIN_ID || "";
+const EXPECTED_GENESIS_HASH = (Bun.env.BTC_V31_GENESIS_HASH || "").toLowerCase();
 
 let sql;
 let started = false;
@@ -29,6 +31,9 @@ function integerString(value, label) {
 }
 
 export function normalizeNativeReserveSnapshot({ identity, balance, tip, address }) {
+  if (!EXPECTED_CHAIN_ID || !/^[0-9a-f]{64}$/.test(EXPECTED_GENESIS_HASH)) {
+    throw new Error("V31 chain ID and genesis hash must be explicitly configured before native reserve verification");
+  }
   if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID ||
       identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
       String(identity.genesis_hash || "").toLowerCase() !== EXPECTED_GENESIS_HASH) {
