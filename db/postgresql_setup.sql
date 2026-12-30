@@ -114,9 +114,12 @@ BEGIN
      OR to_regclass('public.v31_native_withdrawal_reservations') IS NULL
      OR to_regclass('public.v31_native_withdrawal_executions') IS NULL
      OR to_regclass('public.v31_native_withdrawal_jobs') IS NULL
+     OR to_regclass('public.v31_native_withdrawal_submission_jobs') IS NULL
      OR to_regprocedure('public.approve_v31_native_withdrawal(uuid,uuid,text)') IS NULL
      OR to_regprocedure('public.claim_v31_native_withdrawal_job(text,integer)') IS NULL
      OR to_regprocedure('public.persist_v31_native_signed_withdrawal(uuid,text,jsonb,text)') IS NULL
+     OR to_regprocedure('public.claim_v31_native_withdrawal_submission_job(text,integer)') IS NULL
+     OR to_regprocedure('public.mark_v31_native_withdrawal_submitted(uuid,text,text)') IS NULL
      OR to_regclass('public.trusted_assets') IS NULL
      OR to_regclass('public.bnb_wallet_balance_snapshots') IS NULL
      OR to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NULL
