@@ -25,6 +25,65 @@ const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const WITHDRAWAL_REVIEW_TOKEN = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_REVIEW_TOKEN || "";
 const WITHDRAWAL_REVIEWER_ID = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_REVIEWER_ID || "";
 const noStore = {"cache-control":"no-store"};
+
+const RESPONSIVE_CSS = `
+  *,*::before,*::after{box-sizing:border-box}
+  html{width:100%;min-width:320px;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:76px}
+  body{width:100%;min-width:320px;max-width:100%;overflow-x:hidden}
+  img,svg,video,canvas,iframe{max-width:100%}
+  input,select,textarea,button{max-width:100%;min-width:0}
+  pre,code,.hash,.mono{overflow-wrap:anywhere;word-break:break-word}
+  table{max-width:100%}
+  [class*=table-wrap],[class*=table-container],.table-scroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  @media(max-width:900px){
+    .layout{grid-template-columns:minmax(0,1fr)!important}
+    .hero{grid-template-columns:minmax(0,1fr)!important}
+    .data-grid,.services{grid-template-columns:minmax(0,1fr)!important}
+    main{max-width:100%;width:100%}
+  }
+  @media(max-width:760px){
+    header{max-width:100%;width:100%}
+    header .nav,.nav,.navlinks,nav{max-width:100%;flex-wrap:wrap;gap:10px}
+    main{width:100%;max-width:100%;padding-left:14px;padding-right:14px}
+    .layout{grid-template-columns:minmax(0,1fr)!important}
+    .marketbar,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    .panel,.card,.metric,.service,.glass{min-width:0;max-width:100%}
+    .search,.search-row,.actions{max-width:100%;flex-wrap:wrap}
+    .search input,.search-row input{width:100%;min-width:0}
+    button,.btn,[role=button]{min-height:44px;touch-action:manipulation}
+    input,select,textarea{font-size:16px}
+    header{padding-top:env(safe-area-inset-top,0px)}
+    body{padding-bottom:env(safe-area-inset-bottom,0px)}
+  }
+  @media(max-width:420px){
+    main{padding-left:10px;padding-right:10px}
+    .marketbar,.stats{gap:8px}
+    .metric,.stat,.card,.panel{padding:12px}
+    .nav,.navlinks,nav{gap:8px}
+    h1{overflow-wrap:anywhere}
+  }
+  @media(orientation:landscape) and (max-height:520px) and (max-width:900px){
+    header{position:relative}
+    .hero{min-height:0}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  }
+`;
+function applyResponsiveDocument(html){
+  const viewport='<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
+  let page=String(html);
+  if(/<meta\\s+name=["']viewport["']/i.test(page)){
+    page=page.replace(/<meta\\s+name=["']viewport["'][^>]*>/i,viewport);
+  }else{
+    page=page.replace(/<head([^>]*)>/i,'<head$1>\\n'+viewport);
+  }
+  if(!/id=["']btc-global-responsive["']/i.test(page)){
+    page=page.replace(/<\\/head>/i,'<style id="btc-global-responsive">'+RESPONSIVE_CSS+'</style>\\n</head>');
+  }
+  return page;
+}
+
 let observerRegistrySql;
 function observerRegistryDb() {
  if (!Bun.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
@@ -818,13 +877,13 @@ Bun.serve({
     }
     if (url.pathname === "/") {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
-      const page = await Bun.file("index.html").text();
+      const page = applyResponsiveDocument(await Bun.file("index.html").text());
       return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
     }
     if (["/explorer","/wallet","/swap","/exchange","/evm"].includes(url.pathname)) {
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("GET required",{status:405});
       try {
-        const page = await Bun.file(url.pathname.slice(1) + ".html").text();
+        const page = applyResponsiveDocument(await Bun.file(url.pathname.slice(1) + ".html").text());
         return new Response(page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});
       } catch {
         return new Response("Page unavailable",{status:500});
