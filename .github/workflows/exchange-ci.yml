@@ -2,7 +2,7 @@ name: Exchange CI
 
 on:
   push:
-    branches: [main, integration/mainnet-exchange-pancakeswap-bridge, integration/v31-mainnet-withdrawal-guard]
+    branches: [main, integration/mainnet-exchange-pancakeswap-bridge, integration/v31-mainnet-withdrawal-guard, fix/remove-external-bitcoin-core-withdrawals]
     paths:
       - "exchange-*.js"
       - "account-api.js"
