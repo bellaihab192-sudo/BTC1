@@ -531,7 +531,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         const sub=document.createElement("small");sub.style.display="block";sub.className="muted";
         sub.textContent="PostgreSQL mirror: "+formatUnits(item.databaseRaw,item.decimals)+(item.previousDatabaseRaw===null?" · أول مزامنة":" · السابق: "+formatUnits(item.previousDatabaseRaw,item.decimals));
         const identity=document.createElement("small");identity.style.display="block";identity.className="muted";
-        identity.textContent=symbol==="BNB"?"أصل الشبكة الأصلي":(item.identityVerified?"رمز العقد مطابق للاسم المسجل":"تحذير: هوية الرمز تحتاج مراجعة مستقلة");
+        identity.textContent=symbol==="BNB"?"أصل الشبكة الأصلي":(item.identityVerified&&item.registryVerificationStatus==="verified"?"عقد الرمز معتمد ومطابق":("العقد غير معتمد ("+(item.registryVerificationStatus||"unknown")+") — التحويل متوقف"));
         card.append(title,sub,identity);
         card.addEventListener("click",()=>{$bnb("bnbTransferAsset").value=symbol;$bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+". أدخل عنوان المستلم والكمية ثم وقّع المعاملة في محفظتك.";});
         cards.append(card);
@@ -566,7 +566,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       const recipient=$bnb("bnbTransferRecipient").value.trim();
       if(!ASSET_SYMBOLS.includes(symbol)||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("الأصل أو عنوان المستلم غير صالح.");
       const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
-      if(symbol!=="BNB"&&!asset.identityVerified)throw new Error("تعذر التحقق من رمز العقد؛ تم إيقاف التحويل لحماية أموالك.");
+      if(symbol!=="BNB"&&(!asset.identityVerified||asset.registryVerificationStatus!=="verified"))throw new Error("عقد هذا الرمز لم يحصل على اعتماد مستقل في سجل BNB Mainnet؛ تم إيقاف التحويل لحماية أموالك.");
       const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
       let tx;
       if(symbol==="BNB"){
