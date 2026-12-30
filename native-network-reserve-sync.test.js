@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { normalizeNativeReserveSnapshot } from "./native-network-reserve-sync.js";
 
 const identity = {
-  chain_id: "btc-mainnet-v31",
+  chain_id: "btc-mainnet-v10",
   asset_id: "btc:native",
   symbol: "BTC",
   genesis_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -11,7 +11,7 @@ const identity = {
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
 const blockHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const balance = {
-  network_id: "btc-mainnet-v31",
+  network_id: "btc-mainnet-v10",
   address,
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
