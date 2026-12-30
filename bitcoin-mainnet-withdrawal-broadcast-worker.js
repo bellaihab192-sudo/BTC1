@@ -10,6 +10,7 @@ export function createBitcoinMainnetWithdrawalBroadcastWorker({ sql, rpc }) {
     throw new Error("persistent PostgreSQL client is required");
   }
   if (!rpc || typeof rpc.verifyMainnet !== "function" ||
+      typeof rpc.testMempoolAccept !== "function" ||
       typeof rpc.sendRawTransaction !== "function" ||
       typeof rpc.getRawTransaction !== "function") {
     throw new Error("Bitcoin Mainnet broadcast and transaction recovery RPC methods are required");
@@ -52,6 +53,16 @@ export function createBitcoinMainnetWithdrawalBroadcastWorker({ sql, rpc }) {
 
       const node = await rpc.verifyMainnet();
       if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
+
+      // Direct external Mainnet injection is gated by the external node's
+      // mempool policy before sendrawtransaction is invoked.
+      const preflight = await rpc.testMempoolAccept(row.signed_raw_tx_hex);
+      if (!preflight || preflight.allowed !== true || preflight.txid !== txid) {
+        const reason = typeof preflight?.rejectReason === "string" && preflight.rejectReason
+          ? preflight.rejectReason
+          : "Bitcoin Core mempool preflight rejected or mismatched the persisted transaction";
+        throw new Error(reason);
+      }
 
       let acceptedTxid;
       try {
