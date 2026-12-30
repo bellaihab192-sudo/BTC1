@@ -2,48 +2,87 @@ import { describe, expect, test } from "bun:test";
 import { normalizeNativeReserveSnapshot } from "./native-network-reserve-sync.js";
 
 const identity = {
-  chain_id: "btc-mainnet-v31-test-fixture",
+  chain_id: "btc-mainnet-v31",
   asset_id: "btc:native",
   symbol: "BTC",
-  genesis_hash: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-  network_status: "Bitcoin Mainnet"
+  genesis_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  network_status: "mainnet_active"
 };
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
+const blockHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const balance = {
-  network_id: "btc-mainnet-v31-test-fixture",
+  network_id: "btc-mainnet-v31",
   address,
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
   height: 72,
+  block_hash: blockHash,
   utxos: [{ output: { value: 100 } }, { output: { value: 200 } }]
 };
-const tip = { height: 72, tip_hash: "a".repeat(64) };
-const expectedIdentity = { expectedChainId: "btc-mainnet-v31-test-fixture", expectedGenesisHash: "c".repeat(64) };
+const tip = {
+  chain_id: identity.chain_id,
+  genesis_hash: identity.genesis_hash,
+  height: 72,
+  tip_hash: blockHash
+};
+const expected = {
+  expectedChainId: identity.chain_id,
+  expectedGenesisHash: identity.genesis_hash,
+  nodeUrl: "http://v31-mainnet.railway.internal:8081"
+};
+const snapshot = (values, config = expected) =>
+  normalizeNativeReserveSnapshot({ ...values, ...config });
 
 describe("native network reserve snapshot", () => {
-  test("accepts matching identity and UTXO-backed balance", () => {
-    const result = normalizeNativeReserveSnapshot({ identity, balance, tip, address, ...expectedIdentity });
+  test("accepts matching active V31 identity and UTXO-backed balance", () => {
+    const result = snapshot({ identity, balance, tip, address });
     expect(result.balanceSatoshis).toBe("300");
     expect(result.spendableBalanceSatoshis).toBe("100");
     expect(result.utxoCount).toBe(2);
     expect(result.height).toBe(72);
+    expect(result.networkStatus).toBe("mainnet_active");
+  });
+
+  test("rejects missing explicit V31 service URL", () => {
+    expect(() => snapshot({ identity, balance, tip, address }, { ...expected, nodeUrl: "" })).toThrow();
   });
 
   test("rejects a different chain identity", () => {
-    expect(() => normalizeNativeReserveSnapshot({
-      identity: { ...identity, chain_id: "testnet" }, balance, tip, address, ...expectedIdentity
+    expect(() => snapshot({
+      identity: { ...identity, chain_id: "testnet" }, balance, tip, address
+    })).toThrow();
+  });
+
+  test("rejects a non-active network", () => {
+    expect(() => snapshot({
+      identity: { ...identity, network_status: "mainnet_verification_required" }, balance, tip, address
+    })).toThrow();
+  });
+
+  test("rejects a V31 canonical tip from a different chain or genesis", () => {
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, chain_id: "another-chain" }, address
+    })).toThrow();
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, genesis_hash: "c".repeat(64) }, address
+    })).toThrow();
+  });
+
+  test("rejects a canonical tip whose block hash differs from the wallet snapshot", () => {
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, tip_hash: "d".repeat(64) }, address
     })).toThrow();
   });
 
   test("rejects a balance that does not match the UTXO sum", () => {
-    expect(() => normalizeNativeReserveSnapshot({
-      identity, balance: { ...balance, balance_satoshi: "301" }, tip, address, ...expectedIdentity
+    expect(() => snapshot({
+      identity, balance: { ...balance, balance_satoshi: "301" }, tip, address
     })).toThrow();
   });
 
   test("rejects a stale tip height", () => {
-    expect(() => normalizeNativeReserveSnapshot({
-      identity, balance, tip: { ...tip, height: 71 }, address, ...expectedIdentity
+    expect(() => snapshot({
+      identity, balance, tip: { ...tip, height: 71 }, address
     })).toThrow();
   });
 });
