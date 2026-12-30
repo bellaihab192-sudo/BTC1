@@ -1,0 +1,334 @@
+-- Migration 042: route official BTC withdrawals through the V31 native network only.
+-- External Bitcoin Core UTXOs, raw transactions and broadcast queues are not used.
+-- This migration creates the database boundary and durable work queue; it does not
+-- enable production withdrawals until the V31 signer/executor/observer is deployed.
+
+BEGIN;
+
+-- Ensure the canonical native network exists, but keep public movement disabled
+-- until the V31 worker and end-to-end tests are deployed.
+INSERT INTO exchange_networks
+  (id, display_name, family, chain_id, native_asset_id, confirmations_required,
+   deposit_enabled, withdrawal_enabled, bridge_enabled)
+VALUES
+  ('btc-native', 'Bitcoin Mainnet (V31 Native)', 'bitcoin', NULL, 'btc-native', 1,
+   FALSE, FALSE, FALSE)
+ON CONFLICT (id) DO UPDATE
+  SET display_name = EXCLUDED.display_name,
+      family = EXCLUDED.family,
+      native_asset_id = EXCLUDED.native_asset_id,
+      confirmations_required = 1,
+      deposit_enabled = FALSE,
+      withdrawal_enabled = FALSE,
+      bridge_enabled = FALSE;
+
+-- Separate native-chain reservation records. No FK or lookup into the external
+-- bitcoin_mainnet_reserve_utxos table is permitted.
+CREATE TABLE IF NOT EXISTS v31_native_withdrawal_reservations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  withdrawal_id uuid NOT NULL REFERENCES multichain_withdrawal_requests(id) ON DELETE RESTRICT,
+  native_reserve_utxo_id uuid NOT NULL REFERENCES native_network_reserve_utxos(id) ON DELETE RESTRICT,
+  txid text NOT NULL CHECK (txid ~ '^[0-9a-fA-F]{64}$'),
+  output_index bigint NOT NULL CHECK (output_index >= 0),
+  amount_satoshis numeric(78,0) NOT NULL CHECK (amount_satoshis > 0),
+  status text NOT NULL DEFAULT 'reserved'
+    CHECK (status IN ('reserved','consumed','released','reorged')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (withdrawal_id, native_reserve_utxo_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS v31_native_one_active_reservation_per_output
+  ON v31_native_withdrawal_reservations(native_reserve_utxo_id)
+  WHERE status IN ('reserved','consumed');
+
+CREATE INDEX IF NOT EXISTS v31_native_reservations_withdrawal_idx
+  ON v31_native_withdrawal_reservations(withdrawal_id,status);
+
+CREATE TABLE IF NOT EXISTS v31_native_withdrawal_executions (
+  withdrawal_id uuid PRIMARY KEY REFERENCES multichain_withdrawal_requests(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'approved'
+    CHECK (status IN ('approved','leased','signed_persisted','submitted','confirming','confirmed','reorged','failed','blocked')),
+  signed_payload jsonb,
+  expected_transaction_hash text,
+  observed_transaction_hash text,
+  canonical_block_hash text,
+  canonical_block_height bigint CHECK (canonical_block_height IS NULL OR canonical_block_height >= 0),
+  confirmations integer NOT NULL DEFAULT 0 CHECK (confirmations >= 0),
+  last_observed_at timestamptz,
+  lease_owner text,
+  lease_expires_at timestamptz,
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status IN ('signed_persisted','submitted','confirming','confirmed','reorged')
+          AND signed_payload IS NOT NULL AND expected_transaction_hash IS NOT NULL)
+      OR status IN ('approved','leased','failed','blocked')),
+  CHECK (status NOT IN ('submitted','confirming','confirmed','reorged')
+          OR observed_transaction_hash IS NOT NULL),
+  CHECK ((status='leased' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+      OR (status<>'leased' AND lease_owner IS NULL AND lease_expires_at IS NULL))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS v31_native_expected_tx_hash_unique
+  ON v31_native_withdrawal_executions(expected_transaction_hash)
+  WHERE expected_transaction_hash IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS v31_native_withdrawal_jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  withdrawal_id uuid NOT NULL UNIQUE
+    REFERENCES v31_native_withdrawal_executions(withdrawal_id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','leased','retry','succeeded','blocked')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  available_at timestamptz NOT NULL DEFAULT now(),
+  lease_owner text,
+  lease_expires_at timestamptz,
+  last_error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status='leased' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+      OR (status<>'leased' AND lease_owner IS NULL AND lease_expires_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS v31_native_withdrawal_jobs_claim_idx
+  ON v31_native_withdrawal_jobs(available_at,created_at)
+  WHERE status IN ('pending','retry');
+
+-- Atomically hold the user's available balance and reserve verified V31-native
+-- reserve outputs from the latest successful V31 reserve snapshot.
+CREATE OR REPLACE FUNCTION approve_v31_native_withdrawal(
+  p_withdrawal_id uuid,
+  p_reviewer_id uuid,
+  p_review_note text DEFAULT NULL
+) RETURNS uuid
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  w multichain_withdrawal_requests%ROWTYPE;
+  policy bitcoin_mainnet_unified_reserve_policy%ROWTYPE;
+  reserve_addr native_network_reserve_addresses%ROWTYPE;
+  latest_sync native_network_reserve_sync_runs%ROWTYPE;
+  available_account uuid;
+  locked_account uuid;
+  available_balance numeric(78,0);
+  required_sats numeric(78,0);
+  selected_sats numeric(78,0) := 0;
+  u record;
+  journal_id uuid := gen_random_uuid();
+BEGIN
+  SELECT * INTO w FROM multichain_withdrawal_requests
+   WHERE id=p_withdrawal_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'withdrawal not found'; END IF;
+  IF w.network_id <> 'btc-native' OR w.asset_id <> 'btc-native' THEN
+    RAISE EXCEPTION 'withdrawal must use the canonical btc-native network and asset';
+  END IF;
+  IF w.status NOT IN ('requested','reviewing') THEN
+    RAISE EXCEPTION 'withdrawal is not awaiting approval (status=%)',w.status;
+  END IF;
+  IF p_reviewer_id IS NULL THEN RAISE EXCEPTION 'reviewer identity is required'; END IF;
+
+  SELECT * INTO policy FROM bitcoin_mainnet_unified_reserve_policy
+   WHERE policy_key='official-btc-mainnet' FOR SHARE;
+  IF NOT FOUND OR policy.native_network_id <> 'btc-native'
+     OR policy.external_reserve_address_id IS NOT NULL
+     OR policy.accounting_mode <> 'single_non_additive' THEN
+    RAISE EXCEPTION 'official V31-only reserve policy is not active';
+  END IF;
+
+  SELECT * INTO reserve_addr FROM native_network_reserve_addresses
+   WHERE id=policy.native_reserve_address_id FOR SHARE;
+  IF NOT FOUND OR reserve_addr.network_id <> 'btc-native'
+     OR reserve_addr.verification_status <> 'verified'
+     OR reserve_addr.verified_spendable_balance_satoshis IS NULL THEN
+    RAISE EXCEPTION 'official V31 reserve wallet has no verified spendable snapshot';
+  END IF;
+
+  SELECT * INTO latest_sync FROM native_network_reserve_sync_runs
+   WHERE network_id='btc-native' AND reserve_address=reserve_addr.address
+     AND status='succeeded'
+   ORDER BY started_at DESC LIMIT 1;
+  IF NOT FOUND OR latest_sync.node_genesis_hash IS NULL
+     OR latest_sync.block_hash IS NULL OR latest_sync.block_height IS NULL
+     OR latest_sync.spendable_balance_satoshis IS NULL
+     OR latest_sync.node_network_status <> 'mainnet_active' THEN
+    RAISE EXCEPTION 'latest successful V31 Mainnet reserve sync is missing or not active';
+  END IF;
+
+  required_sats := w.amount_base_units + w.fee_base_units;
+  IF required_sats <= 0 THEN RAISE EXCEPTION 'withdrawal amount plus fee must be positive'; END IF;
+
+  SELECT id INTO available_account FROM ledger_accounts
+   WHERE owner_user_id=w.user_id AND asset_id='btc-native' AND account_type='user_available'
+   FOR UPDATE;
+  SELECT id INTO locked_account FROM ledger_accounts
+   WHERE owner_user_id=w.user_id AND asset_id='btc-native' AND account_type='user_locked'
+   FOR UPDATE;
+  IF available_account IS NULL OR locked_account IS NULL THEN
+    RAISE EXCEPTION 'user native BTC available/locked ledger accounts are missing';
+  END IF;
+
+  SELECT COALESCE(sum(amount_base_units),0) INTO available_balance
+    FROM ledger_postings WHERE account_id=available_account AND asset_key='btc-native';
+  IF available_balance < required_sats THEN
+    RAISE EXCEPTION 'insufficient available native BTC balance';
+  END IF;
+
+  FOR u IN
+    SELECT n.id,n.txid,n.output_index,n.value_satoshis
+      FROM native_network_reserve_utxos n
+     WHERE n.reserve_address_id=reserve_addr.id
+       AND n.network_id='btc-native'
+       AND n.reserve_address=reserve_addr.address
+       AND n.is_spendable=TRUE
+       AND n.snapshot_block_height=latest_sync.block_height
+       AND lower(n.snapshot_block_hash)=lower(latest_sync.block_hash)
+       AND n.value_satoshis > 0
+       AND NOT EXISTS (
+         SELECT 1 FROM v31_native_withdrawal_reservations r
+          WHERE r.native_reserve_utxo_id=n.id AND r.status IN ('reserved','consumed')
+       )
+     ORDER BY n.value_satoshis,n.txid,n.output_index
+     FOR UPDATE OF n SKIP LOCKED
+  LOOP
+    INSERT INTO v31_native_withdrawal_reservations
+      (withdrawal_id,native_reserve_utxo_id,txid,output_index,amount_satoshis)
+    VALUES (w.id,u.id,u.txid,u.output_index,u.value_satoshis);
+    selected_sats := selected_sats+u.value_satoshis;
+    EXIT WHEN selected_sats>=required_sats;
+  END LOOP;
+
+  IF selected_sats<required_sats THEN
+    RAISE EXCEPTION 'insufficient unreserved spendable outputs in the latest V31 native reserve snapshot';
+  END IF;
+
+  INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+  VALUES(journal_id,'v31_native_withdrawal_reservation',w.id,'pending');
+  INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+  VALUES
+    (gen_random_uuid(),journal_id,available_account,'btc-native',-required_sats),
+    (gen_random_uuid(),journal_id,locked_account,'btc-native',required_sats);
+  UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
+
+  INSERT INTO v31_native_withdrawal_executions(withdrawal_id,status)
+  VALUES(w.id,'approved') ON CONFLICT(withdrawal_id) DO NOTHING;
+  INSERT INTO v31_native_withdrawal_jobs(withdrawal_id,status)
+  VALUES(w.id,'pending') ON CONFLICT(withdrawal_id) DO NOTHING;
+
+  UPDATE multichain_withdrawal_requests
+     SET status='approved',reviewed_by=p_reviewer_id,review_note=p_review_note,
+         ledger_journal_id=journal_id,updated_at=now()
+   WHERE id=w.id;
+
+  INSERT INTO custody_audit_events(actor_user_id,subject_type,subject_id,action,outcome,details)
+  VALUES(p_reviewer_id,'withdrawal',w.id::text,'v31_native_withdrawal_approved','completed',
+    jsonb_build_object('network_id','btc-native','asset_id','btc-native',
+      'amount_satoshis',w.amount_base_units,'fee_satoshis',w.fee_base_units,
+      'reserved_native_output_satoshis',selected_sats,'ledger_journal_id',journal_id,
+      'reserve_snapshot_height',latest_sync.block_height,
+      'reserve_snapshot_hash',latest_sync.block_hash));
+  RETURN journal_id;
+END;
+$$;
+
+-- Lease a V31-native execution job. Worker must call the V31 node's native
+-- transaction builder/signer; it must never call Bitcoin Core RPC.
+CREATE OR REPLACE FUNCTION claim_v31_native_withdrawal_job(
+  p_worker_id text,
+  p_lease_seconds integer DEFAULT 90
+) RETURNS TABLE(job_id uuid,withdrawal_id uuid,attempts integer)
+LANGUAGE plpgsql
+AS $$
+DECLARE claimed v31_native_withdrawal_jobs%ROWTYPE;
+BEGIN
+  IF p_worker_id IS NULL OR length(trim(p_worker_id))<3 OR length(p_worker_id)>128 THEN
+    RAISE EXCEPTION 'valid V31 native worker identity is required';
+  END IF;
+  IF p_lease_seconds<15 OR p_lease_seconds>600 THEN
+    RAISE EXCEPTION 'lease duration must be between 15 and 600 seconds';
+  END IF;
+
+  UPDATE v31_native_withdrawal_jobs
+     SET status='retry',lease_owner=NULL,lease_expires_at=NULL,
+         available_at=now(),updated_at=now(),
+         last_error_code=COALESCE(last_error_code,'worker_lease_expired')
+   WHERE status='leased' AND lease_expires_at<=now();
+
+  SELECT * INTO claimed FROM v31_native_withdrawal_jobs
+   WHERE status IN ('pending','retry') AND available_at<=now()
+   ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  UPDATE v31_native_withdrawal_jobs
+     SET status='leased',lease_owner=p_worker_id,
+         lease_expires_at=now()+make_interval(secs=>p_lease_seconds),
+         attempts=attempts+1,updated_at=now()
+   WHERE id=claimed.id RETURNING * INTO claimed;
+
+  UPDATE v31_native_withdrawal_executions
+     SET status='leased',lease_owner=p_worker_id,
+         lease_expires_at=claimed.lease_expires_at,
+         attempts=attempts+1,updated_at=now()
+   WHERE withdrawal_id=claimed.withdrawal_id AND status IN ('approved','leased');
+
+  RETURN QUERY SELECT claimed.id,claimed.withdrawal_id,claimed.attempts;
+END;
+$$;
+
+-- Persist opaque V31-native signed payload before submission. Payload format is
+-- deliberately opaque here: only the V31 node implementation defines it.
+CREATE OR REPLACE FUNCTION persist_v31_native_signed_withdrawal(
+  p_withdrawal_id uuid,
+  p_worker_id text,
+  p_signed_payload jsonb,
+  p_transaction_hash text
+) RETURNS void
+LANGUAGE plpgsql
+AS $$
+DECLARE e v31_native_withdrawal_executions%ROWTYPE;
+BEGIN
+  IF p_signed_payload IS NULL OR jsonb_typeof(p_signed_payload)<>'object'
+     OR p_transaction_hash IS NULL OR length(trim(p_transaction_hash))<8
+     OR length(p_transaction_hash)>128 THEN
+    RAISE EXCEPTION 'valid V31 signed payload and transaction hash are required';
+  END IF;
+  SELECT * INTO e FROM v31_native_withdrawal_executions
+   WHERE withdrawal_id=p_withdrawal_id FOR UPDATE;
+  IF NOT FOUND OR e.status<>'leased' OR e.lease_owner<>p_worker_id
+     OR e.lease_expires_at<=now() THEN
+    RAISE EXCEPTION 'worker does not hold the active V31 withdrawal lease';
+  END IF;
+  IF e.expected_transaction_hash IS NOT NULL
+     AND (e.expected_transaction_hash<>p_transaction_hash OR e.signed_payload<>p_signed_payload) THEN
+    RAISE EXCEPTION 'signed V31 transaction conflicts with previously persisted payload';
+  END IF;
+  UPDATE v31_native_withdrawal_executions
+     SET signed_payload=p_signed_payload,expected_transaction_hash=p_transaction_hash,
+         status='signed_persisted',lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
+   WHERE withdrawal_id=p_withdrawal_id;
+  UPDATE v31_native_withdrawal_jobs
+     SET status='succeeded',lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
+   WHERE withdrawal_id=p_withdrawal_id AND status='leased' AND lease_owner=p_worker_id;
+END;
+$$;
+
+-- Block the legacy external Bitcoin Core approval/broadcast route for requests
+-- on bitcoin-mainnet. The new V31 route must be explicitly btc-native.
+CREATE OR REPLACE FUNCTION reject_legacy_external_bitcoin_mainnet_withdrawals()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.network_id='bitcoin-mainnet' THEN
+    RAISE EXCEPTION 'legacy external Bitcoin Core withdrawals are disabled; use the V31 btc-native route'
+      USING ERRCODE='55000';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS reject_external_bitcoin_core_withdrawals ON multichain_withdrawal_requests;
+CREATE TRIGGER reject_external_bitcoin_core_withdrawals
+BEFORE INSERT OR UPDATE OF network_id ON multichain_withdrawal_requests
+FOR EACH ROW EXECUTE FUNCTION reject_legacy_external_bitcoin_mainnet_withdrawals();
+
+COMMIT;
