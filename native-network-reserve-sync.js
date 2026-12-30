@@ -110,7 +110,6 @@ export async function syncNativeNetworkReserveOnce() {
     ]);
     const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, address: reserve.address });
     const mainnetActive = snapshot.networkStatus === "mainnet_active";
-    const backingStatus = mainnetActive ? "verified" : "pending";
     const addressStatus = mainnetActive ? "verified" : "pending_onchain_verification";
     await client.begin(async tx => {
       await tx.unsafe(
@@ -121,24 +120,12 @@ export async function syncNativeNetworkReserveOnce() {
         "UPDATE native_network_reserve_sync_runs SET node_chain_id=$1, node_genesis_hash=$2, node_network_status=$3, block_height=$4, block_hash=$5, balance_satoshis=$6, spendable_balance_satoshis=$7, utxo_count=$8, status='succeeded', finished_at=now(), error_code=NULL, error_message=NULL WHERE id=$9",
         [snapshot.chainId, snapshot.genesisHash, snapshot.networkStatus, snapshot.height, snapshot.blockHash, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, run.id]
       );
+      // The V31 native-chain reserve is not a Bitcoin Core Mainnet UTXO reserve.
+      // Never promote it into the external Bitcoin DEX backing ledger. That
+      // backing must be populated only by the Bitcoin Core Mainnet observer.
       await tx.unsafe(
-        `INSERT INTO dex_reserve_backings
-          (dex_id, reserve_address_id, network_id, asset_id, backing_type,
-           verified_total_satoshis, verified_available_satoshis, utxo_count,
-           block_height, block_hash, status, last_verified_at, updated_at)
-         VALUES ('bitcoin-mainnet-dex', $1, $2, 'btc-native', 'native-utxo-reserve',
-           $3, $4, $5, $6, $7, $8, CASE WHEN $8='verified' THEN now() ELSE NULL END, now())
-         ON CONFLICT (dex_id, reserve_address_id) DO UPDATE SET
-           verified_total_satoshis=EXCLUDED.verified_total_satoshis,
-           verified_available_satoshis=EXCLUDED.verified_available_satoshis,
-           utxo_count=EXCLUDED.utxo_count,
-           block_height=EXCLUDED.block_height,
-           block_hash=EXCLUDED.block_hash,
-           status=EXCLUDED.status,
-           last_verified_at=EXCLUDED.last_verified_at,
-           updated_at=now()`,
-        [reserve.id, reserve.network_id, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis,
-         snapshot.utxoCount, snapshot.height, snapshot.blockHash, backingStatus]
+        "UPDATE dex_reserve_backings SET status='stale', last_verified_at=NULL, updated_at=now() WHERE dex_id='bitcoin-mainnet-dex' AND reserve_address_id=$1",
+        [reserve.id]
       );
     });
     console.log("Native BTC reserve sync succeeded:", {
