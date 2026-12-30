@@ -169,6 +169,10 @@ export async function syncNativeNetworkReserveOnce() {
         [snapshot.chainId, snapshot.genesisHash, snapshot.networkStatus, snapshot.height, snapshot.blockHash, snapshot.balanceSatoshis, snapshot.spendableBalanceSatoshis, snapshot.utxoCount, run.id]
       );
       await tx.unsafe(
+        "UPDATE trusted_assets SET network_verification_status='verified', verified_chain_id=$1, verified_genesis_hash=$2, last_network_verification_at=now(), updated_at=now() WHERE asset_id='btc-native' AND trust_status='trusted'",
+        [snapshot.chainId, snapshot.genesisHash]
+      );
+      await tx.unsafe(
         "DELETE FROM native_network_reserve_utxos WHERE reserve_address_id=$1",
         [reserve.id]
       );
@@ -228,6 +232,9 @@ export async function syncNativeNetworkReserveOnce() {
         "UPDATE dex_reserve_backings SET status='failed', updated_at=now() WHERE dex_id='bitcoin-mainnet-dex' AND reserve_address_id=$1",
         [reserve.id]
       );
+      await tx.unsafe(
+        "UPDATE trusted_assets SET network_verification_status='failed', last_network_verification_at=now(), updated_at=now() WHERE asset_id='btc-native' AND trust_status='trusted'"
+      );
     }).catch(() => {});
     throw error;
   }
@@ -247,9 +254,30 @@ export async function getNativeNetworkReserveStatus() {
     "SELECT dex_id, network_id, asset_id, backing_type, verified_total_satoshis::text AS verified_total_satoshis, verified_available_satoshis::text AS verified_available_satoshis, utxo_count, block_height, block_hash, status, last_verified_at FROM dex_reserve_backings WHERE dex_id='bitcoin-mainnet-dex' AND network_id=$1 ORDER BY updated_at DESC LIMIT 1",
     [NATIVE_NETWORK_ID]
   );
+  const trustedAssets = await client.unsafe(
+    "SELECT asset_id, trust_status, network_id, network_verification_status, verified_chain_id, verified_genesis_hash, decimals, logo_url, last_network_verification_at FROM trusted_assets WHERE asset_id='btc-native' LIMIT 1"
+  );
+  const nativeUtxoSnapshots = await client.unsafe(
+    `SELECT COUNT(*)::text AS utxo_count,
+            COALESCE(SUM(value_satoshis),0)::text AS total_satoshis,
+            COUNT(*) FILTER (WHERE is_spendable)::text AS spendable_utxo_count,
+            COALESCE(SUM(value_satoshis) FILTER (WHERE is_spendable),0)::text AS spendable_satoshis,
+            MAX(snapshot_block_height) AS block_height,
+            MAX(snapshot_block_hash) AS block_hash,
+            MAX(snapshot_at) AS snapshot_at
+       FROM native_network_reserve_utxos
+      WHERE reserve_address_id = (
+        SELECT id FROM native_network_reserve_addresses
+         WHERE network_id=$1 AND address_role='bridge_reserve'
+         ORDER BY created_at DESC LIMIT 1
+      )`,
+    [NATIVE_NETWORK_ID]
+  );
   return {
     reserve: reserves[0] || null,
     latestSync: runs[0] || null,
+    trustedAsset: trustedAssets[0] || null,
+    nativeUtxoSnapshot: nativeUtxoSnapshots[0] || null,
     dexBacking: backings[0] || null,
     dexBackingLinked: Boolean(backings[0] && backings[0].status === "verified"),
     dexTradingEnabled: false,
