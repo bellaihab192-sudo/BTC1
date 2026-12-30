@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { createBitcoinMainnetBroadcastQueueProcessor } from "./bitcoin-mainnet-withdrawal-broadcast-runner.js";
+import {
+  createBitcoinMainnetBroadcastQueueProcessor,
+  resolveBitcoinMainnetBroadcastRpcConfig
+} from "./bitcoin-mainnet-withdrawal-broadcast-runner.js";
 
 const job={job_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",withdrawal_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",attempts:1};
 const txid="ab".repeat(32);
@@ -47,5 +50,31 @@ describe("Bitcoin Mainnet broadcast queue processor",()=>{
     expect(await h.process()).toBe(true);
     const update=h.calls.find(x=>x.query?.includes("UPDATE bitcoin_mainnet_withdrawal_broadcast_jobs"));
     expect(update.query).toContain("'bitcoin_mainnet_broadcast_or_recovery_failed'");
+  });
+});
+
+
+describe("Bitcoin Mainnet broadcaster RPC configuration",()=>{
+  it("reuses the official external RPC URL when no dedicated URL is configured",()=>{
+    expect(resolveBitcoinMainnetBroadcastRpcConfig({
+      BITCOIN_RPC_URL:"https://bitcoin-mainnet.core.chainstack.com/example-key",
+      BITCOIN_RPC_TOKEN:"do-not-assume-auth-mode"
+    })).toEqual({
+      url:"https://bitcoin-mainnet.core.chainstack.com/example-key",
+      username:"",
+      password:""
+    });
+  });
+  it("prefers dedicated withdrawal RPC configuration and keeps credentials explicit",()=>{
+    expect(resolveBitcoinMainnetBroadcastRpcConfig({
+      BITCOIN_MAINNET_RPC_URL:"https://rpc.example.com",
+      BITCOIN_RPC_URL:"https://fallback.example.com",
+      BITCOIN_MAINNET_RPC_USERNAME:"rpc-user",
+      BITCOIN_MAINNET_RPC_PASSWORD:"rpc-pass"
+    })).toEqual({
+      url:"https://rpc.example.com",
+      username:"rpc-user",
+      password:"rpc-pass"
+    });
   });
 });
