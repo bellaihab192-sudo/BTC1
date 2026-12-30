@@ -13,12 +13,12 @@ let sql;
 let started = false;
 let running = false;
 
-function assertV31IdentityConfiguration() {
-  if (!EXPECTED_CHAIN_ID || EXPECTED_CHAIN_ID === "btc-mainnet-v10" ||
-      !/^[a-zA-Z0-9:_-]{3,128}$/.test(EXPECTED_CHAIN_ID)) {
+function assertV31IdentityConfiguration(expectedChainId, expectedGenesisHash) {
+  if (!expectedChainId || expectedChainId === "btc-mainnet-v10" ||
+      !/^[a-zA-Z0-9:_-]{3,128}$/.test(expectedChainId)) {
     throw new Error("BTC_NATIVE_EXPECTED_CHAIN_ID must be set to the deployed V31 chain_id; legacy V10 is rejected");
   }
-  if (!/^[0-9a-f]{64}$/.test(EXPECTED_GENESIS_HASH)) {
+  if (!/^[0-9a-f]{64}$/.test(expectedGenesisHash || "")) {
     throw new Error("BTC_NATIVE_EXPECTED_GENESIS_HASH must be the 64-character genesis_hash reported by the deployed V31 node");
   }
 }
@@ -40,11 +40,12 @@ function integerString(value, label) {
   return value;
 }
 
-export function normalizeNativeReserveSnapshot({ identity, balance, tip, address }) {
-  assertV31IdentityConfiguration();
-  if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID ||
+export function normalizeNativeReserveSnapshot({ identity, balance, tip, address,
+  expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
+  assertV31IdentityConfiguration(expectedChainId, expectedGenesisHash);
+  if (!identity || identity.chain_id !== expectedChainId ||
       identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
-      String(identity.genesis_hash || "").toLowerCase() !== EXPECTED_GENESIS_HASH) {
+      String(identity.genesis_hash || "").toLowerCase() !== expectedGenesisHash.toLowerCase()) {
     throw new Error("native node identity does not match the configured V31 Bitcoin Mainnet chain and genesis");
   }
   if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
