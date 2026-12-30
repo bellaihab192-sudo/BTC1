@@ -176,17 +176,17 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <p class="muted" style="font-size:11px">عرض السعر لا ينقل BTC. التنفيذ يتطلب نهائية إيداع BTC الأصلية، عقد جسر منشوراً ومدققاً وممولاً، تحرير رمز BTC الرسمي على BNB، ثم موافقتك على تبديل PancakeSwap من محفظتك. لن يُفعّل زر التنفيذ قبل اكتمال هذه المتطلبات.</p>
 </section>
 <section class="panel" id="pancakeSwapExecutionPanel" style="margin-top:14px">
-  <h2>تبديل BTC وBTCB وWBNB وUSDT على PancakeSwap V2 — BNB Mainnet</h2>
-  <p class="muted">يستخدم Aggregator مسارات BTC وBTCB وWBNB وUSDT. الزوج الموجود المعتمد هنا هو BTC/WBNB؛ لا يُستخدم BTC/BTCB بدلاً منه. لا تُرسل المفاتيح الخاصة إلى الموقع. يلزم BNB لرسوم الشبكة.</p>
+  <h2>تبديل BTCB وWBNB وUSDT على PancakeSwap V2 — BNB Mainnet</h2>
+  <p class="muted">السيولة المثبتة حالياً متاحة لزوج BTCB/WBNB وBTCB/USDT. زوج BTC/WBNB الرسمي موجود لكنه بلا احتياطيات، لذلك لن نعرضه كمسار تداول. BTCB توكن خارجي على BNB Chain وليس رصيد BTC الأصلي على Bitcoin Mainnet. يلزم ربط محفظة BNB ووجود رصيد توكن ورسوم BNB.</p>
   <div class="notice">BTC الرسمي: <code>0x5542ba9116f2888615be7be1f082d712896ef047</code> · BTCB: <code>0x7130d2a12b9bcbfae4f2634d864A1Ee1Ce3Ead9c</code> · Router V2: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code></div>
-  <button type="button" class="tab active" id="convertBtcToBtcbButton" style="margin:10px 0">تحويل BTC إلى BTCB عبر PancakeSwap</button>
-  <p class="muted" style="font-size:11px">هذا تبديل بين توكنين وليس تغليفاً تلقائياً 1:1. سيُفحص وجود مجمع BTC/BTCB واحتياطياته الفعلية أولاً؛ لن تُرسل معاملة إلا بعد عرض السعر وموافقتك من المحفظة.</p>
+  <button type="button" class="tab active" id="convertBtcToBtcbButton" style="margin:10px 0">ابدأ تبديل BTCB إلى USDT</button>
+  <p class="muted" style="font-size:11px">هذا المسار يستخدم السيولة الخارجية الفعلية لـ BTCB على BNB Chain. لا يحوّل BTC الأصلي ولا يسحب من احتياطي Bitcoin Mainnet. يعاد فحص السعر والاحتياطي والمحاكاة قبل طلب توقيعك.</p>
   <label for="pancakeSwapInput">الدفع بواسطة</label>
-  <select id="pancakeSwapInput"><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
+  <select id="pancakeSwapInput"><option value="BTCB" selected>BTCB — توكن خارجي على BNB</option><option value="BTC">BTC الرسمي</option><option value="WBNB">WBNB</option><option value="USDT">USDT</option></select>
   <label for="pancakeSwapAmount">كمية الإدخال</label>
   <input id="pancakeSwapAmount" inputmode="decimal" value="1" placeholder="مثال: 1.25">
   <label for="pancakeSwapOutput">الحصول على</label>
-  <select id="pancakeSwapOutput"><option value="WBNB">WBNB</option><option value="USDT">USDT</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option></select>
+  <select id="pancakeSwapOutput"><option value="USDT" selected>USDT</option><option value="WBNB">WBNB</option><option value="BTC">BTC الرسمي</option><option value="BTCB">BTCB</option></select>
   <label for="pancakeSwapSlippage">أقصى انزلاق سعري</label>
   <select id="pancakeSwapSlippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="200">2%</option><option value="300">3%</option></select>
   <button type="button" class="tab active" id="pancakeSwapQuoteButton">التحقق من السيولة وجلب عرض السعر</button>
@@ -785,10 +785,10 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
   if (convertBtcToBtcbButton) convertBtcToBtcbButton.addEventListener("click", async () => {
     prepared = null;
     executeButton.disabled = true;
-    inputSelect.value = "BTC";
-    outputSelect.value = "BTCB";
+    inputSelect.value = "BTCB";
+    outputSelect.value = "USDT";
     if (!amountInput.value.trim()) amountInput.value = "1";
-    setStatus("تم اختيار تحويل BTC إلى BTCB. نفحص الآن عقدي التوكن ومجمع PancakeSwap والسيولة الفعلية…");
+    setStatus("تم اختيار BTCB إلى USDT. نفحص الآن مجمع BTCB/USDT والسيولة الفعلية على BNB Mainnet…");
     await prepareQuote();
   });
   quoteButton.addEventListener("click", prepareQuote);
