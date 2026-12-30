@@ -86,7 +86,7 @@ describe("Bitcoin Mainnet persisted withdrawal broadcast worker", () => {
   });
 
   it("does not acknowledge an unknown transaction after a broadcast error", async () => {
-    const h = harness({ send: async () => { throw new Error("connection reset"); }, recover: async () => { throw new Error("not found"); } });
+    const h = harness({ send: async () => { throw new Error("connection reset"); }, recover: async () => { const error = new Error("not found"); error.rpcCode = -5; throw error; } });
     await expect(h.worker(id)).rejects.toThrow("connection reset");
     expect(h.calls.some((x) => x.query.includes("mark_bitcoin_mainnet_withdrawal_broadcast"))).toBe(false);
   });
