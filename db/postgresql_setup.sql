@@ -71,6 +71,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/038_trusted_asset_user_ledger_accounts.sql
 \ir ../migrations/039_disable_external_bitcoin_core_withdrawals.sql
 \ir ../migrations/040_bnb_wallet_balance_snapshots.sql
+\ir ../migrations/041_v31_internal_reserve_authority.sql
 
 DO $$
 BEGIN
