@@ -51,7 +51,7 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
   if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
     throw new Error("native reserve address mismatch");
   }
-  if (balance.network_id !== EXPECTED_CHAIN_ID) throw new Error("wallet response belongs to a different network");
+  if (balance.network_id !== expectedChainId) throw new Error("wallet response belongs to a different network");
   if (!Array.isArray(balance.utxos) || balance.utxos.length > 100000) throw new Error("wallet UTXO response is invalid or oversized");
 
   const height = Number(balance.height);
