@@ -621,4 +621,95 @@ CREATE TRIGGER reject_external_bitcoin_core_withdrawals
 BEFORE INSERT OR UPDATE OF network_id ON multichain_withdrawal_requests
 FOR EACH ROW EXECUTE FUNCTION reject_legacy_external_bitcoin_mainnet_withdrawals();
 
+
+-- Close every legacy external Bitcoin Core execution entry point. Migration 039
+-- blocked new requests, but pre-existing rows/jobs must not remain claimable.
+CREATE OR REPLACE FUNCTION approve_bitcoin_mainnet_withdrawal(
+  p_withdrawal_id uuid,
+  p_reviewer_id uuid,
+  p_review_note text DEFAULT NULL
+) RETURNS uuid
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RAISE EXCEPTION 'external Bitcoin Core withdrawal execution is permanently disabled; use btc-native V31 only'
+    USING ERRCODE='55000';
+END;
+$v31$;
+
+CREATE OR REPLACE FUNCTION claim_bitcoin_mainnet_withdrawal_job(
+  p_worker_id text,
+  p_lease_seconds integer DEFAULT 90
+) RETURNS TABLE(job_id uuid,withdrawal_id uuid,attempts integer)
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RETURN;
+END;
+$v31$;
+
+CREATE OR REPLACE FUNCTION persist_bitcoin_mainnet_signed_withdrawal(
+  p_withdrawal_id uuid,
+  p_signed_raw_tx_hex text,
+  p_expected_txid text
+) RETURNS void
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RAISE EXCEPTION 'external Bitcoin Core signing is disabled; use btc-native V31 only'
+    USING ERRCODE='55000';
+END;
+$v31$;
+
+CREATE OR REPLACE FUNCTION mark_bitcoin_mainnet_withdrawal_broadcast(
+  p_withdrawal_id uuid,
+  p_rpc_txid text
+) RETURNS void
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RAISE EXCEPTION 'external Bitcoin Core broadcasting is disabled; use btc-native V31 only'
+    USING ERRCODE='55000';
+END;
+$v31$;
+
+CREATE OR REPLACE FUNCTION observe_bitcoin_mainnet_withdrawal(
+  p_txid text,
+  p_confirmations integer,
+  p_block_hash text,
+  p_block_height bigint,
+  p_canonical boolean
+) RETURNS text
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RAISE EXCEPTION 'external Bitcoin Core withdrawal observation is disabled; use btc-native V31 only'
+    USING ERRCODE='55000';
+END;
+$v31$;
+
+CREATE OR REPLACE FUNCTION claim_bitcoin_mainnet_withdrawal_broadcast_job(
+  p_worker_id text,
+  p_lease_seconds integer DEFAULT 120
+) RETURNS TABLE(job_id uuid,withdrawal_id uuid,attempts integer)
+LANGUAGE plpgsql
+AS $v31$
+BEGIN
+  RETURN;
+END;
+$v31$;
+
+UPDATE bitcoin_mainnet_withdrawal_jobs
+   SET status='blocked',lease_owner=NULL,lease_expires_at=NULL,
+       last_error_code='external_bitcoin_core_execution_disabled',
+       last_error_at=now(),updated_at=now()
+ WHERE status IN ('pending','retry','leased');
+
+UPDATE bitcoin_mainnet_withdrawal_broadcast_jobs
+   SET status='blocked',lease_owner=NULL,lease_expires_at=NULL,
+       last_error_code='external_bitcoin_core_broadcast_disabled',
+       last_error_at=now(),updated_at=now()
+ WHERE status IN ('pending','retry','leased');
+
+
 COMMIT;
