@@ -1,28 +1,25 @@
 # Bitcoin Mainnet — Unified Official Reserve Policy
 
-Status: registered policy (migration 034); runtime reconciliation remains pending until the external Bitcoin reserve address is explicitly mapped and verified.
+Status: V31 internal reserve is the sole authority for internal BTC liquidity.
 
 ## Binding rule
 
-The official BTC-native reserve wallet and its Bitcoin Mainnet external representation are one backing reserve, not two independent reserves. Never add their balances together and never count the same backing assets twice.
+The official V31 btc-native reserve wallet is the authoritative source for the network's internal BTC liquidity. External Bitcoin Core UTXOs are excluded from this policy and are never a prerequisite or a second balance to add.
 
-- The V31/native-network reserve balance is a mirror/accounting representation.
-- The externally verified Bitcoin Mainnet UTXO set is the spendability authority for external withdrawals.
-- Every external UTXO is identified by `txid:vout`; it must be proven unspent and spendable, and protected by the existing unique active-reservation constraint.
-- A balance match is not assumed from a database row. It requires verified native and external snapshots for the explicitly mapped external reserve address.
-- Until that address is mapped and reconciliation reports `reconciled`, external withdrawals remain blocked by existing operational gates.
-- This policy does not mint, transfer, or create external BTC, does not enable withdrawals, and does not claim that a transaction has been signed or broadcast.
+- Use only the registered official V31 reserve wallet and its canonical native-network UTXO snapshot.
+- Treat internal reserve representations as one balance; never add mirrors, snapshots, or external values.
+- The reserve sync must verify V31 chain identity, active Mainnet status, canonical block height/hash, UTXO sum, and spendable UTXO sum.
+- Native BTC liquidity may be allocated internally only through an auditable reservation/custody ledger. A database balance edit does not move or create coins.
+- AMM pools remain disabled until both sides have independently verified backing, custody postings, and a fresh reconciliation.
+- External Bitcoin Core withdrawal, external UTXO discovery, and external UTXO spendability are not part of internal exchange settlement.
 
 ## Database
 
-Migration `034_bitcoin_mainnet_unified_official_reserve.sql` registers the internal reserve wallet as the identity anchor and creates `bitcoin_mainnet_unified_reserve_reconciliation`. The external address is intentionally not guessed or populated by this migration. The view exposes separate mirror and authoritative columns and explicitly marks `balances_may_be_added = false`.
+Migration 041 aligns the unified reserve policy to btc-native, clears the external reserve mapping, and makes the reconciliation view report internal_authoritative only when the V31 snapshot is verified. External reserve columns remain null/zero and balances_may_be_added remains false.
 
 ## Operational acceptance
 
-1. Register the externally controlled Bitcoin Mainnet reserve address and script in `bitcoin_mainnet_reserve_addresses`.
-2. Link its row through `external_reserve_address_id` only after address/control verification.
-3. Sync Bitcoin Core UTXOs and validate each `txid:vout` with current chain evidence; require `spendable=true`, `safe=true`, and the configured confirmation threshold.
-4. Sync the V31 reserve snapshot and compare satoshis against the external UTXO sum.
-5. Permit withdrawal only when reconciliation is `reconciled`, sufficient unreserved external UTXOs exist, and the separate signer/approval/broadcast controls pass.
-
-No Testnet data or legacy V29/candidate state is part of this policy.
+1. Verify the official V31 reserve snapshot and current canonical tip.
+2. Create a separate, auditable internal allocation only after the pool's second asset is funded and custody can reconcile.
+3. Activate a market or pool only when both sides are funded, verified, and atomically accounted.
+4. Keep trading disabled when either asset, custody balance, or reserve freshness fails.
