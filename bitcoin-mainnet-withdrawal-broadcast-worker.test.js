@@ -10,7 +10,8 @@ const rawTxHex = tx.toHex();
 const txid = tx.getId();
 
 function harness({ status = "signed_persisted", withdrawalStatus = "broadcasting", observedTxid = null,
-  send = async () => txid, recover = async () => ({ txid, rawTxHex }) } = {}) {
+  send = async () => txid, recover = async () => ({ txid, rawTxHex }),
+  preflight = async () => ({ allowed: true, txid, rejectReason: null }) } = {}) {
   const calls = [];
   const row = { signed_raw_tx_hex: rawTxHex, expected_txid: txid, observed_txid: observedTxid,
     status, withdrawal_status: withdrawalStatus, network_id: "bitcoin-mainnet", asset_id: "btc-native" };
@@ -21,7 +22,8 @@ function harness({ status = "signed_persisted", withdrawalStatus = "broadcasting
     return [];
   };
   const sql = Object.assign(() => {}, { begin: async (fn) => fn(txSql) });
-  const rpc = { verifyMainnet: async () => ({ chain: "main" }), sendRawTransaction: send, getRawTransaction: recover };
+  const rpc = { verifyMainnet: async () => ({ chain: "main" }), testMempoolAccept: preflight,
+    sendRawTransaction: send, getRawTransaction: recover };
   return { worker: createBitcoinMainnetWithdrawalBroadcastWorker({ sql, rpc }), calls };
 }
 
@@ -30,6 +32,27 @@ describe("Bitcoin Mainnet persisted withdrawal broadcast worker", () => {
     const h = harness();
     expect(await h.worker(id)).toEqual({ txid, broadcast: true, alreadyAcknowledged: false });
     expect(h.calls.some((x) => x.query.includes("mark_bitcoin_mainnet_withdrawal_broadcast"))).toBe(true);
+  });
+
+  it("refuses direct injection when the external Mainnet mempool preflight rejects", async () => {
+    let sent = false;
+    const h = harness({
+      preflight: async () => ({ allowed: false, txid, rejectReason: "missing-inputs" }),
+      send: async () => { sent = true; return txid; }
+    });
+    await expect(h.worker(id)).rejects.toThrow("missing-inputs");
+    expect(sent).toBe(false);
+    expect(h.calls.some((x) => x.query.includes("mark_bitcoin_mainnet_withdrawal_broadcast"))).toBe(false);
+  });
+
+  it("refuses direct injection when mempool preflight returns a different TXID", async () => {
+    let sent = false;
+    const h = harness({
+      preflight: async () => ({ allowed: true, txid: "ff".repeat(32) }),
+      send: async () => { sent = true; return txid; }
+    });
+    await expect(h.worker(id)).rejects.toThrow("preflight rejected or mismatched");
+    expect(sent).toBe(false);
   });
 
   it("recovers a lost broadcast response only when Core proves the exact raw transaction", async () => {
