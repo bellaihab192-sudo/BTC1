@@ -4,12 +4,24 @@ const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
 const NATIVE_NETWORK_ID = "btc-native";
-const EXPECTED_CHAIN_ID = "btc-mainnet-v10";
-const EXPECTED_GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
+// V31 identity must be supplied from the deployed V31 node's own identity endpoint.
+// Never silently accept the legacy V10 chain identity as the native reserve source.
+const EXPECTED_CHAIN_ID = (Bun.env.BTC_NATIVE_EXPECTED_CHAIN_ID || "").trim();
+const EXPECTED_GENESIS_HASH = (Bun.env.BTC_NATIVE_EXPECTED_GENESIS_HASH || "").trim().toLowerCase();
 
 let sql;
 let started = false;
 let running = false;
+
+function assertV31IdentityConfiguration() {
+  if (!EXPECTED_CHAIN_ID || EXPECTED_CHAIN_ID === "btc-mainnet-v10" ||
+      !/^[a-zA-Z0-9:_-]{3,128}$/.test(EXPECTED_CHAIN_ID)) {
+    throw new Error("BTC_NATIVE_EXPECTED_CHAIN_ID must be set to the deployed V31 chain_id; legacy V10 is rejected");
+  }
+  if (!/^[0-9a-f]{64}$/.test(EXPECTED_GENESIS_HASH)) {
+    throw new Error("BTC_NATIVE_EXPECTED_GENESIS_HASH must be the 64-character genesis_hash reported by the deployed V31 node");
+  }
+}
 
 function db() {
   if (!DATABASE_URL) throw new Error("DATABASE_URL is not configured");
@@ -29,10 +41,11 @@ function integerString(value, label) {
 }
 
 export function normalizeNativeReserveSnapshot({ identity, balance, tip, address }) {
+  assertV31IdentityConfiguration();
   if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID ||
       identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
       String(identity.genesis_hash || "").toLowerCase() !== EXPECTED_GENESIS_HASH) {
-    throw new Error("native node identity does not match the configured Bitcoin Mainnet chain and genesis");
+    throw new Error("native node identity does not match the configured V31 Bitcoin Mainnet chain and genesis");
   }
   if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
     throw new Error("native reserve address mismatch");
@@ -90,6 +103,7 @@ async function nodeJson(path) {
 }
 
 export async function syncNativeNetworkReserveOnce() {
+  assertV31IdentityConfiguration();
   const client = db();
   const rows = await client.unsafe(
     "SELECT id, network_id, address FROM native_network_reserve_addresses WHERE network_id=$1 AND address_role='bridge_reserve' ORDER BY created_at DESC LIMIT 2",
