@@ -954,7 +954,7 @@ import { encodeAddLiquidityETH, encodeApprove, formatTokenAmount, parseTokenAmou
   };
   async function refreshNativePool() {
     try {
-      const response = await fetch("/api/v1/amm/native-mainnet-btc-btcb", {cache:"no-store"});
+      const response = await fetch("/api/v1/exchange/amm/native-mainnet-btc-btcb", {cache:"no-store"});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر قراءة بيانات Mainnet");
       el("nativeBtcBtcbHeight").textContent = String(data.height);
