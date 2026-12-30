@@ -1,8 +1,8 @@
 import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
-const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
-const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
+const NODE_URL = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
+const NODE_TOKEN = (Bun.env.BTC_V31_NODE_TOKEN || "").trim();
 const NATIVE_NETWORK_ID = "btc-native";
 // The native reserve observer must be pinned to the deployed V31 identity.
 // Never fall back to the retired v10 chain identity or infer identity from a status flag.
@@ -30,13 +30,14 @@ function integerString(value, label) {
   return value;
 }
 
-export function normalizeNativeReserveSnapshot({ identity, balance, tip, address, expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
+export function normalizeNativeReserveSnapshot({ identity, balance, tip, nodeStatus, address, expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
   if (!expectedChainId || !/^[0-9a-f]{64}$/.test(expectedGenesisHash)) {
     throw new Error("V31 chain ID and genesis hash must be explicitly configured before native reserve verification");
   }
   if (!identity || identity.chain_id !== expectedChainId ||
       identity.asset_id !== "btc:native" || identity.symbol !== "BTC" ||
-      String(identity.genesis_hash || "").toLowerCase() !== expectedGenesisHash) {
+      String(identity.genesis_hash || "").toLowerCase() !== expectedGenesisHash ||
+      identity.network_status !== "mainnet_active") {
     throw new Error("native node identity does not match the configured Bitcoin Mainnet chain and genesis");
   }
   if (!/^btc[0-9a-f]{64}$/.test(address || "") || !balance || balance.address !== address) {
@@ -51,7 +52,11 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
     throw new Error("wallet balance and canonical reserve view heights do not match");
   }
   const blockHash = String(tip?.tip_hash || "").toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(blockHash)) throw new Error("canonical node tip hash is missing or invalid");
+  const statusHash = String(nodeStatus?.tip_hash || "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(blockHash) || statusHash !== blockHash ||
+      Number(nodeStatus?.height) !== height || tip?.asset !== "BTC" || tip?.unit !== "satoshi") {
+    throw new Error("V31 canonical tip identity, height, hash, or native asset marker does not match");
+  }
 
   const balanceSatoshis = BigInt(integerString(balance.balance_satoshi, "balance_satoshi"));
   const spendableSatoshis = BigInt(integerString(balance.spendable_balance_satoshi, "spendable_balance_satoshi"));
@@ -60,7 +65,7 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
   let utxoTotal = 0n;
   for (const utxo of balance.utxos) {
     const output = utxo?.output;
-    if (!output || (output.asset_id && output.asset_id !== "btc:native")) {
+    if (!output || output.address !== address || (output.asset_id && output.asset_id !== "btc:native")) {
       throw new Error("reserve UTXO contains an invalid or non-native asset");
     }
     const value = BigInt(integerString(output.value, "UTXO output value"));
@@ -82,7 +87,7 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
 }
 
 async function nodeJson(path) {
-  if (!NODE_URL) throw new Error("BTC_NODE_URL is not configured");
+  if (!NODE_URL) throw new Error("BTC_V31_NODE_URL must point directly to the deployed V31 service");
   const headers = { accept: "application/json" };
   if (NODE_TOKEN) headers["x-token"] = NODE_TOKEN;
   const response = await fetch(NODE_URL + path, {
@@ -95,6 +100,10 @@ async function nodeJson(path) {
 }
 
 export async function syncNativeNetworkReserveOnce() {
+  if (!NODE_URL) throw new Error("BTC_V31_NODE_URL must point directly to the deployed V31 service");
+  if (!EXPECTED_CHAIN_ID || !/^[0-9a-f]{64}$/.test(EXPECTED_GENESIS_HASH)) {
+    throw new Error("BTC_V31_CHAIN_ID and BTC_V31_GENESIS_HASH are required");
+  }
   const client = db();
   const rows = await client.unsafe(
     "SELECT id, network_id, address FROM native_network_reserve_addresses WHERE network_id=$1 AND address_role='bridge_reserve' ORDER BY created_at DESC LIMIT 2",
@@ -108,12 +117,13 @@ export async function syncNativeNetworkReserveOnce() {
   );
   try {
     const address = encodeURIComponent(reserve.address);
-    const [identity, balance, tip] = await Promise.all([
+    const [identity, balance, tip, nodeStatus] = await Promise.all([
       nodeJson("/api/v1/network/identity"),
       nodeJson("/api/v1/wallet/balance?address=" + address),
-      nodeJson("/api/v1/liquidity/reserves")
+      nodeJson("/api/v1/liquidity/reserves"),
+      nodeJson("/api/v1/node/status")
     ]);
-    const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, address: reserve.address });
+    const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, nodeStatus, address: reserve.address });
     const mainnetActive = snapshot.networkStatus === "mainnet_active";
     const addressStatus = mainnetActive ? "verified" : "pending_onchain_verification";
     await client.begin(async tx => {
