@@ -600,6 +600,9 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     const base=10n**BigInt(token.decimals),format=value=>{const whole=value/base,fraction=(value%base).toString().padStart(token.decimals,"0").replace(/0+$/,"");return whole.toString()+(fraction?"."+fraction:"");};
     set("المحفظة متصلة عبر "+activeProviderKind+" · "+account+" · BNB Chain Mainnet (56). الرمز "+token.name+" ("+token.symbol+") · decimals "+token.decimals+" · إجمالي المعروض "+format(token.totalSupply)+" · رصيد المحفظة "+format(token.walletBalance)+". الاتصال محفوظ حتى الفصل من المحفظة؛ التحقق قراءة فقط.");
     button.textContent = "المحفظة متصلة · "+account.slice(0,6)+"…"+account.slice(-4);
+    // Snapshot the connected account immediately so the database mirror is populated on connect.
+    // This remains read-only: balances are read from BNB Mainnet and never credited to the internal ledger.
+    await refreshBnbWalletBalances();
   }
   function bindProviderEvents(provider) {
     if (!provider?.on || listenersBound.has(provider)) return;
