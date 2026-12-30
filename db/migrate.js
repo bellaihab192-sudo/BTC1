@@ -59,6 +59,7 @@ try {
     new URL("../migrations/036_native_network_reserve_utxo_snapshot.sql", import.meta.url),
     new URL("../migrations/037_trusted_native_btc_asset_registry.sql", import.meta.url),
     new URL("../migrations/038_trusted_asset_user_ledger_accounts.sql", import.meta.url),
+    new URL("../migrations/039_disable_external_bitcoin_core_withdrawals.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
