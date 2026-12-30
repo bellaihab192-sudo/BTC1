@@ -2,8 +2,8 @@ import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 // Do not silently point the reserve worker at a generic/legacy node service.
-const NODE_URL = (Bun.env.BTC_NODE_URL || "").trim().replace(/\/$/, "");
-const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
+const NODE_URL = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
+const NODE_TOKEN = Bun.env.BTC_V31_NODE_TOKEN || "";
 const NATIVE_NETWORK_ID = "btc-native";
 const EXPECTED_CHAIN_ID = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
 const EXPECTED_GENESIS_HASH = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
@@ -13,7 +13,7 @@ let started = false;
 let running = false;
 
 function assertV31Configuration(expectedChainId, expectedGenesisHash, nodeUrl = NODE_URL) {
-  if (!nodeUrl) throw new Error("BTC_NODE_URL must explicitly identify the deployed V31 service");
+  if (!nodeUrl) throw new Error("BTC_V31_NODE_URL must explicitly identify the deployed V31 service");
   if (!expectedChainId || !/^[a-zA-Z0-9:_-]{3,128}$/.test(expectedChainId)) {
     throw new Error("BTC_V31_CHAIN_ID must exactly match the deployed V31 node chain_id");
   }
@@ -39,7 +39,7 @@ function integerString(value, label) {
   return value;
 }
 
-export function normalizeNativeReserveSnapshot({ identity, balance, tip, address,
+export function normalizeNativeReserveSnapshot({ identity, balance, tip, nodeStatus, address,
   expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH,
   nodeUrl = NODE_URL }) {
   assertV31Configuration(expectedChainId, expectedGenesisHash, nodeUrl);
@@ -70,6 +70,11 @@ export function normalizeNativeReserveSnapshot({ identity, balance, tip, address
   const balanceBlockHash = String(balance.block_hash || balance.tip_hash || "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(blockHash) || balanceBlockHash !== blockHash) {
     throw new Error("wallet and liquidity reserve view do not match the same canonical block hash");
+  }
+  const statusHeight = Number(nodeStatus?.height);
+  const statusHash = String(nodeStatus?.tip_hash || "").toLowerCase();
+  if (!Number.isSafeInteger(statusHeight) || statusHeight !== height || statusHash !== blockHash) {
+    throw new Error("V31 node status height/hash does not match the canonical reserve snapshot");
   }
 
   const balanceSatoshis = BigInt(integerString(balance.balance_satoshi, "balance_satoshi"));
@@ -153,12 +158,13 @@ export async function syncNativeNetworkReserveOnce() {
   );
   try {
     const address = encodeURIComponent(reserve.address);
-    const [identity, balance, tip] = await Promise.all([
+    const [identity, balance, tip, nodeStatus] = await Promise.all([
       nodeJson("/api/v1/network/identity"),
       nodeJson("/api/v1/wallet/balance?address=" + address),
-      nodeJson("/api/v1/liquidity/reserves")
+      nodeJson("/api/v1/liquidity/reserves"),
+      nodeJson("/api/v1/node/status")
     ]);
-    const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, address: reserve.address });
+    const snapshot = normalizeNativeReserveSnapshot({ identity, balance, tip, nodeStatus, address: reserve.address });
     await client.begin(async tx => {
       await tx.unsafe(
         "UPDATE native_network_reserve_addresses SET verification_status='verified', verified_balance_satoshis=$1, verified_spendable_balance_satoshis=$2, verified_utxo_count=$3, last_verified_at=now(), updated_at=now() WHERE id=$4",
