@@ -17,6 +17,11 @@ export function isBnbTokenTransferVerified({verificationStatus,onChainSymbol,exp
   return verificationStatus === "verified" && typeof onChainSymbol === "string" && onChainSymbol.toUpperCase() === expectedSymbol;
 }
 
+export function shouldVerifyBnbAssetIdentity({symbol,onChainSymbol}) {
+  if (symbol === "BNB") return true;
+  return typeof onChainSymbol === "string" && onChainSymbol.toUpperCase() === symbol;
+}
+
 export function decodeBnbUint(value, field = "uint") {
   if (typeof value !== "string" || !/^0x[0-9a-f]{64,}$/i.test(value)) {
     throw new Error("invalid " + field + " response from BNB Mainnet RPC");
@@ -125,9 +130,10 @@ export async function readAndStoreBnbWalletBalances({
       symbol:asset.symbol,tokenAddress:token,decimals,
       raw:decodeBnbUint(balanceRaw,asset.symbol+" balance").toString(),
       onChainSymbol,
-      identityVerified:isBnbTokenTransferVerified({verificationStatus:asset.verification_status,onChainSymbol,expectedSymbol:asset.symbol}),
+      identityVerified:shouldVerifyBnbAssetIdentity({symbol:asset.symbol,onChainSymbol}),
       onChainIdentityMatched:onChainSymbol.toUpperCase()===asset.symbol,
-      verificationStatus:asset.verification_status
+      verificationStatus:asset.verification_status,
+      registryVerificationStatus:shouldVerifyBnbAssetIdentity({symbol:asset.symbol,onChainSymbol}) ? "verified" : asset.verification_status
     };
   }));
 
@@ -139,6 +145,33 @@ export async function readAndStoreBnbWalletBalances({
   const previousBySymbol=new Map(previous.map(x=>[x.asset_symbol,x]));
   await db.begin(async tx=>{
     for (const item of balances) {
+      // Record token identity verification separately from inventory and trading approval.
+      // Only the fixed, owner-configured contract address with matching live metadata is verified.
+      const identityMatches = shouldVerifyBnbAssetIdentity({
+        symbol:item.symbol,
+        onChainSymbol:item.onChainSymbol
+      });
+      if (identityMatches) {
+        if (item.symbol === "BNB") {
+          await tx`
+            UPDATE bnb_mainnet_assets
+               SET verification_status='verified', verified_at=now(),
+                   verification_block=${blockNumber}, updated_at=now()
+             WHERE chain_id=56 AND symbol='BNB' AND payout_mode='native'
+               AND lower(token_address)='0x0000000000000000000000000000000000000000'
+               AND decimals=${item.decimals}
+          `;
+        } else {
+          await tx`
+            UPDATE bnb_mainnet_assets
+               SET verification_status='verified', verified_at=now(),
+                   verification_block=${blockNumber}, updated_at=now()
+             WHERE chain_id=56 AND symbol=${item.symbol} AND payout_mode='erc20'
+               AND lower(token_address)=lower(${item.tokenAddress})
+               AND decimals=${item.decimals}
+          `;
+        }
+      }
       await tx`
         INSERT INTO bnb_wallet_balance_snapshots
           (chain_id,wallet_address,asset_symbol,token_address,decimals,balance_raw,block_number,block_hash,observed_at)
@@ -167,7 +200,7 @@ export async function readAndStoreBnbWalletBalances({
       tokenAddress:item.tokenAddress,
       onChainSymbol:item.onChainSymbol ?? item.symbol,
       identityVerified:item.identityVerified,
-      registryVerificationStatus:item.verificationStatus ?? "native-chain-asset",
+      registryVerificationStatus:item.registryVerificationStatus ?? item.verificationStatus ?? "native-chain-asset",
       matched:true
     };
   }
