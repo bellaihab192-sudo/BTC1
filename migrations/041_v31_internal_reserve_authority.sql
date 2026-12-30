@@ -42,7 +42,7 @@ SELECT
   NULL::uuid AS external_reserve_address_id,
   NULL::text AS external_bitcoin_reserve_address,
   nr.verified_balance_satoshis AS internal_mirror_satoshis,
-  NULL::numeric AS external_authoritative_satoshis,
+  NULL::numeric(78,0) AS external_authoritative_satoshis,
   0::bigint AS external_verified_utxo_count,
   CASE
     WHEN nr.verification_status <> 'verified'
