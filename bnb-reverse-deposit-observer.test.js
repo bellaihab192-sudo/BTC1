@@ -1,0 +1,55 @@
+import { describe, expect, test } from "bun:test";
+import { verifyBnbReverseDepositEvidence } from "./bnb-reverse-deposit-observer.js";
+
+const txHash="0x"+"a".repeat(64);
+const blockHash="0x"+"b".repeat(64);
+const custody="0x"+"c".repeat(40);
+const sender="0x"+"d".repeat(40);
+const token="0x"+"e".repeat(40);
+const transferTopic="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const topicAddress=value=>"0x"+value.slice(2).padStart(64,"0");
+const base={
+  order:{source_chain_id:56,source_asset_symbol:"USDT",source_token_address:token,source_decimals:18,
+    source_custody_address:custody,source_sender_address:sender,source_tx_hash:txHash,
+    source_event_index:null,source_amount_base_units:"1000000000000000000",min_source_amount_base_units:"990000000000000000",
+    source_required_confirmations:15},
+  asset:{chain_id:56,symbol:"USDT",token_address:token,decimals:18,verification_status:"verified"},
+  receipt:{transactionHash:txHash,status:"0x1",blockNumber:"0x64",blockHash,logs:[{
+    address:token,topics:[transferTopic,topicAddress(sender),topicAddress(custody)],data:"0xde0b6b3a7640000",logIndex:"0x2"
+  }]},
+  transaction:{hash:txHash,from:sender,to:token,value:"0x0"},
+  canonicalBlock:{number:"0x64",hash:blockHash},
+  headBlock:"0x72"
+};
+
+describe("BNB reverse deposit evidence verification",()=>{
+  test("verifies exact ERC-20 transfer and computes finality",()=>{
+    const result=verifyBnbReverseDepositEvidence(base);
+    expect(result.eventIndex).toBe(2);
+    expect(result.amountBaseUnits).toBe("1000000000000000000");
+    expect(result.confirmations).toBe(15);
+    expect(result.final).toBe(true);
+  });
+  test("rejects wrong chain identity",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,order:{...base.order,source_chain_id:97}})).toThrow();
+  });
+  test("rejects noncanonical block hash",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,canonicalBlock:{...base.canonicalBlock,hash:"0x"+"f".repeat(64)}})).toThrow();
+  });
+  test("rejects an unsuccessful receipt",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt:{...base.receipt,status:"0x0"}})).toThrow();
+  });
+  test("rejects transfer to a different custody address",()=>{
+    const receipt={...base.receipt,logs:[{...base.receipt.logs[0],topics:[transferTopic,topicAddress(sender),topicAddress("0x"+"f".repeat(40))]}]};
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
+  });
+  test("rejects unverified asset registry entries",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,asset:{...base.asset,verification_status:"pending"}})).toThrow();
+  });
+  test("supports native BNB exact transfer evidence",()=>{
+    const native={...base,order:{...base.order,source_asset_symbol:"BNB",source_token_address:"0x0000000000000000000000000000000000000000",source_decimals:18},
+      asset:{chain_id:56,symbol:"BNB",token_address:"0x0000000000000000000000000000000000000000",decimals:18,verification_status:"verified"},
+      transaction:{hash:txHash,from:sender,to:custody,value:"0xde0b6b3a7640000"},receipt:{...base.receipt,logs:[]}};
+    expect(verifyBnbReverseDepositEvidence(native).amountBaseUnits).toBe("1000000000000000000");
+  });
+});
