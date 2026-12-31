@@ -322,6 +322,7 @@ Bun.serve({
           const orders = await db`
             SELECT id,status,source_asset_symbol,source_amount_base_units::text AS "sourceAmountBaseUnits",
                    source_token_address AS "sourceTokenAddress",source_custody_address AS "depositAddress",
+                   quote_reference->'source'->>'amount' AS "sourceAmountText",
                    source_tx_hash AS "sourceTxHash",source_confirmations AS "sourceConfirmations",
                    source_required_confirmations AS "requiredConfirmations",
                    target_address AS "targetAddress",quote_amount_satoshis::text AS "quoteAmountSatoshis",
