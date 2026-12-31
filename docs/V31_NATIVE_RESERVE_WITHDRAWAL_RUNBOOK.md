@@ -55,10 +55,14 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
   derived public key must resolve to `V31_NATIVE_RESERVE_ADDRESS`.
 - `V31_NATIVE_RESERVE_SIGNER_TOKEN`: random secret of at least 32 characters.
 
+### BTC1 official web service
+
+- `DATABASE_URL`
+- `NATIVE_NETWORK_WITHDRAWAL_FEE_SATS`: fixed V31-native transaction fee in satoshis. The API reads this value when creating each withdrawal request; it must be set on the web service before the request API can accept withdrawals.
+
 ### BTC1 worker service
 
 - `DATABASE_URL`
-- `NATIVE_NETWORK_WITHDRAWAL_FEE_SATS`: fixed V31-native transaction fee in satoshis, configured by the operator.
 - `BTC_V31_NODE_URL`: private URL of the deployed V31 node.
 - `BTC_V31_NODE_TOKEN`: node API token.
 - `BTC_V31_CHAIN_ID`: exact V31 `chain_id` returned by `/api/v1/network/identity`
