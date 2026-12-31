@@ -533,7 +533,31 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         const identity=document.createElement("small");identity.style.display="block";identity.className="muted";
         identity.textContent=symbol==="BNB"?"أصل الشبكة الأصلي":(item.identityVerified&&item.registryVerificationStatus==="verified"?"عقد الرمز معتمد ومطابق":("العقد غير معتمد ("+(item.registryVerificationStatus||"unknown")+") — التحويل متوقف"));
         card.append(title,sub,identity);
-        card.addEventListener("click",()=>{$bnb("bnbTransferAsset").value=symbol;$bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+". أدخل عنوان المستلم والكمية ثم وقّع المعاملة في محفظتك.";});
+        card.addEventListener("click",()=>{
+          const amount=formatUnits(item.onChainRaw,item.decimals);
+          $bnb("bnbTransferAsset").value=symbol;
+          $bnb("bnbTransferAmount").value=amount;
+          const swapInput=$bnb("pancakeSwapInput");
+          const swapAmount=$bnb("pancakeSwapAmount");
+          if(swapInput&&swapAmount&&[...swapInput.options].some(option=>option.value===symbol)){
+            swapInput.value=symbol;
+            swapAmount.value=amount;
+          }
+          const grossInput=$bnb("grossChainInputToken");
+          const grossAmount=$bnb("grossChainAmount");
+          if(grossInput&&grossAmount&&[...grossInput.options].some(option=>option.value===symbol)){
+            grossInput.value=symbol;
+            grossAmount.value=amount;
+          }
+          const gasNote=symbol==="BNB"?" اترك كمية كافية لرسوم الغاز، ويمكنك تعديل المبلغ قبل التوقيع.":" يمكنك تعديل الكمية قبل التوقيع.";
+          $bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+" وتعبئة الكمية بالرصيد المرصود ("+amount+")."+gasNote;
+          if(swapInput&&[...swapInput.options].some(option=>option.value===symbol)){
+            $bnb("pancakeSwapStatus").textContent="تم اختيار "+symbol+" وتعبئة كمية التبديل بالرصيد المرصود. اطلب عرض سعر جديداً قبل التنفيذ.";
+          }
+          if(grossInput&&[...grossInput.options].some(option=>option.value===symbol)){
+            $bnb("grossChainQuoteStatus").textContent="تم اختيار "+symbol+" وتعبئة كمية المسار بالرصيد المرصود. اطلب عرضاً جديداً قبل المتابعة.";
+          }
+        });
         cards.append(card);
       }
       meta.textContent="BNB Mainnet · الكتلة "+data.blockNumber+" · "+data.blockHash+" · تم حفظ أحدث أرصدة السلسلة كنسخة مرآة في PostgreSQL.";
