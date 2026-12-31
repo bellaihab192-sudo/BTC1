@@ -5,7 +5,7 @@ const identity = {
   chain_id: "btc-mainnet-v10",
   asset_id: "btc:native",
   symbol: "BTC",
-  genesis_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  genesis_hash: "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31",
   network_status: "mainnet_active"
 };
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
@@ -54,6 +54,18 @@ describe("native network reserve snapshot", () => {
 
   test("rejects missing explicit V31 service URL", () => {
     expect(() => snapshot({ identity, balance, tip, address }, { ...expected, nodeUrl: "" })).toThrow();
+  });
+
+  test("rejects an alternate chain ID even when syntactically valid", () => {
+    expect(() => snapshot({ identity, balance, tip, address }, {
+      ...expected, expectedChainId: "btc-mainnet-v31"
+    })).toThrow(/canonical V31 consensus chain ID/);
+  });
+
+  test("rejects an unpinned Genesis hash even when it is a valid 64-character hash", () => {
+    expect(() => snapshot({ identity, balance, tip, address }, {
+      ...expected, expectedGenesisHash: "c".repeat(64)
+    })).toThrow(/pinned canonical V31 Genesis/);
   });
 
   test("rejects a different chain identity", () => {
@@ -108,7 +120,7 @@ describe("native network reserve snapshot", () => {
 describe("canonical V31 AMM readiness", () => {
   const ammIdentity = {
     chain_id: "btc-mainnet-v10",
-    genesis_hash: "a".repeat(64),
+    genesis_hash: "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31",
     network_status: "mainnet_active"
   };
   const poolsSnapshot = {
@@ -125,7 +137,7 @@ describe("canonical V31 AMM readiness", () => {
   };
   const config = {
     expectedChainId: "btc-mainnet-v10",
-    expectedGenesisHash: "a".repeat(64)
+    expectedGenesisHash: "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31"
   };
 
   test("does not treat a verified wallet reserve as a funded executable AMM", () => {
