@@ -168,6 +168,9 @@ BEGIN
        AND s.output_address=reserve.address
        AND s.asset_id='btc:native'
        AND s.is_spendable=true
+       -- V31 consensus coinbase maturity is 100 blocks. Reject immature
+       -- reserve outputs at approval, not only later in the signer.
+       AND (s.coinbase=false OR s.snapshot_block_height>=s.output_height+100)
        AND s.pool_id IS NULL
        AND s.amm_reserve_pool_id IS NULL
        AND s.lp_token_pool_id IS NULL
