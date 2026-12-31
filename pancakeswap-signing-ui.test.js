@@ -12,7 +12,7 @@ describe("PancakeSwap wallet signing UI", () => {
   test("shows an explicit wallet-signing action after a fresh quote", () => {
     expect(exchange).toContain('executeButton.textContent = "طلب توقيع التبديل في محفظة BNB"');
     expect(exchange).toContain('executeButton.textContent = "جارٍ فتح طلب التوقيع في المحفظة…"');
-    expect(exchange).toContain('provider.request({ method: "eth_sendTransaction"');
+    expect(exchange).toContain('walletRpc("eth_sendTransaction"');
   });
 
   test("reports wallet rejection and pending approval without claiming execution", () => {
