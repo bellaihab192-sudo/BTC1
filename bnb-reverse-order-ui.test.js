@@ -21,7 +21,7 @@ describe("BNB-to-native BTC reverse conversion UI",()=>{
   });
   test("all inline exchange page scripts parse as JavaScript",()=>{
     const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-      .filter(match=>!/<script\b[^>]*\bsrc=/i.test(match[0]))
+      .filter(match=>{const tag=match[0].slice(0,match[0].indexOf(">"));const type=tag.match(/\btype=["']([^"']+)/i)?.[1]?.toLowerCase();return !/\bsrc=/i.test(tag)&&(!type||type==="text/javascript"||type==="application/javascript");})
       .map(match=>match[1]);
     expect(scripts.length).toBeGreaterThan(0);
     for(const [index,source] of scripts.entries()){try{new Function(source);}catch(error){throw new Error("inline script "+index+" syntax error: "+error.message);}}
