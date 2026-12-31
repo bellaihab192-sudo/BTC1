@@ -170,6 +170,8 @@ BEGIN
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
          AND column_name='derivation_index'
      )
+     OR to_regclass('public.bnb_to_native_btc_orders') IS NULL
+     OR to_regclass('public.bnb_to_native_btc_order_events') IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='chain_deposits'
