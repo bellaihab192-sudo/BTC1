@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { normalizeNativeReserveSnapshot, normalizeCanonicalAmmReadiness } from "./native-network-reserve-sync.js";
 
 const identity = {
-  chain_id: "btc-mainnet-v10",
+  chain_id: "btc-mainnet-v31",
   asset_id: "btc:native",
   symbol: "BTC",
   genesis_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -11,7 +11,7 @@ const identity = {
 const address = "btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d";
 const blockHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const balance = {
-  network_id: "btc-mainnet-v10",
+  network_id: "btc-mainnet-v31",
   address,
   balance_satoshi: "300",
   spendable_balance_satoshi: "100",
@@ -35,7 +35,7 @@ const nodeStatus = { height: 72, tip_hash: blockHash };
 const expected = {
   expectedChainId: identity.chain_id,
   expectedGenesisHash: identity.genesis_hash,
-  nodeUrl: "http://btc-mainnet-node.railway.internal:8081"
+  nodeUrl: "https://btc-v31.example.invalid"
 };
 const snapshot = (values, config = expected) =>
   normalizeNativeReserveSnapshot({ ...values, nodeStatus: values.nodeStatus ?? nodeStatus, ...config });
@@ -50,6 +50,16 @@ describe("native network reserve snapshot", () => {
     expect(result.utxos[1].isSpendable).toBe(false);
     expect(result.height).toBe(72);
     expect(result.networkStatus).toBe("mainnet_active");
+  });
+
+
+  test("rejects legacy V10 even when its identity and snapshots are self-consistent", () => {
+    expect(() => snapshot({ identity: { ...identity, chain_id: "btc-mainnet-v10" },
+      balance: { ...balance, network_id: "btc-mainnet-v10" },
+      tip: { ...tip, chain_id: "btc-mainnet-v10" }, address })).toThrow(/exactly btc-mainnet-v31/);
+    expect(() => snapshot({ identity, balance, tip, address }, {
+      ...expected, expectedChainId: "btc-mainnet-v10"
+    })).toThrow(/exactly btc-mainnet-v31/);
   });
 
   test("rejects missing explicit V31 service URL", () => {
@@ -107,26 +117,37 @@ describe("native network reserve snapshot", () => {
 
 describe("canonical V31 AMM readiness", () => {
   const ammIdentity = {
-    chain_id: "btc-mainnet-v10",
+    chain_id: "btc-mainnet-v31",
     genesis_hash: "a".repeat(64),
     network_status: "mainnet_active"
   };
   const poolsSnapshot = {
-    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64), pools: []
+    network_id: "btc-mainnet-v31", height: 114, tip_hash: "b".repeat(64), pools: []
   };
   const reservesSnapshot = {
-    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64),
+    network_id: "btc-mainnet-v31", height: 114, tip_hash: "b".repeat(64),
     reserves: [], lp_shares_enabled: false, swaps_enabled: false
   };
   const stateSnapshot = {
-    network_id: "btc-mainnet-v10", height: 114, tip_hash: "b".repeat(64),
+    network_id: "btc-mainnet-v31", height: 114, tip_hash: "b".repeat(64),
     state_source: "checksummed_local_development_snapshot",
     consensus_integrated: false, execution_available: false
   };
   const config = {
-    expectedChainId: "btc-mainnet-v10",
+    expectedChainId: "btc-mainnet-v31",
     expectedGenesisHash: "a".repeat(64)
   };
+
+
+  test("rejects V10 as an AMM identity even when all snapshots match", () => {
+    expect(() => normalizeCanonicalAmmReadiness({
+      identity: { ...ammIdentity, chain_id: "btc-mainnet-v10" },
+      poolsSnapshot: { ...poolsSnapshot, network_id: "btc-mainnet-v10" },
+      reservesSnapshot: { ...reservesSnapshot, network_id: "btc-mainnet-v10" },
+      stateSnapshot: { ...stateSnapshot, network_id: "btc-mainnet-v10" },
+      expectedChainId: "btc-mainnet-v10", expectedGenesisHash: "a".repeat(64)
+    })).toThrow(/restricted to btc-mainnet-v31/);
+  });
 
   test("does not treat a verified wallet reserve as a funded executable AMM", () => {
     const result = normalizeCanonicalAmmReadiness({
