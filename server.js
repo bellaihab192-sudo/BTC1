@@ -470,7 +470,23 @@ Bun.serve({
             });
             return Response.json(snapshot,{headers:noStore});
           } catch (error) {
-            return fail(error.message || "BNB wallet balance snapshot unavailable",error.status || 503);
+            const message = String(error?.message || "");
+            const code =
+              /timeout|timed out|abort/i.test(message) ? "rpc_timeout" :
+              /HTTP \\d+/i.test(message) ? "rpc_http_error" :
+              /RPC unavailable|fetch failed|network error/i.test(message) ? "rpc_unavailable" :
+              /not BNB Smart Chain Mainnet|chain/i.test(message) ? "rpc_chain_mismatch" :
+              /DATABASE_URL|database|postgres/i.test(message) ? "database_unavailable" :
+              /RPC response|block number|block identity|contract has no deployed bytecode/i.test(message) ? "rpc_invalid_response" :
+              "balance_snapshot_failed";
+            console.error("BNB wallet balance snapshot failed", {
+              code,
+              status: Number.isInteger(error?.status) ? error.status : 503
+            });
+            return Response.json(
+              {error:"BNB wallet balance snapshot unavailable",code},
+              {status:Number.isInteger(error?.status) ? error.status : 503,headers:noStore}
+            );
           }
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
