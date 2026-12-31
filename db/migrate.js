@@ -65,6 +65,7 @@ try {
     new URL("../migrations/042_v31_native_network_withdrawals.sql", import.meta.url),
     new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
     new URL("../migrations/044_bnb_to_native_btc_order_evidence.sql", import.meta.url),
+    new URL("../migrations/045_bnb_to_native_btc_order_guard.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
