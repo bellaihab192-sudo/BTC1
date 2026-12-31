@@ -110,8 +110,18 @@ async function nodeRequest(path,{method="GET",body,signer=false}={}) {
   return data;
 }
 
+export function assertNativeSignerReadiness(status) {
+  if (status?.configured !== true || status?.reserve_address_configured !== true ||
+      status?.key_matches_reserve !== true || status?.ready !== true) {
+    throw new Error("V31 native reserve signing key is not verified for the official reserve address");
+  }
+  return true;
+}
+
 async function ensureV31Identity() {
   if(Date.now()-identityCheckedAt<60_000) return;
+  const signerReadiness=await nodeRequest("/api/v1/native-reserve/signer/status",{signer:true});
+  assertNativeSignerReadiness(signerReadiness);
   const identity=await nodeRequest("/api/v1/network/identity");
   if(identity?.chain_id!==chainId || identity?.asset_id!=="btc:native" ||
      identity?.symbol!=="BTC" || String(identity?.genesis_hash||"").toLowerCase()!==genesisHash ||

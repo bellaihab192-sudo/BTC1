@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { validateNativeSignerResult } from "./native-network-withdrawal-worker.js";
+import { validateNativeSignerResult, assertNativeSignerReadiness } from "./native-network-withdrawal-worker.js";
 
 const txid="a".repeat(64);
 const reserve="btc"+"1".repeat(64);
@@ -56,5 +56,20 @@ describe("V31 native reserve signer result",()=>{
       signed.transaction.outputs[0],{value:2500,address:reserve,asset_id:"btc:native"}]}};
     expect(()=>validateNativeSignerResult(changed,{withdrawal,reservations,
       chainId:"btc-mainnet-v10",reserveAddress:reserve})).toThrow();
+  });
+});
+
+describe("V31 native reserve signer readiness",()=> {
+  it("accepts only a fully verified official reserve key",()=> {
+    expect(assertNativeSignerReadiness({configured:true,reserve_address_configured:true,
+      key_matches_reserve:true,ready:true})).toBe(true);
+  });
+  it("rejects a missing signing seed",()=> {
+    expect(()=>assertNativeSignerReadiness({configured:false,reserve_address_configured:true,
+      key_matches_reserve:false,ready:false})).toThrow();
+  });
+  it("rejects a seed that does not control the official reserve",()=> {
+    expect(()=>assertNativeSignerReadiness({configured:true,reserve_address_configured:true,
+      key_matches_reserve:false,ready:false})).toThrow();
   });
 });
