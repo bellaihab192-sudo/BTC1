@@ -167,6 +167,14 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
       const [locked] = await tx`SELECT id,status,source_tx_hash FROM bnb_to_native_btc_orders WHERE id=${order.id} FOR UPDATE`;
       if (!locked || locked.source_tx_hash?.toLowerCase() !== evidence.transactionHash) return;
       if (!["awaiting_source_deposit","source_detected","source_confirmed","reorged"].includes(locked.status)) return;
+      if (order.source_block_hash && order.source_block_hash.toLowerCase() !== evidence.blockHash &&
+          ["source_detected","source_confirmed"].includes(locked.status)) {
+        await tx`
+          UPDATE bnb_to_native_btc_orders
+             SET status='reorged',source_confirmations=0,updated_at=now()
+           WHERE id=${order.id}
+        `;
+      }
       await tx`
         UPDATE bnb_to_native_btc_orders
            SET source_sender_address=${evidence.sender},source_event_index=${evidence.eventIndex},
