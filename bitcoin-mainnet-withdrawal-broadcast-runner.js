@@ -2,7 +2,8 @@ import postgres from "postgres";
 import { createBitcoinMainnetRpc } from "./bitcoin-mainnet-rpc.js";
 import { createBitcoinMainnetWithdrawalBroadcastWorker } from "./bitcoin-mainnet-withdrawal-broadcast-worker.js";
 
-const enabled = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_BROADCAST_WORKER_ENABLED === "true";
+// Permanently disabled: customer withdrawals use V31 native reserve UTXOs only.
+const enabled = false;
 const databaseUrl = Bun.env.DATABASE_URL || "";
 const workerId = (Bun.env.BITCOIN_MAINNET_WITHDRAWAL_BROADCAST_WORKER_ID ||
   `btc-withdrawal-broadcast-${Bun.env.RAILWAY_REPLICA_ID || "replica"}`).slice(0,128);
