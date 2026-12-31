@@ -467,8 +467,8 @@ const reverseOrderStatusLabels={
 async function loadReverseTargetAddresses(){
  const select=$("reverseTargetAddress");
  try{
-  const data=await read("/api/v1/exchange/deposit-addresses?network=bitcoin-mainnet");
-  const addresses=(data.addresses||[]).filter(x=>x.networkId==="btc-mainnet-v10"||x.network==="bitcoin-mainnet");
+  const data=await read("/api/v1/exchange/bridge/native-target-addresses");
+  const addresses=data.addresses||[];
   select.replaceChildren();
   if(!addresses.length){const option=document.createElement("option");option.value="";option.textContent="لا يوجد عنوان BTC مرتبط — أنشئ عنواناً من قسم الإيداع";select.append(option);return;}
   for(const item of addresses){const option=document.createElement("option");option.value=item.address;option.textContent=item.address;select.append(option);}
