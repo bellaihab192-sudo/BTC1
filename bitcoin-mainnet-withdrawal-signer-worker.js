@@ -1,7 +1,8 @@
 import postgres from "postgres";
 import { validateSignedBitcoinMainnetWithdrawal } from "./bitcoin-mainnet-withdrawal-signing-stage.js";
 
-const enabled = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_SIGNER_WORKER_ENABLED === "true";
+// Permanently disabled: customer withdrawals use V31 native reserve UTXOs only.
+const enabled = false;
 const databaseUrl = Bun.env.DATABASE_URL || "";
 const nodeUrl = (Bun.env.BTC_NODE_URL || "").replace(/\/$/, "");
 const nodeRpcToken = Bun.env.BTC_NODE_RPC_TOKEN || Bun.env.RPC_AUTH_TOKEN || "";
