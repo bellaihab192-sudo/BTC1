@@ -391,7 +391,7 @@ Bun.serve({
             return fail(error.message || "could not create reverse conversion order",error.status || 400);
           }
         }
-        const reverseSubmitMatch = url.pathname.match(/^\\/api\\/v1\\/exchange\\/bridge\\/reverse-orders\\/([0-9a-f-]{36})\\/transaction$/i);
+        const reverseSubmitMatch = url.pathname.match(/^\/api\/v1\/exchange\/bridge\/reverse-orders\/([0-9a-f-]{36})\/transaction$/i);
         if (reverseSubmitMatch && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
