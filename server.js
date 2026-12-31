@@ -15,6 +15,7 @@ import { readConfiguredPancakeV2Pair } from "./pancakeswap-v2-configured-pair.js
 import { preparePancakeV2CreatePair } from "./pancakeswap-v2-pair-creation.js";
 import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
+import { quoteBnbAssetToNativeBtc } from "./bidirectional-native-btc-swap-quotes.js";
 import { buildNativeBtcPancakeV2Quote, nativeBtcAmountToTokenUnits } from "./native-btc-pancakeswap-quote.js";
 import { getNativeMainnetBtcBtcbPool } from "./native-mainnet-btc-btcb-pool.js";
 const PORT = Number(Bun.env.PORT || 3000);
@@ -312,6 +313,34 @@ Bun.serve({
             return Response.json(prepared,{headers:noStore});
           } catch (error) {
             return fail(error.message || "could not prepare PancakeSwap Pair transaction",error.status || 400);
+          }
+        }
+        if (url.pathname === "/api/v1/exchange/bridge/reverse-quote" && req.method === "POST") {
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+            return fail("application/json required",415);
+          }
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON"); }
+          try {
+            const quote = quoteBnbAssetToNativeBtc({
+              amount: payload?.sourceAmount,
+              sourceAsset: payload?.sourceAsset
+            });
+            return Response.json({
+              ...quote,
+              confirmation: {
+                required: true,
+                network: "bnb-smart-chain-mainnet",
+                chainId: 56,
+                sourceTransferVerified: false,
+                nativeReserveReleaseEnabled: false,
+                settlementEnabled: false
+              }
+            },{headers:noStore});
+          } catch (error) {
+            return fail(error.message || "invalid reverse conversion quote",error.status || 400);
           }
         }
         if (url.pathname === "/api/v1/exchange/bridge/quote" && req.method === "POST") {
