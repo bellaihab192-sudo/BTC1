@@ -315,6 +315,18 @@ Bun.serve({
             return fail(error.message || "could not prepare PancakeSwap Pair transaction",error.status || 400);
           }
         }
+        if (url.pathname === "/api/v1/exchange/bridge/native-target-addresses" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const db = observerRegistryDb();
+          const addresses = await db`
+            SELECT address,created_at AS "createdAt"
+              FROM native_btc_deposit_addresses
+             WHERE user_id=${auth.user.id} AND network_id='btc-mainnet-v10' AND status='active'
+             ORDER BY created_at DESC LIMIT 20
+          `;
+          return Response.json({networkId:"btc-mainnet-v10",addresses},{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/bridge/reverse-orders" && req.method === "GET") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
