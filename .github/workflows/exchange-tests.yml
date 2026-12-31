@@ -23,6 +23,29 @@ on:
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
       - "tests/sql/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.test.sql"
       - "migrations/028_bitcoin_mainnet_native_asset_address_normalization.sql"
+      - "migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql"
+      - "migrations/030_bitcoin_mainnet_withdrawal_job_queue.sql"
+      - "migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql"
+      - "migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql"
+      - "migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql"
+      - "migrations/034_bitcoin_mainnet_unified_official_reserve.sql"
+      - "migrations/035_bank_cards_account_linking.sql"
+      - "migrations/036_native_network_reserve_utxo_snapshot.sql"
+      - "migrations/037_trusted_native_btc_asset_registry.sql"
+      - "migrations/038_trusted_asset_user_ledger_accounts.sql"
+      - "migrations/039_disable_external_bitcoin_core_withdrawals.sql"
+      - "migrations/040_bnb_wallet_balance_snapshots.sql"
+      - "migrations/041_v31_internal_reserve_authority.sql"
+      - "migrations/042_v31_native_network_withdrawals.sql"
+      - "migrations/043_v31_native_withdrawal_broadcast_reorg.sql"
+      - "native-network-withdrawal-worker.js"
+      - "native-network-withdrawal-worker.test.js"
+      - "bitcoin-mainnet-withdrawal-signer-worker.js"
+      - "bitcoin-mainnet-withdrawal-broadcast-runner.js"
+      - "bitcoin-mainnet-withdrawal-observer-runner.js"
+      - "external-bitcoin-withdrawal-disabled.test.js"
+      - "docs/V31_NATIVE_RESERVE_WITHDRAWAL_RUNBOOK.md"
+      - ".github/workflows/exchange-tests.yml"
       - "tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql"
       - "native-btc-bnb-conversion.js"
       - "native-btc-bnb-conversion.test.js"
@@ -217,6 +240,66 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/028_bitcoin_mainnet_native_asset_address_normalization.test.sql
+      - name: Apply Bitcoin Mainnet withdrawal ledger settlement
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/029_bitcoin_mainnet_withdrawal_ledger_settlement.sql
+      - name: Apply Bitcoin Mainnet withdrawal job queue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/030_bitcoin_mainnet_withdrawal_job_queue.sql
+      - name: Apply atomic withdrawal approval and enqueue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/031_bitcoin_mainnet_atomic_approval_enqueue.sql
+      - name: Apply signed withdrawal queue state
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/032_bitcoin_mainnet_withdrawal_signed_queue_state.sql
+      - name: Apply Bitcoin Mainnet withdrawal broadcast queue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/033_bitcoin_mainnet_withdrawal_broadcast_queue.sql
+      - name: Apply unified official reserve policy
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/034_bitcoin_mainnet_unified_official_reserve.sql
+      - name: Apply bank card account linking schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/035_bank_cards_account_linking.sql
+      - name: Apply native network reserve UTXO snapshot schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/036_native_network_reserve_utxo_snapshot.sql
+      - name: Apply trusted native BTC asset registry
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/037_trusted_native_btc_asset_registry.sql
+      - name: Apply trusted asset user ledger accounts
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/038_trusted_asset_user_ledger_accounts.sql
+      - name: Disable external Bitcoin Core withdrawals
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/039_disable_external_bitcoin_core_withdrawals.sql
+      - name: Apply BNB wallet balance snapshots
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/040_bnb_wallet_balance_snapshots.sql
+      - name: Set V31 native reserve authority
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/041_v31_internal_reserve_authority.sql
+      - name: Apply V31 native withdrawal reservations and signing queue
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/042_v31_native_network_withdrawals.sql
+      - name: Apply V31 native broadcast and reorg handling
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/043_v31_native_withdrawal_broadcast_reorg.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
