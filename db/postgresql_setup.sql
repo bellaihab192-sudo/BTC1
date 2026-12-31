@@ -78,6 +78,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/045_bnb_to_native_btc_order_guard.sql
 \ir ../migrations/046_bnb_reverse_order_tx_hash_submission.sql
 \ir ../migrations/047_bnb_reverse_order_tx_submission_audit.sql
+\ir ../migrations/048_bnb_reverse_order_observed_amount.sql
 
 DO $$
 BEGIN
