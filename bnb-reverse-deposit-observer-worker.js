@@ -75,6 +75,11 @@ async function main() {
     let processed=0;
     while(next<=head && processed<20) {
       const b=await blockAt(next);
+      if(next>0n) {
+        const parent=await sql`SELECT block_hash FROM bnb_reverse_observer_blocks WHERE chain_id=56 AND block_number=${(next-1n).toString()}`;
+        if(!parent.length || b.parentHash.toLowerCase()!==parent[0].block_hash)
+          throw new Error("BNB parent hash mismatch at block "+next.toString()+"; refusing to advance cursor");
+      }
       const blockHex="0x"+next.toString(16);
       // Native BNB transfers are observed from full block transactions.
       for(const tx of b.transactions||[]) {
