@@ -43,7 +43,14 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE VIEW bitcoin_mainnet_unified_reserve_reconciliation AS
+DO $reserve_view_create$
+BEGIN
+  -- The migration runner reapplies idempotent migrations on every service start.
+  -- Do not replace this view: PostgreSQL can reject a replacement when a
+  -- NULL numeric expression loses its typmod (42P16).
+  IF to_regclass('public.bitcoin_mainnet_unified_reserve_reconciliation') IS NULL THEN
+    EXECUTE $reserve_view_sql$
+CREATE VIEW bitcoin_mainnet_unified_reserve_reconciliation AS
 SELECT
   p.policy_key,
   p.accounting_mode,
@@ -66,5 +73,9 @@ SELECT
 FROM bitcoin_mainnet_unified_reserve_policy p
 JOIN native_network_reserve_addresses nr ON nr.id = p.native_reserve_address_id
 WHERE p.policy_key = 'official-btc-mainnet';
+    $reserve_view_sql$;
+  END IF;
+END;
+$reserve_view_create$;
 
 COMMIT;
