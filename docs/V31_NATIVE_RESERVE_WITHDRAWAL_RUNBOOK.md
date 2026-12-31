@@ -63,6 +63,7 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
 - `BTC_V31_NODE_TOKEN`: node API token.
 - `BTC_V31_CHAIN_ID`: exact V31 `chain_id` returned by `/api/v1/network/identity`
   (currently `btc-mainnet-v10` in source).
+- `BTC_V31_GENESIS_HASH`: exact active V31 genesis hash returned by `/api/v1/network/identity`.
 - `V31_NATIVE_RESERVE_ADDRESS`: same exact official reserve address.
 - `V31_NATIVE_RESERVE_SIGNER_TOKEN`: same signer token configured on V31.
 - `NATIVE_NETWORK_WITHDRAWAL_WORKER_ENABLED=true` to start the worker.
