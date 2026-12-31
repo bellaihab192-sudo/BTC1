@@ -64,6 +64,11 @@ try {
     new URL("../migrations/041_v31_internal_reserve_authority.sql", import.meta.url),
     new URL("../migrations/042_v31_native_network_withdrawals.sql", import.meta.url),
     new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
+    new URL("../migrations/044_bnb_to_native_btc_order_evidence.sql", import.meta.url),
+    new URL("../migrations/045_bnb_to_native_btc_order_guard.sql", import.meta.url),
+    new URL("../migrations/046_bnb_reverse_order_tx_hash_submission.sql", import.meta.url),
+    new URL("../migrations/047_bnb_reverse_order_tx_submission_audit.sql", import.meta.url),
+    new URL("../migrations/048_bnb_reverse_order_observed_amount.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -132,6 +137,14 @@ try {
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
+      to_regclass('public.bnb_to_native_btc_orders') IS NOT NULL AS bnb_to_native_btc_orders,
+      to_regclass('public.bnb_to_native_btc_order_events') IS NOT NULL AS bnb_to_native_btc_order_events,
+      to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NOT NULL AS bnb_to_native_btc_order_guard_function,
+      to_regprocedure('public.record_bnb_to_native_btc_order_created()') IS NOT NULL AS bnb_to_native_btc_order_created_function,
+      to_regclass('public.bnb_to_native_btc_pending_tx_hash_uidx') IS NOT NULL AS bnb_to_native_btc_pending_tx_hash_uidx,
+      EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.bnb_to_native_btc_orders'::regclass AND conname='bnb_to_native_btc_tx_hash_event_index_guard') AS bnb_to_native_btc_tx_hash_event_index_guard,
+      EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass AND tgname='bnb_to_native_btc_order_created_event' AND NOT tgisinternal) AS bnb_to_native_btc_order_created_trigger,
+      EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass AND tgname='bnb_to_native_btc_order_guard' AND NOT tgisinternal) AS bnb_to_native_btc_order_guard_trigger,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,

@@ -145,6 +145,35 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div id="bnbInfinityServerStatus" class="notice" role="status" aria-live="polite" style="margin-top:8px">جارٍ فحص عقود ومجمعات PancakeSwap Infinity للقراءة فقط…</div>
   <div class="muted" style="margin-top:8px;font-size:12px">نتائج Bin الحالية فحص محدود لنطاق كتل وليست دليلاً على اكتمال اكتشاف المجمعات أو صحة السعر. لا تُفعّل المبادلات أو الإيداع قبل التحقق الكامل من السيولة والاقتباس والمحاكاة.</div>
 </section>
+<section class="panel" id="bnbToNativeBtcPanel" style="margin-top:14px">
+  <h2>تحويل BNB Mainnet إلى BTC الأصلية على V31</h2>
+  <p class="muted">أنشئ طلباً، ثم أرسل الأصل من محفظة BNB إلى عنوان الحفظ المخصص. ستظهر نافذة MetaMask أو Trust Wallet لتوقيع التحويل. لا يُحرر BTC إلا بعد إثبات الإيداع والتأكيدات وموافقة المراجعة والتحقق من احتياطي V31.</p>
+  <label for="reverseSourceAsset">الأصل على BNB Mainnet</label>
+  <select id="reverseSourceAsset"><option value="BNB">BNB</option><option value="BTCB">BTCB</option><option value="USDT">USDT</option></select>
+  <label for="reverseSourceAmount">الكمية المراد إرسالها</label>
+  <input id="reverseSourceAmount" inputmode="decimal" value="1" placeholder="مثال: 1.00">
+  <label for="reverseTargetAddress">عنوان استلام BTC على محفظة V31 الخاصة بك</label>
+  <select id="reverseTargetAddress"><option value="">جارٍ تحميل عناوين محفظتك…</option></select>
+  <button type="button" class="tab" id="refreshReverseTargetAddresses">تحديث عناوين BTC</button>
+  <button type="button" class="tab active" id="createReverseBtcOrder">إنشاء طلب التحويل وعنوان الإيداع</button>
+  <div id="reverseBtcOrderStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">يلزم تسجيل الدخول وتوثيق أصل BNB وإعداد عنوان حفظ BNB قبل إنشاء الطلب.</div>
+  <div id="reverseBtcOrderDetails" class="notice" style="display:none;margin-top:8px"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" class="tradebtn" id="sendReverseBnbDeposit" disabled>إرسال من محفظة BNB وفتح نافذة التوقيع</button>
+    <button type="button" class="tab" id="copyReverseBnbDepositAddress" disabled>نسخ عنوان الإيداع</button>
+  </div>
+  <label for="reverseBnbSenderAddress">عنوان محفظة الإرسال على BNB</label>
+  <input id="reverseBnbSenderAddress" inputmode="text" placeholder="0x…">
+  <label for="reverseBnbTransactionHash">TXID لمعاملة BNB</label>
+  <input id="reverseBnbTransactionHash" inputmode="text" placeholder="0x…">
+  <button type="button" class="tab" id="submitReverseBnbTransaction" disabled>إرسال TXID للتحقق من الإيداع</button>
+  <button type="button" class="tab" id="refreshReverseBnbOrders">تحديث طلبات التحويل</button>
+  <div style="overflow:auto;margin-top:10px">
+    <table class="table"><thead><tr><th>الأصل</th><th>الكمية</th><th>الناتج BTC</th><th>التأكيدات</th><th>الحالة</th><th>TXID</th></tr></thead>
+    <tbody id="reverseBnbOrderRows"><tr><td colspan="6" class="empty">سجّل الدخول لعرض طلبات التحويل.</td></tr></tbody></table>
+  </div>
+  <p class="muted" style="font-size:11px">النسب المعروضة نسب مرجعية داخل المشروع وليست أسعار سوق. هذه الواجهة لا تعدّل رصيد قاعدة البيانات يدوياً، ولا تتجاوز توقيع محفظتك أو موافقة إدارة الاحتياطي.</p>
+</section>
 <section class="panel" id="internalAmmPanel" style="margin-top:14px">
   <h2>DEX / AMM الداخلي — مجمعات بورصة الشبكة</h2>
   <p class="muted">هذا المسار ينفذ مبادلة داخل دفتر أرصدة الحساب بعد التحقق من حفظ الأصول واحتياطي المجمع. لا يرسل معاملة إلى BNB ولا يستخدم أرصدة PancakeSwap كأنها أرصدة داخلية.</p>
@@ -366,7 +395,7 @@ async function load(){$("lastPrice").textContent="لا توجد صفقات مو�
 try{const result=await read("/api/v1/exchange/markets");markets=result.markets||[];const select=$("marketSelect");select.replaceChildren();for(const market of markets){const option=document.createElement("option");option.value=market.id;option.textContent=market.base_symbol+"/"+market.quote_symbol;select.append(option);}selectedMarket=markets[0]?.id||"";select.disabled=!markets.length; if(markets[0])$("pair").textContent=markets[0].base_symbol+"/"+markets[0].quote_symbol;}catch{markets=[];selectedMarket="";}
 try{await read("/api/account/me");authenticated=true;}catch{authenticated=false;}
 try{const health=await read("/api/v1/exchange/health");orderEntryEnabled=health.orderEntryEnabled===true;}catch{orderEntryEnabled=false;}
-await loadNativeBtcAsset();await loadMarketCatalog();await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: جاهز لإرسال الأوامر":"إدخال الأوامر معطّل حتى اجتياز فحوصات الأمان والتسوية";updateForm();await loadBook();}
+await loadNativeBtcAsset();await loadMarketCatalog();await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: جاهز لإرسال الأوامر":"إدخال الأوامر معطّل حتى اجتياز فحوصات الأمان والتسوية";updateForm();await loadBook();if(authenticated){await loadReverseTargetAddresses();await refreshReverseBnbOrders();}}
 $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;updateForm();loadBook();});
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
@@ -420,6 +449,119 @@ $("depositAddressMessage").textContent=data.address.depositEnabled?"عنوان B
 finally{button.disabled=!authenticated;}
 });
 $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddresses").addEventListener("click",loadHistory);setInterval(load,15000);setInterval(loadHealth,30000);setInterval(loadHistory,60000);
+
+let currentReverseBnbOrder=null;
+const reverseOrderStatusLabels={
+ awaiting_source_deposit:"بانتظار إيداع BNB",
+ source_detected:"تم رصد الإيداع — بانتظار التأكيدات",
+ source_confirmed:"إيداع BNB مؤكد — بانتظار المراجعة",
+ approval_required:"بانتظار موافقة المراجع",
+ approved:"تمت الموافقة — بانتظار إنشاء سحب V31",
+ native_withdrawal_created:"تم إنشاء طلب سحب V31",
+ completed:"اكتمل السحب بعد التأكيد",
+ reorged:"إعادة تنظيم BNB — أُوقف الطلب للمراجعة",
+ expired:"انتهت صلاحية العرض",
+ rejected:"مرفوض",
+ cancelled:"ملغى"
+};
+async function loadReverseTargetAddresses(){
+ const select=$("reverseTargetAddress");
+ try{
+  const data=await read("/api/v1/exchange/bridge/native-target-addresses");
+  const addresses=data.addresses||[];
+  select.replaceChildren();
+  if(!addresses.length){const option=document.createElement("option");option.value="";option.textContent="لا يوجد عنوان V31 أصلي مرتبط — سجّل الدخول بمحفظة V31";select.append(option);return;}
+  for(const item of addresses){const option=document.createElement("option");option.value=item.address;option.textContent=item.address;select.append(option);}
+ }catch(error){select.replaceChildren();const option=document.createElement("option");option.value="";option.textContent="تعذر تحميل عناوين المحفظة: "+error.message;select.append(option);}
+}
+function renderReverseBnbOrders(orders){
+ const body=$("reverseBnbOrderRows");body.replaceChildren();
+ if(!orders.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="لا توجد طلبات تحويل بعد.";tr.append(td);body.append(tr);return;}
+ for(const item of orders){
+  const tr=document.createElement("tr");
+  const values=[item.sourceAssetSymbol,item.sourceAmountText||item.sourceAmountBaseUnits,item.quoteAmountBtc||item.quoteAmountSatoshis,
+   String(item.sourceConfirmations||0)+"/"+String(item.requiredConfirmations||15),
+   reverseOrderStatusLabels[item.status]||item.status,item.sourceTxHash?item.sourceTxHash.slice(0,12)+"…":"—"];
+  for(const value of values){const td=document.createElement("td");td.textContent=String(value??"—");tr.append(td);}
+  tr.addEventListener("click",()=>{
+   currentReverseBnbOrder=item;
+   $("reverseSourceAsset").value=item.sourceAssetSymbol||"BNB";if(item.sourceAmountText)$("reverseSourceAmount").value=item.sourceAmountText;
+   $("reverseBnbSenderAddress").value=window.__bnbConnectedAccount||"";
+   $("reverseBnbTransactionHash").value=item.sourceTxHash||"";
+   $("reverseBtcOrderStatus").textContent="تم اختيار الطلب "+item.id+" · "+(reverseOrderStatusLabels[item.status]||item.status);
+   $("sendReverseBnbDeposit").disabled=!(item.status==="awaiting_source_deposit"&&!item.sourceTxHash);
+   $("submitReverseBnbTransaction").disabled=!(item.status==="awaiting_source_deposit"&&!item.sourceTxHash);
+   $("copyReverseBnbDepositAddress").disabled=!item.depositAddress;
+   if(item.depositAddress){$("reverseBtcOrderDetails").style.display="block";$("reverseBtcOrderDetails").textContent="عنوان إيداع BNB: "+item.depositAddress+" · عنوان BTC المستهدف: "+item.targetAddress;}
+  });
+  body.append(tr);
+ }
+}
+async function refreshReverseBnbOrders(){
+ if(!authenticated){$("reverseBtcOrderStatus").textContent="سجّل الدخول بمحفظة V31 أولاً.";return;}
+ try{
+  const data=await read("/api/v1/exchange/bridge/reverse-orders");
+  renderReverseBnbOrders(data.orders||[]);
+  if(!currentReverseBnbOrder){const pending=(data.orders||[]).find(x=>x.status==="awaiting_source_deposit");if(pending)currentReverseBnbOrder=pending;}
+ }catch(error){$("reverseBtcOrderStatus").textContent="تعذر تحميل طلبات التحويل: "+error.message;}
+}
+$("refreshReverseTargetAddresses").addEventListener("click",loadReverseTargetAddresses);
+$("refreshReverseBnbOrders").addEventListener("click",refreshReverseBnbOrders);
+$("createReverseBtcOrder").addEventListener("click",async()=>{
+ const button=$("createReverseBtcOrder");button.disabled=true;
+ $("reverseBtcOrderStatus").textContent="جارٍ التحقق من أصل BNB وإنشاء طلب التحويل…";
+ try{
+  if(!authenticated)throw new Error("سجّل الدخول بمحفظة V31 أولاً.");
+  const targetAddress=$("reverseTargetAddress").value;
+  if(!targetAddress)throw new Error("سجّل الدخول بمحفظة V31 التي تملك عنوان BTC الأصلي أولاً.");
+  const response=await fetch("/api/v1/exchange/bridge/reverse-orders",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({sourceAsset:$("reverseSourceAsset").value,sourceAmount:$("reverseSourceAmount").value,targetAddress})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر إنشاء الطلب.");
+  currentReverseBnbOrder={...data.order,sourceAssetSymbol:data.order.sourceAssetSymbol||data.quote.source.asset,sourceAmountText:data.quote.source.amount,sourceTokenAddress:data.order.sourceTokenAddress};
+  $("reverseSourceAsset").value=currentReverseBnbOrder.sourceAssetSymbol;$("reverseSourceAmount").value=currentReverseBnbOrder.sourceAmountText;
+  $("reverseBtcOrderDetails").style.display="block";
+  $("reverseBtcOrderDetails").textContent="الطلب: "+data.order.id+" · أرسل "+data.quote.source.amount+" "+data.quote.source.asset+" إلى عنوان BNB التالي: "+data.order.depositAddress+" · الناتج المرجعي: "+data.quote.destination.amount+" BTC · الصلاحية حتى "+new Date(data.order.quoteExpiresAt).toLocaleString();
+  $("reverseBtcOrderStatus").textContent="تم إنشاء الطلب. راجع الأصل والكمية وعنوان الحفظ قبل توقيع الإرسال.";
+  $("sendReverseBnbDeposit").disabled=false;$("copyReverseBnbDepositAddress").disabled=false;$("submitReverseBnbTransaction").disabled=false;
+  $("reverseBnbSenderAddress").value=window.__bnbConnectedAccount||"";
+  await refreshReverseBnbOrders();
+ }catch(error){$("reverseBtcOrderStatus").textContent="لم يتم إنشاء الطلب: "+error.message;}
+ finally{button.disabled=false;}
+});
+$("copyReverseBnbDepositAddress").addEventListener("click",async()=>{
+ const address=currentReverseBnbOrder?.depositAddress;
+ if(!address)return;
+ try{await navigator.clipboard.writeText(address);$("reverseBtcOrderStatus").textContent="تم نسخ عنوان إيداع BNB.";}
+ catch{$("reverseBtcOrderStatus").textContent="تعذر النسخ التلقائي؛ انسخ العنوان الظاهر في تفاصيل الطلب.";}
+});
+$("sendReverseBnbDeposit").addEventListener("click",async()=>{
+ const button=$("sendReverseBnbDeposit");button.disabled=true;
+ try{
+  if(!currentReverseBnbOrder?.id||!currentReverseBnbOrder.depositAddress)throw new Error("أنشئ طلب تحويل صالحاً أولاً.");
+  if(typeof window.__btcBnbReverseDepositSend!=="function")throw new Error("اربط محفظة BNB أولاً ثم أعد المحاولة.");
+  $("reverseBtcOrderStatus").textContent="تحقق من شبكة BNB Mainnet. ستفتح محفظتك الآن لمراجعة المعاملة وتوقيعها.";
+  const sent=await window.__btcBnbReverseDepositSend({asset:currentReverseBnbOrder.sourceAssetSymbol||$("reverseSourceAsset").value,amount:currentReverseBnbOrder.sourceAmountText||$("reverseSourceAmount").value,recipient:currentReverseBnbOrder.depositAddress,expectedTokenAddress:currentReverseBnbOrder.sourceTokenAddress});
+  currentReverseBnbOrder.sourceTxHash=sent.transactionHash;
+  $("reverseBnbSenderAddress").value=sent.senderAddress;$("reverseBnbTransactionHash").value=sent.transactionHash;
+  $("reverseBtcOrderStatus").textContent="أُرسلت المعاملة من محفظتك. جارٍ إرسال TXID للمراقب؛ لم يتم تحرير BTC بعد.";
+  await submitReverseBnbTx();
+ }catch(error){$("reverseBtcOrderStatus").textContent="لم يكتمل الإرسال: "+(error.message||error);}
+ finally{button.disabled=!currentReverseBnbOrder||currentReverseBnbOrder.status!=="awaiting_source_deposit"||Boolean(currentReverseBnbOrder.sourceTxHash);}
+});
+async function submitReverseBnbTx(){
+ const id=currentReverseBnbOrder?.id,transactionHash=$("reverseBnbTransactionHash").value.trim(),senderAddress=$("reverseBnbSenderAddress").value.trim();
+ if(!id)throw new Error("اختر طلب تحويل أولاً.");
+ const response=await fetch("/api/v1/exchange/bridge/reverse-orders/"+encodeURIComponent(id)+"/transaction",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({transactionHash,senderAddress})});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر تسجيل TXID.");
+ currentReverseBnbOrder.sourceTxHash=transactionHash;
+ $("reverseBtcOrderStatus").textContent="تم تسجيل TXID "+transactionHash+"؛ المراقب سيتحقق من إيصال BNB والكتلة والتأكيدات. لا يوجد تحرير BTC تلقائي.";
+ await refreshReverseBnbOrders();
+}
+$("submitReverseBnbTransaction").addEventListener("click",async()=>{
+ const button=$("submitReverseBnbTransaction");button.disabled=true;
+ try{await submitReverseBnbTx();}catch(error){$("reverseBtcOrderStatus").textContent="تعذر تسجيل المعاملة: "+error.message;}
+ finally{button.disabled=!currentReverseBnbOrder||Boolean(currentReverseBnbOrder.sourceTxHash);}
+});
+
 </script>
 
 <script>
@@ -512,6 +654,25 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     if(raw<=0n)throw new Error("الكمية يجب أن تكون أكبر من صفر.");
     return raw;
   }
+  window.__btcBnbReverseDepositSend=async({asset,amount,recipient,expectedTokenAddress})=>{
+    if(!activeProvider||!activeAccount)throw new Error("اربط محفظة BNB أولاً.");
+    if(String(await activeProvider.request({method:"eth_chainId"})).toLowerCase()!=="0x38")throw new Error("المحفظة ليست على BNB Mainnet (56).");
+    const symbol=String(asset||"").toUpperCase();
+    if(!["BNB","BTCB","USDT"].includes(symbol))throw new Error("الأصل غير مدعوم في مسار التحويل العكسي.");
+    if(!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("عنوان حفظ BNB غير صالح.");
+    const item=latestBnbSnapshot?.balances?.[symbol];
+    if(!item)throw new Error("حدّث أرصدة BNB بعد ربط المحفظة.");
+    if(symbol!=="BNB"){
+      if(!item.identityVerified||item.registryVerificationStatus!=="verified")throw new Error("عقد الرمز غير موثق على BNB Mainnet.");
+      if(String(item.tokenAddress||"").toLowerCase()!==String(expectedTokenAddress||"").toLowerCase())throw new Error("عنوان عقد الرمز في المحفظة لا يطابق سجل الطلب.");
+    }
+    const units=parseUnits(amount,item.decimals);
+    const tx=symbol==="BNB"
+      ? {from:activeAccount,to:recipient,value:"0x"+units.toString(16)}
+      : {from:activeAccount,to:item.tokenAddress,data:"0xa9059cbb"+recipient.slice(2).toLowerCase().padStart(64,"0")+units.toString(16).padStart(64,"0"),value:"0x0"};
+    const transactionHash=await activeProvider.request({method:"eth_sendTransaction",params:[tx]});
+    return {transactionHash,senderAddress:activeAccount};
+  };
   async function refreshBnbWalletBalances(){
     if(!activeProvider||!activeAccount)return;
     const panel=$bnb("bnbWalletBalances"),meta=$bnb("bnbWalletBalanceMeta");

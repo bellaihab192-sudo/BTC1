@@ -74,6 +74,11 @@ WHERE NOT EXISTS (
 \ir ../migrations/041_v31_internal_reserve_authority.sql
 \ir ../migrations/042_v31_native_network_withdrawals.sql
 \ir ../migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+\ir ../migrations/044_bnb_to_native_btc_order_evidence.sql
+\ir ../migrations/045_bnb_to_native_btc_order_guard.sql
+\ir ../migrations/046_bnb_reverse_order_tx_hash_submission.sql
+\ir ../migrations/047_bnb_reverse_order_tx_submission_audit.sql
+\ir ../migrations/048_bnb_reverse_order_observed_amount.sql
 
 DO $$
 BEGIN
@@ -168,6 +173,26 @@ BEGIN
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='user_deposit_addresses'
          AND column_name='derivation_index'
+     )
+     OR to_regclass('public.bnb_to_native_btc_orders') IS NULL
+     OR to_regclass('public.bnb_to_native_btc_order_events') IS NULL
+     OR to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NULL
+     OR to_regprocedure('public.record_bnb_to_native_btc_order_created()') IS NULL
+     OR to_regclass('public.bnb_to_native_btc_pending_tx_hash_uidx') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid='public.bnb_to_native_btc_orders'::regclass
+         AND conname='bnb_to_native_btc_tx_hash_event_index_guard'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger
+       WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
+         AND tgname='bnb_to_native_btc_order_created_event' AND NOT tgisinternal
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger
+       WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
+         AND tgname='bnb_to_native_btc_order_guard' AND NOT tgisinternal
      )
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
