@@ -24,7 +24,10 @@ function requiredConfiguration() {
     throw new Error("DATABASE_URL, BTC_V31_NODE_URL, BTC_V31_NODE_TOKEN, V31_NATIVE_RESERVE_SIGNER_TOKEN, BTC_V31_CHAIN_ID, BTC_V31_GENESIS_HASH and V31_NATIVE_RESERVE_ADDRESS are required");
   }
   if (!/^https?:\/\//i.test(nodeUrl)) throw new Error("BTC_V31_NODE_URL must be an HTTP(S) V31 service URL");
-  if (!/^[0-9a-f]{64}$/.test(genesisHash)) throw new Error("BTC_V31_GENESIS_HASH must be the exact V31 genesis hash");
+  if (chainId !== "btc-mainnet-v10") throw new Error("BTC_V31_CHAIN_ID must equal the canonical V31 consensus chain ID");
+  if (genesisHash !== "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31") {
+    throw new Error("BTC_V31_GENESIS_HASH does not match the pinned canonical V31 Genesis");
+  }
   if (!/^btc[0-9a-f]{64}$/.test(reserveAddress)) throw new Error("V31_NATIVE_RESERVE_ADDRESS is invalid");
   if (signerToken.length < 32) throw new Error("V31_NATIVE_RESERVE_SIGNER_TOKEN must contain at least 32 characters");
 }

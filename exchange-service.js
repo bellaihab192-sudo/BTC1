@@ -4,6 +4,8 @@ import { deriveBitcoinMainnetDepositAddress } from "./bitcoin-deposit-address.js
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SCALE = 10n ** 18n;
+const V31_CONSENSUS_CHAIN_ID = "btc-mainnet-v10";
+const V31_CANONICAL_GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,18})?$/;
 let sql;
 
@@ -441,7 +443,7 @@ export async function getNativeWithdrawalReadiness() {
   let reserveAddressConfigured = false;
   let nodeError = null;
   let signerError = null;
-  if (nodeUrl && expectedChainId && /^[0-9a-f]{64}$/.test(expectedGenesis)) {
+  if (nodeUrl && expectedChainId===V31_CONSENSUS_CHAIN_ID && expectedGenesis===V31_CANONICAL_GENESIS_HASH) {
     const headers = { accept:"application/json" };
     if (Bun.env.BTC_V31_NODE_TOKEN) headers["x-token"] = Bun.env.BTC_V31_NODE_TOKEN;
     try {
@@ -480,7 +482,7 @@ export async function getNativeWithdrawalReadiness() {
       }
     }
   } else {
-    nodeError = "V31 node URL, chain ID, or pinned Genesis is not configured";
+    nodeError = "V31 node URL or exact canonical chain ID/Genesis configuration is missing or mismatched";
   }
 
   const feeText = (Bun.env.NATIVE_NETWORK_WITHDRAWAL_FEE_SATS || "").trim();
