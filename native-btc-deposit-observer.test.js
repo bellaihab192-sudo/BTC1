@@ -11,6 +11,9 @@ describe("native BTC deposit observer V31 endpoint pinning", () => {
     expect(source).not.toContain("BTC_NODE_URL");
     expect(source).not.toContain("btc-mainnet-node.railway.internal");
     expect(source).not.toContain('NETWORK_ID = "btc-mainnet-v10"');
+    const launcher = readFileSync(new URL("./native-btc-deposit-observer-worker.js", import.meta.url), "utf8");
+    expect(launcher).toContain("BTC_V31_NODE_URL");
+    expect(launcher).not.toContain("BTC_NODE_URL");
   });
 
   test("distinguishes the database registry ID from the V31 node chain ID", () => {
