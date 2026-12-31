@@ -41,6 +41,32 @@ function normalizeInputs(inputs) {
   return inputs.map(x => `${String(x.txid).toLowerCase()}:${Number(x.index)}`).sort();
 }
 
+/** Refuse reservations selected from a stale, mixed, or non-canonical reserve snapshot. */
+export function assertReservationsAtCanonicalTip(reservations,nodeStatus) {
+  const height=Number(nodeStatus?.height);
+  const tipHash=String(nodeStatus?.tip_hash||"").toLowerCase();
+  if(!Number.isSafeInteger(height)||height<0||!/^[0-9a-f]{64}$/.test(tipHash)) {
+    throw new Error("V31 canonical tip metadata is invalid");
+  }
+  if(!Array.isArray(reservations)||reservations.length===0) {
+    throw new Error("V31 withdrawal has no reserved native UTXOs");
+  }
+  for(const item of reservations) {
+    if(Number(item.snapshot_block_height)!==height ||
+       String(item.snapshot_block_hash||"").toLowerCase()!==tipHash) {
+      throw new Error("reserved native UTXO snapshot is stale or not at the current canonical V31 tip");
+    }
+    const outputHeight=Number(item.output_height);
+    if(!Number.isSafeInteger(outputHeight)||outputHeight<0||outputHeight>height) {
+      throw new Error("reserved native UTXO output height is invalid");
+    }
+    if(item.coinbase===true && height-outputHeight<100) {
+      throw new Error("reserved native coinbase UTXO has not reached 100-block maturity");
+    }
+  }
+  return true;
+}
+
 /** Independently checks the signed V31 transaction before it is persisted. */
 export function validateNativeSignerResult(payload,{withdrawal,reservations,chainId:expectedChainId,reserveAddress:expectedReserve}) {
   if (!payload || payload.network_id!=="btc-native" || payload.chain_id!==expectedChainId ||
@@ -185,6 +211,25 @@ async function signOne() {
     if(reservations.some(x=>x.reserve_address!==reserveAddress)) throw new Error("reserved UTXOs do not belong to the configured official reserve");
     const tips=new Set(reservations.map(x=>String(x.snapshot_block_hash).toLowerCase()));
     if(tips.size!==1) throw new Error("reserved UTXOs were selected from different V31 snapshots");
+    const canonicalTip=await nodeRequest("/api/v1/node/status");
+    assertReservationsAtCanonicalTip(reservations,canonicalTip);
+    const [invalidReservation]=await sql`
+      SELECT count(*)::int AS invalid_count
+        FROM native_network_withdrawal_utxo_reservations r
+        LEFT JOIN native_network_reserve_utxos u
+          ON u.network_id='btc-native' AND u.reserve_address=r.reserve_address
+         AND u.txid=r.txid AND u.output_index=r.output_index
+       WHERE r.withdrawal_id=${job.withdrawal_id}::uuid AND r.status='reserved'
+         AND (u.id IS NULL OR u.is_spendable IS NOT TRUE OR u.asset_id<>'btc:native'
+           OR u.value_satoshis::text<>r.amount_satoshis::text
+           OR u.snapshot_block_height<>r.snapshot_block_height
+           OR lower(u.snapshot_block_hash)<>lower(r.snapshot_block_hash)
+           OR u.pool_id IS NOT NULL OR u.amm_reserve_pool_id IS NOT NULL
+           OR u.lp_token_pool_id IS NOT NULL)
+    `;
+    if(Number(invalidReservation?.invalid_count)!==0) {
+      throw new Error("one or more reserved UTXOs are no longer spendable in the canonical native reserve snapshot");
+    }
     const result=await nodeRequest("/api/v1/native-reserve/withdrawals/sign",{method:"POST",signer:true,body:{
       network_id:"btc-native",chain_id:chainId,reserve_address:reserveAddress,
       destination_address:withdrawal.destination_address,
