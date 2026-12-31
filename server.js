@@ -391,7 +391,9 @@ Bun.serve({
             `;
             return Response.json({order:created,quote,sourceTransferVerified:false,settlementEnabled:false},{status:201,headers:noStore});
           } catch (error) {
-            return fail(error.message || "could not create reverse conversion order",error.status || 400);
+            if (error.status) return fail(error.message || "could not create reverse conversion order",error.status);
+            console.error("BNB reverse conversion order creation failed:",error?.message || String(error));
+            return fail("reverse conversion order service unavailable",503);
           }
         }
         const reverseSubmitMatch = url.pathname.match(/^\/api\/v1\/exchange\/bridge\/reverse-orders\/([0-9a-f-]{36})\/transaction$/i);
@@ -438,7 +440,9 @@ Bun.serve({
             });
             return Response.json({order:result,observerPending:true,settlementEnabled:false},{status:result.replayed?200:202,headers:noStore});
           } catch (error) {
-            return fail(error.message || "could not submit BNB transaction hash",error.status || 400);
+            if (error.status) return fail(error.message || "could not submit BNB transaction hash",error.status);
+            console.error("BNB reverse transaction submission failed:",error?.message || String(error));
+            return fail("BNB transaction submission service unavailable",503);
           }
         }
         if (url.pathname === "/api/v1/exchange/bridge/reverse-quote" && req.method === "POST") {
