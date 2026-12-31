@@ -66,7 +66,7 @@ export function quoteBnbAssetToNativeBtc({ amount, sourceAsset, sourceDecimals =
       destination: "BTC",
       ratio: sourceAsset === "BNB" ? "92 BNB : 1 BTC" :
         sourceAsset === "BTCB" ? "1 BTCB : 1 BTC" : "4600 USDT : 1 BTC",
-      source: "project-configured-reference-ratio-not-market-price"
+      basis: "project-configured-reference-ratio-not-market-price"
     },
     executionEnabled: false,
     sourceFinalityRequired: true,
