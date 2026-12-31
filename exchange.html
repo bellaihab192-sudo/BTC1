@@ -910,8 +910,8 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
       const swapHash = await walletRpc("eth_sendTransaction", [{ from: account, to: router, data: calldata, value: "0x0" }]);
       setStatus("أُرسلت معاملة التبديل: " + swapHash + " · ننتظر تأكيدها على BNB Mainnet…");
       const receipt = await waitReceipt(swapHash, "تبديل PancakeSwap");
-      await refreshBnbWalletBalances();
-      setStatus("تم تأكيد التبديل على PancakeSwap V2 وتحديث نسخة PostgreSQL من أرصدة BNB Mainnet. TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
+      const snapshotUpdated = await refreshBnbWalletBalances();
+      setStatus("تم تأكيد التبديل على PancakeSwap V2. "+(snapshotUpdated?"تم تحديث نسخة PostgreSQL من أرصدة BNB Mainnet.":"تعذر تحديث نسخة PostgreSQL تلقائياً؛ استخدم زر تحديث الأرصدة.")+" TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
       prepared = null;
     } catch (error) {
       setStatus("لم يكتمل التبديل: " + error.message + " · لم نرسل صفقة عند فشل التحقق أو المحاكاة.");
