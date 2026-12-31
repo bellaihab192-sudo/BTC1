@@ -5,6 +5,8 @@ on:
     branches: [main, integration/mainnet-exchange-pancakeswap-bridge, integration/v31-mainnet-withdrawal-guard, fix/remove-external-bitcoin-core-withdrawals]
     paths:
       - "exchange-*.js"
+      - "bidirectional-native-btc-swap-quotes.js"
+      - "bidirectional-native-btc-swap-quotes.test.js"
       - "account-api.js"
       - "migrations/026_bitcoin_mainnet_atomic_withdrawals.sql"
       - "migrations/027_bitcoin_mainnet_withdrawal_utxo_maturity_guard.sql"
@@ -64,10 +66,11 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test bidirectional-native-btc-swap-quotes.test.js wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bidirectional-native-btc-swap-quotes.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./account-api.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
