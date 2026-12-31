@@ -20,6 +20,8 @@ on:
       - "migrations/034_bitcoin_mainnet_unified_official_reserve.sql"
       - "migrations/040_bnb_wallet_balance_snapshots.sql"
       - "migrations/041_v31_internal_reserve_authority.sql"
+      - "migrations/044_bnb_to_native_btc_order_evidence.sql"
+      - "tests/sql/044_bnb_to_native_btc_order_evidence.test.sql"
       - "bnb-wallet-balance.js"
       - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
