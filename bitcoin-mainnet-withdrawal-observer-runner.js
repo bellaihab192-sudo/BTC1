@@ -2,7 +2,8 @@ import postgres from "postgres";
 import { createBitcoinMainnetRpc } from "./bitcoin-mainnet-rpc.js";
 import { createBitcoinMainnetWithdrawalObserver } from "./bitcoin-mainnet-withdrawal-observer.js";
 
-const enabled = Bun.env.BITCOIN_MAINNET_WITHDRAWAL_OBSERVER_ENABLED === "true";
+// Permanently disabled: customer withdrawals use V31 native reserve UTXOs only.
+const enabled = false;
 const databaseUrl = Bun.env.DATABASE_URL || "";
 const LOOP_DELAY_MS = 15000;
 let sql;
