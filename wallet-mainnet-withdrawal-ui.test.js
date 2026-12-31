@@ -18,9 +18,11 @@ describe("native BTC wallet transfer only", () => {
     expect(wallet).not.toContain("bitcoinWithdrawalCard");
     expect(wallet).not.toContain("bitcoinSendCard");
     expect(wallet).not.toContain("/api/v1/exchange/withdrawals");
-    expect(server).toContain("permanently disabled");
+    expect(server).toContain("createUserNativeNetworkWithdrawal");
+    expect(server).toContain("External Bitcoin Core withdrawal administration is disabled");
     expect(server).toContain(",410);");
     expect(server).not.toContain("createUserBitcoinMainnetWithdrawal");
+    expect(server).toContain('url.pathname === "/api/v1/exchange/withdrawals"');
   });
 
   test("does not start external Bitcoin Core signer or broadcaster services", () => {

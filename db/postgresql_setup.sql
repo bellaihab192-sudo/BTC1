@@ -72,6 +72,8 @@ WHERE NOT EXISTS (
 \ir ../migrations/039_disable_external_bitcoin_core_withdrawals.sql
 \ir ../migrations/040_bnb_wallet_balance_snapshots.sql
 \ir ../migrations/041_v31_internal_reserve_authority.sql
+\ir ../migrations/042_v31_native_network_withdrawals.sql
+\ir ../migrations/043_v31_native_withdrawal_broadcast_reorg.sql
 
 DO $$
 BEGIN
@@ -110,6 +112,13 @@ BEGIN
      OR to_regclass('public.bank_card_transactions') IS NULL
      OR to_regclass('public.bank_card_provider_events') IS NULL
      OR to_regclass('public.native_network_reserve_utxos') IS NULL
+     OR to_regclass('public.native_network_withdrawal_utxo_reservations') IS NULL
+     OR to_regclass('public.native_network_withdrawal_executions') IS NULL
+     OR to_regclass('public.native_network_withdrawal_jobs') IS NULL
+     OR to_regclass('public.native_network_withdrawal_broadcast_jobs') IS NULL
+     OR to_regprocedure('public.approve_native_network_withdrawal(uuid,uuid,text)') IS NULL
+     OR to_regprocedure('public.claim_native_network_withdrawal_job(text,integer)') IS NULL
+     OR to_regprocedure('public.claim_native_network_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regclass('public.trusted_assets') IS NULL
      OR to_regclass('public.bnb_wallet_balance_snapshots') IS NULL
      OR to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NULL

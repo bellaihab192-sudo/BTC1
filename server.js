@@ -3,7 +3,7 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
-import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readAndStoreBnbWalletBalances } from "./bnb-wallet-balance.js";
@@ -675,8 +675,28 @@ Bun.serve({
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
         }
-        if (url.pathname === "/api/v1/exchange/withdrawals" || /^\/api\/v1\/admin\/bitcoin-mainnet\/withdrawals\//.test(url.pathname)) {
-          return fail("Bitcoin Core external withdrawals have been permanently disabled; use the native BTC network transfer flow.",410);
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
+          const auth=await authenticateAccountRequest(req);
+          if(auth.error) return fail(auth.error,auth.status);
+          return Response.json({withdrawals:await listUserWithdrawals(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
+          const auth=await authenticateAccountRequest(req);
+          if(auth.error) return fail(auth.error,auth.status);
+          const raw=await req.text();
+          if(raw.length>16384) return fail("request payload too large",413);
+          let body;
+          try { body=JSON.parse(raw); } catch { return fail("valid JSON body required",400); }
+          const withdrawal=await createUserNativeNetworkWithdrawal({
+            userId:auth.user.id,
+            destinationAddress:body?.destination_address,
+            amountBtc:body?.amount_btc,
+            idempotencyKey:req.headers.get("idempotency-key")||""
+          });
+          return Response.json({withdrawal},{status:withdrawal.replayed?200:201,headers:noStore});
+        }
+        if (/^\/api\/v1\/admin\/bitcoin-mainnet\/withdrawals\//.test(url.pathname)) {
+          return fail("External Bitcoin Core withdrawal administration is disabled; approve native requests with approve_native_network_withdrawal.",410);
         }
         if (url.pathname === "/api/v1/exchange/staking/programs" && req.method === "GET") {
           return Response.json({programs:await listStakingPrograms()},{headers:noStore});

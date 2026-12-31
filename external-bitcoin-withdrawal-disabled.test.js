@@ -8,7 +8,8 @@ const migration = read("./migrations/039_disable_external_bitcoin_core_withdrawa
 describe("external Bitcoin Core withdrawal removal", () => {
   test("server permanently rejects external customer and admin withdrawal routes", () => {
     expect(server).toContain('url.pathname === "/api/v1/exchange/withdrawals"');
-    expect(server).toContain("permanently disabled");
+    expect(server).toContain("createUserNativeNetworkWithdrawal");
+    expect(server).toContain("External Bitcoin Core withdrawal administration is disabled");
     expect(server).toContain(",410);");
     expect(server).not.toContain("createUserBitcoinMainnetWithdrawal");
     expect(server).not.toContain("startBitcoinMainnetWithdrawalSignerWorker");
@@ -19,7 +20,7 @@ describe("external Bitcoin Core withdrawal removal", () => {
     expect(wallet).not.toContain("mainnetWithdrawal");
     expect(wallet).not.toContain("bitcoinWithdrawalCard");
     expect(wallet).not.toContain("bitcoinSendCard");
-    expect(wallet).not.toContain("/api/v1/exchange/withdrawals");
+    expect(wallet).not.toContain("/api/v1/bitcoin/mainnet/withdrawals");
     expect(wallet).not.toContain("Bitcoin Mainnet الخارجية");
   });
   test("startup scripts no longer launch external withdrawal workers", () => {

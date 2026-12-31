@@ -455,6 +455,62 @@ export async function createUserBitcoinMainnetWithdrawal({userId,destinationAddr
   });
 }
 
+export async function createUserNativeNetworkWithdrawal({userId,destinationAddress,amountBtc,idempotencyKey}) {
+  if (!userId) throw Object.assign(new Error("authentication required"),{status:401});
+  if (typeof destinationAddress!=="string" ||
+      !/^btc[0-9a-f]{64}$/.test(destinationAddress.trim()))
+    throw Object.assign(new Error("valid V31 native BTC destination address is required"),{status:400});
+  if (typeof idempotencyKey!=="string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey))
+    throw Object.assign(new Error("a valid Idempotency-Key header is required"),{status:400});
+  if (typeof amountBtc!=="string" || !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,8})?$/.test(amountBtc))
+    throw Object.assign(new Error("amount must be a positive BTC decimal with at most 8 places"),{status:400});
+  const [whole,fraction=""]=amountBtc.split(".");
+  const amountSats=BigInt(whole)*100000000n+BigInt((fraction+"00000000").slice(0,8));
+  if(amountSats<=0n || amountSats>2100000000000000n)
+    throw Object.assign(new Error("amount is outside the V31 native BTC monetary range"),{status:400});
+  const feeText=Bun.env.NATIVE_NETWORK_WITHDRAWAL_FEE_SATS || "";
+  if(!/^(?:0|[1-9][0-9]*)$/.test(feeText))
+    throw Object.assign(new Error("V31 native withdrawal fee policy is not configured; request not created"),{status:503});
+  const feeSats=BigInt(feeText);
+  if(amountSats+feeSats>2100000000000000n)
+    throw Object.assign(new Error("amount plus fee exceeds the V31 native BTC monetary range"),{status:400});
+  const client=db();
+  return client.begin(async tx=>{
+    const policy=await tx`
+      SELECT a.withdrawal_enabled AS asset_enabled,n.withdrawal_enabled AS network_enabled,
+             n.family,n.chain_id,a.decimals
+        FROM exchange_assets a
+        JOIN exchange_networks n ON n.native_asset_id=a.id
+       WHERE a.id='btc-native' AND n.id='btc-native'
+       FOR SHARE OF a,n
+    `;
+    if(!policy[0] || policy[0].asset_enabled!==true || policy[0].network_enabled!==true ||
+       policy[0].family!=="bitcoin" || Number(policy[0].decimals)!==8)
+      throw Object.assign(new Error("V31 native BTC withdrawals are not enabled by verified network and asset policy"),{status:409});
+    const inserted=await tx`
+      INSERT INTO multichain_withdrawal_requests
+        (user_id,asset_id,network_id,destination_address,amount_base_units,fee_base_units,status,idempotency_key)
+      VALUES
+        (${userId},'btc-native','btc-native',${destinationAddress.trim()},${amountSats.toString()},${feeSats.toString()},'requested',${idempotencyKey})
+      ON CONFLICT (user_id,idempotency_key) DO NOTHING
+      RETURNING id::text,status,destination_address,amount_base_units::text AS amount_satoshis,
+        fee_base_units::text AS fee_satoshis,created_at
+    `;
+    if(inserted[0]) return {...inserted[0],network:"Bitcoin Mainnet (V31 Native)",asset:"BTC",broadcast:false};
+    const existing=await tx`
+      SELECT id::text,status,destination_address,amount_base_units::text AS amount_satoshis,
+        fee_base_units::text AS fee_satoshis,created_at
+        FROM multichain_withdrawal_requests
+       WHERE user_id=${userId} AND idempotency_key=${idempotencyKey}
+       FOR UPDATE
+    `;
+    if(!existing[0] || existing[0].destination_address!==destinationAddress.trim() ||
+       existing[0].amount_satoshis!==amountSats.toString() || existing[0].fee_satoshis!==feeSats.toString())
+      throw Object.assign(new Error("Idempotency-Key was already used for a different native withdrawal"),{status:409});
+    return {...existing[0],network:"Bitcoin Mainnet (V31 Native)",asset:"BTC",broadcast:false,replayed:true};
+  });
+}
+
 export async function listUserWithdrawals(userId, limit = 50) {
   const client = db();
   return client`
