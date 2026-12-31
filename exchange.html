@@ -470,7 +470,7 @@ async function loadReverseTargetAddresses(){
   const data=await read("/api/v1/exchange/bridge/native-target-addresses");
   const addresses=data.addresses||[];
   select.replaceChildren();
-  if(!addresses.length){const option=document.createElement("option");option.value="";option.textContent="لا يوجد عنوان BTC مرتبط — أنشئ عنواناً من قسم الإيداع";select.append(option);return;}
+  if(!addresses.length){const option=document.createElement("option");option.value="";option.textContent="لا يوجد عنوان V31 أصلي مرتبط — سجّل الدخول بمحفظة V31";select.append(option);return;}
   for(const item of addresses){const option=document.createElement("option");option.value=item.address;option.textContent=item.address;select.append(option);}
  }catch(error){select.replaceChildren();const option=document.createElement("option");option.value="";option.textContent="تعذر تحميل عناوين المحفظة: "+error.message;select.append(option);}
 }
@@ -513,7 +513,7 @@ $("createReverseBtcOrder").addEventListener("click",async()=>{
  try{
   if(!authenticated)throw new Error("سجّل الدخول بمحفظة V31 أولاً.");
   const targetAddress=$("reverseTargetAddress").value;
-  if(!targetAddress)throw new Error("أنشئ عنوان إيداع Bitcoin Mainnet لحسابك أولاً.");
+  if(!targetAddress)throw new Error("سجّل الدخول بمحفظة V31 التي تملك عنوان BTC الأصلي أولاً.");
   const response=await fetch("/api/v1/exchange/bridge/reverse-orders",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({sourceAsset:$("reverseSourceAsset").value,sourceAmount:$("reverseSourceAmount").value,targetAddress})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر إنشاء الطلب.");
   currentReverseBnbOrder={...data.order,sourceAssetSymbol:data.order.sourceAssetSymbol||data.quote.source.asset,sourceAmountText:data.quote.source.amount,sourceTokenAddress:data.order.sourceTokenAddress};
