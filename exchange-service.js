@@ -382,6 +382,115 @@ export async function getExchangeHealth() {
 }
 
 
+export async function getNativeWithdrawalReadiness() {
+  const client = db();
+  const [schema] = await client`
+    SELECT
+      to_regclass('public.native_network_reserve_addresses') IS NOT NULL AS reserve_addresses,
+      to_regclass('public.native_network_reserve_utxos') IS NOT NULL AS reserve_utxos,
+      to_regclass('public.native_network_withdrawal_utxo_reservations') IS NOT NULL AS withdrawal_reservations,
+      to_regclass('public.native_network_withdrawal_executions') IS NOT NULL AS withdrawal_executions,
+      to_regclass('public.native_network_withdrawal_jobs') IS NOT NULL AS signing_jobs,
+      to_regclass('public.native_network_withdrawal_broadcast_jobs') IS NOT NULL AS broadcast_jobs,
+      to_regprocedure('public.approve_native_network_withdrawal(uuid,uuid,text)') IS NOT NULL AS approval_function,
+      to_regprocedure('public.claim_native_network_withdrawal_job(text,integer)') IS NOT NULL AS signing_claim_function,
+      to_regprocedure('public.claim_native_network_withdrawal_broadcast_job(text,integer)') IS NOT NULL AS broadcast_claim_function,
+      to_regprocedure('public.mark_native_network_withdrawal_broadcast(uuid,text)') IS NOT NULL AS broadcast_mark_function,
+      to_regprocedure('public.settle_native_network_withdrawal(uuid,integer,text,bigint)') IS NOT NULL AS settlement_function,
+      to_regprocedure('public.reverse_native_network_withdrawal_settlement(uuid)') IS NOT NULL AS reorg_reversal_function
+  `;
+  const schemaKeys = [
+    "reserve_addresses","reserve_utxos","withdrawal_reservations","withdrawal_executions",
+    "signing_jobs","broadcast_jobs","approval_function","signing_claim_function",
+    "broadcast_claim_function","broadcast_mark_function","settlement_function","reorg_reversal_function"
+  ];
+  const missingSchemaObjects = schemaKeys.filter(key => schema[key] !== true);
+  if (missingSchemaObjects.length) {
+    return { ready:false, schemaReady:false, missingSchemaObjects,
+      networkEnabled:false, assetEnabled:false, reserveSnapshotFresh:false,
+      spendableReserveUtxos:0, nodeIdentityVerified:false, signerReady:false,
+      feeConfigured:false, workerEnabled:false, broadcastEnabled:false };
+  }
+
+  const [state] = await client`
+    SELECT
+      COALESCE((SELECT withdrawal_enabled FROM exchange_networks WHERE id='btc-native'),false) AS network_enabled,
+      COALESCE((SELECT withdrawal_enabled FROM exchange_assets WHERE id='btc-native'),false) AS asset_enabled,
+      EXISTS(
+        SELECT 1 FROM native_network_reserve_addresses
+         WHERE network_id='btc-native'
+           AND address='btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d'
+           AND verification_status='verified'
+           AND last_verified_at>=now()-interval '5 minutes'
+      ) AS reserve_snapshot_fresh,
+      (SELECT count(*)::int FROM native_network_reserve_utxos u
+        JOIN native_network_reserve_addresses a ON a.id=u.reserve_address_id
+       WHERE a.network_id='btc-native'
+         AND a.address='btc6a296345425b9f4f2d37b7124809986c01547ed7e40feb5c22e67a66d97f337d'
+         AND u.network_id='btc-native' AND u.is_spendable=true
+         AND u.snapshot_at>=now()-interval '5 minutes') AS spendable_reserve_utxos
+  `;
+
+  const expectedChainId = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
+  const expectedGenesis = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
+  const nodeUrl = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\\/$/,"");
+  const signerToken = Bun.env.V31_NATIVE_RESERVE_SIGNER_TOKEN || "";
+  let nodeIdentityVerified = false;
+  let signerReady = false;
+  let nodeError = null;
+  if (nodeUrl && expectedChainId && /^[0-9a-f]{64}$/.test(expectedGenesis)) {
+    const headers = { accept:"application/json" };
+    if (Bun.env.BTC_V31_NODE_TOKEN) headers["x-token"] = Bun.env.BTC_V31_NODE_TOKEN;
+    try {
+      const identityResponse = await fetch(nodeUrl+"/api/v1/network/identity",{
+        headers,signal:AbortSignal.timeout(8000)
+      });
+      if (!identityResponse.ok) throw new Error("V31 identity endpoint unavailable");
+      const identity = await identityResponse.json();
+      nodeIdentityVerified = identity.chain_id===expectedChainId &&
+        String(identity.genesis_hash||"").toLowerCase()===expectedGenesis &&
+        identity.network_status==="mainnet_active";
+      if (!nodeIdentityVerified) throw new Error("V31 node identity does not match the pinned Mainnet");
+      if (signerToken.length>=32) {
+        const signerResponse = await fetch(nodeUrl+"/api/v1/native-reserve/signer/status",{
+          headers:{...headers,"x-v31-reserve-signer-token":signerToken},
+          signal:AbortSignal.timeout(8000)
+        });
+        if (!signerResponse.ok) throw new Error("V31 signer readiness endpoint unavailable");
+        const signer = await signerResponse.json();
+        signerReady = signer.ready===true && signer.key_matches_reserve===true;
+      }
+    } catch (error) {
+      nodeError = error?.message || "V31 node readiness check failed";
+      nodeIdentityVerified = false;
+      signerReady = false;
+    }
+  } else {
+    nodeError = "V31 node URL, chain ID, or pinned Genesis is not configured";
+  }
+
+  const feeText = (Bun.env.NATIVE_NETWORK_WITHDRAWAL_FEE_SATS || "").trim();
+  const feeConfigured = /^(?:[1-9][0-9]*)$/.test(feeText);
+  const workerEnabled = Bun.env.NATIVE_NETWORK_WITHDRAWAL_WORKER_ENABLED === "true";
+  const broadcastEnabled = Bun.env.NATIVE_NETWORK_WITHDRAWAL_BROADCAST_ENABLED === "true";
+  const schemaReady = missingSchemaObjects.length===0;
+  const reserveSnapshotFresh = state.reserve_snapshot_fresh===true && Number(state.spendable_reserve_utxos)>0;
+  const ready = schemaReady && state.network_enabled===true && state.asset_enabled===true &&
+    reserveSnapshotFresh && nodeIdentityVerified && signerReady && feeConfigured &&
+    workerEnabled && broadcastEnabled;
+  return {
+    ready, schemaReady, missingSchemaObjects,
+    networkEnabled:state.network_enabled===true,
+    assetEnabled:state.asset_enabled===true,
+    reserveSnapshotFresh,
+    spendableReserveUtxos:Number(state.spendable_reserve_utxos),
+    nodeIdentityVerified, signerReady,
+    feeConfigured, workerEnabled, broadcastEnabled,
+    nodeError
+  };
+}
+
+
 function safeHistoryLimit(value) {
   const n = Number(value);
   return Number.isInteger(n) ? Math.max(1, Math.min(100, n)) : 50;
