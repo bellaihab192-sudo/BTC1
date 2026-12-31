@@ -679,17 +679,25 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
 (() => {
   const $ = id => document.getElementById(id);
   const swapAnnouncedProviders = [];
+  let activeProvider = null;
   window.addEventListener("eip6963:announceProvider", event => {
     if (event.detail?.provider && !swapAnnouncedProviders.some(item => item.provider === event.detail.provider)) swapAnnouncedProviders.push(event.detail);
   });
   async function getEvmProvider() {
+    if (activeProvider && typeof activeProvider.request === "function") return activeProvider;
     window.dispatchEvent(new Event("eip6963:requestProvider"));
     await new Promise(resolve => setTimeout(resolve, 250));
-    if (window.__bnbEvmProvider && typeof window.__bnbEvmProvider.request === "function") return window.__bnbEvmProvider;
+    if (window.__bnbEvmProvider && typeof window.__bnbEvmProvider.request === "function") {
+      activeProvider = window.__bnbEvmProvider;
+      return activeProvider;
+    }
     const injected = window.ethereum?.providers || [];
     const announced = [...swapAnnouncedProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
     const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
-    for (const provider of candidates) { try { await provider.request({method:"eth_chainId"}); return provider; } catch {} }
+    for (const provider of candidates) {
+      try { await provider.request({method:"eth_chainId"}); activeProvider = provider; return activeProvider; }
+      catch {}
+    }
     return null;
   }
   const quoteButton = $("pancakeSwapQuoteButton");
@@ -715,8 +723,14 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
   const setStatus = message => { status.textContent = message; };
   async function walletRpc(method, params) {
     const provider = await getEvmProvider();
-    if (!provider) throw new Error("اربط محفظة متوافقة مثل MetaMask أو Trust Wallet أولاً.");
-    return provider.request({ method, params });
+    if (!provider) throw new Error("لم يُعثر على مزوّد محفظة Web3 في هذه الصفحة. افتح الموقع داخل MetaMask أو Trust Wallet ثم أعد المحاولة.");
+    try { return await provider.request({ method, params }); }
+    catch (error) {
+      const code = Number(error?.code);
+      if (code === 4001) throw new Error("رفضت المحفظة الطلب؛ لم تُرسل المعاملة.");
+      if (code === -32002) throw new Error("لدى المحفظة طلب معلّق بالفعل. افتح تطبيق المحفظة وأكمل الطلب أو ألغِه.");
+      throw new Error((error?.message || "فشل طلب المحفظة") + (Number.isFinite(code) ? " (wallet code " + code + ")" : ""));
+    }
   }
   async function waitReceipt(hash, label) {
     for (let i = 0; i < 60; i++) {
@@ -827,7 +841,10 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
     quoteButton.disabled = true;
     try {
       if (!prepared || Date.now() - prepared.at > 30000) throw new Error("انتهت صلاحية عرض السعر؛ اطلب عرضاً جديداً.");
-      const accounts = await walletRpc("eth_requestAccounts", []);
+      setStatus("جارٍ فتح طلب اتصال المحفظة وتثبيت مزوّد BNB لهذا التنفيذ…");
+      const provider = await getEvmProvider();
+      if (!provider) throw new Error("لم يتم العثور على مزوّد محفظة؛ لا يمكن فتح نافذة التوقيع من هذه الصفحة.");
+      const accounts = await provider.request({ method: "eth_requestAccounts", params: [] });
       const account = accounts?.[0];
       if (!account) throw new Error("لم يتم اختيار حساب في المحفظة.");
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("المحفظة ليست على BNB Mainnet.");
@@ -880,8 +897,19 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
       });
       await walletRpc("eth_call", [{ from: account, to: router, data: calldata, value: "0x0" }, "latest"]);
       await walletRpc("eth_estimateGas", [{ from: account, to: router, data: calldata, value: "0x0" }]);
-      setStatus("المحاكاة نجحت. راجع كمية الإدخال والمخرجات ورسوم الغاز في محفظتك ثم وافق لإرسال التبديل إلى PancakeSwap V2.");
-      const swapHash = await walletRpc("eth_sendTransaction", [{ from: account, to: router, data: calldata, value: "0x0" }]);
+      const activeAccounts = await provider.request({ method: "eth_accounts", params: [] });
+      if (activeAccounts?.[0]?.toLowerCase() !== account.toLowerCase()) throw new Error("تغير الحساب النشط قبل التوقيع؛ أعد الاتصال واطلب عرض سعر جديداً.");
+      if (await provider.request({ method: "eth_chainId", params: [] }) !== chainId) throw new Error("تغيرت الشبكة قبل التوقيع؛ يجب البقاء على BNB Mainnet (56).");
+      setStatus("المحاكاة نجحت. أرسلنا الآن طلب eth_sendTransaction إلى المحفظة المحددة. افتح MetaMask أو Trust Wallet وراجع تفاصيل المعاملة للموافقة أو الرفض.");
+      let swapHash;
+      try {
+        swapHash = await provider.request({ method: "eth_sendTransaction", params: [{ from: account, to: router, data: calldata, value: "0x0" }] });
+      } catch (walletError) {
+        const code = Number(walletError?.code);
+        if (code === 4001) throw new Error("رفضت المحفظة توقيع المبادلة؛ لم تُبث المعاملة.");
+        if (code === -32002) throw new Error("طلب التوقيع موجود بالفعل في المحفظة. افتح تطبيق المحفظة لإكماله أو إلغائه.");
+        throw new Error("لم تُرجع المحفظة طلب توقيع صالحاً: " + (walletError?.message || "خطأ غير معروف") + (Number.isFinite(code) ? " (code " + code + ")" : ""));
+      }
       setStatus("أُرسلت معاملة التبديل: " + swapHash + " · ننتظر تأكيدها على BNB Mainnet…");
       const receipt = await waitReceipt(swapHash, "تبديل PancakeSwap");
       setStatus("تم تأكيد التبديل على PancakeSwap V2. TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
