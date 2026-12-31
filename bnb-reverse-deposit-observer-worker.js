@@ -59,7 +59,7 @@ async function main() {
       }
     }
 
-    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND verification_status='verified' AND symbol IN ('BTC','BTCB','USDT','WBNB')`;
+    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND symbol IN ('BTC','BTCB','USDT','WBNB')`;
     const byToken=new Map(assets.map(a=>[a.token_address,a]));
     const custodyTopic=topicAddress(CUSTODY);
     // Process a bounded number of blocks per pass to keep RPC load predictable.
