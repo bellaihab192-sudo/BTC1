@@ -74,6 +74,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/041_v31_internal_reserve_authority.sql
 \ir ../migrations/042_v31_native_network_withdrawals.sql
 \ir ../migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+\ir ../migrations/044_bnb_to_native_btc_order_evidence.sql
 
 DO $$
 BEGIN
