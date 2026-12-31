@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS native_network_withdrawal_utxo_reservations (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS native_network_one_active_reservation_per_outpoint
   ON native_network_withdrawal_utxo_reservations(txid,output_index)
-  WHERE status IN ('reserved','signed','broadcast','spent');
+  WHERE status IN ('reserved','signed','broadcast','spent','reorged');
 
 CREATE TABLE IF NOT EXISTS native_network_withdrawal_executions (
   withdrawal_id uuid PRIMARY KEY REFERENCES multichain_withdrawal_requests(id) ON DELETE RESTRICT,
@@ -147,7 +147,7 @@ BEGIN
        AND NOT EXISTS (
          SELECT 1 FROM native_network_withdrawal_utxo_reservations x
           WHERE x.txid=s.txid AND x.output_index=s.output_index
-            AND x.status IN ('reserved','signed','broadcast','spent')
+            AND x.status IN ('reserved','signed','broadcast','spent','reorged')
        )
      ORDER BY s.value_satoshis,s.txid,s.output_index
      FOR UPDATE OF s SKIP LOCKED
