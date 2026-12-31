@@ -27,17 +27,9 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid='public.bnb_to_native_btc_orders'::regclass
-      AND conname='bnb_to_native_btc_orders_check'
+      AND pg_get_constraintdef(oid) LIKE '%source_confirmations >= source_required_confirmations%'
   ) THEN
-    -- PostgreSQL may assign a generated name to the table-level event constraints;
-    -- validate the critical evidence/approval invariants through constraint definitions below.
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE conrelid='public.bnb_to_native_btc_orders'::regclass
-        AND pg_get_constraintdef(oid) LIKE '%source_confirmations >= source_required_confirmations%'
-    ) THEN
-      RAISE EXCEPTION 'source finality guard is missing';
-    END IF;
+    RAISE EXCEPTION 'source finality guard is missing';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
