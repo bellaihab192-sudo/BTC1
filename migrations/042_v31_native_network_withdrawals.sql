@@ -107,8 +107,10 @@ BEGIN
     RAISE EXCEPTION 'native withdrawal is not awaiting approval';
   END IF;
   IF p_reviewer_id IS NULL THEN RAISE EXCEPTION 'reviewer identity is required'; END IF;
-  IF w.amount_base_units<=0 OR w.fee_base_units<0 THEN
-    RAISE EXCEPTION 'native withdrawal amount or fee is invalid';
+  IF w.amount_base_units<=0 OR w.fee_base_units<0
+     OR w.amount_base_units>2100000000000000
+     OR w.fee_base_units>2100000000000000 THEN
+    RAISE EXCEPTION 'native withdrawal amount or fee is outside the V31 monetary range';
   END IF;
   required_sats := w.amount_base_units+w.fee_base_units;
 
@@ -249,6 +251,7 @@ DECLARE
   required_conf integer;
   locked_account uuid;
   clearing_account uuid;
+  locked_balance numeric(78,0);
   journal_id uuid := gen_random_uuid();
   settled numeric(78,0);
 BEGIN
@@ -258,8 +261,55 @@ BEGIN
     RAISE EXCEPTION 'native withdrawal is not in a confirmable state';
   END IF;
   SELECT confirmations_required INTO required_conf FROM exchange_networks WHERE id='btc-native';
-  IF required_conf IS NULL OR p_confirmations<required_conf OR
-     p_block_hash !~ '^[0-9a-f]{64}$' OR p_block_height<0 THEN
+  IF required_conf IS NULL OR p_confirmations IS NULL OR p_confirmations<required_conf OR
+     p_block_hash IS NULL OR p_block_hash !~ '^[0-9a-f]{64}
+    RAISE EXCEPTION 'canonical V31 confirmation threshold or block evidence is not satisfied';
+  END IF;
+  IF e.settlement_journal_id IS NOT NULL THEN RETURN e.settlement_journal_id; END IF;
+
+  SELECT id INTO locked_account FROM ledger_accounts
+   WHERE owner_user_id=w.user_id AND asset_id='btc-native' AND account_type='user_locked' FOR UPDATE;
+  INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+  VALUES(NULL,'btc-native','clearing')
+  ON CONFLICT (asset_id,account_type) WHERE owner_user_id IS NULL DO NOTHING;
+  SELECT id INTO clearing_account FROM ledger_accounts
+   WHERE owner_user_id IS NULL AND asset_id='btc-native' AND account_type='clearing' FOR UPDATE;
+  settled := w.amount_base_units+w.fee_base_units;
+  IF locked_account IS NULL OR clearing_account IS NULL THEN RAISE EXCEPTION 'native BTC settlement accounts are missing'; END IF;
+  SELECT COALESCE(sum(amount_base_units),0) INTO locked_balance
+    FROM ledger_postings WHERE account_id=locked_account AND asset_key='btc-native';
+  IF locked_balance<settled THEN
+    RAISE EXCEPTION 'locked native BTC ledger balance is below the approved withdrawal amount and fee';
+  END IF;
+
+  INSERT INTO ledger_journals(id,reference_type,reference_id,status)
+  VALUES(journal_id,'native_network_withdrawal_settlement',w.id,'pending');
+  INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
+  VALUES
+    (gen_random_uuid(),journal_id,locked_account,'btc-native',-settled),
+    (gen_random_uuid(),journal_id,clearing_account,'btc-native',settled);
+  UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
+  UPDATE native_network_withdrawal_executions
+     SET status='confirmed',confirmations=p_confirmations,block_hash=p_block_hash,
+         block_height=p_block_height,settlement_journal_id=journal_id,reversal_journal_id=NULL,
+         last_observed_at=now(),updated_at=now()
+   WHERE withdrawal_id=p_withdrawal_id;
+  UPDATE multichain_withdrawal_requests
+     SET status='confirmed',confirmed_at=now(),updated_at=now()
+   WHERE id=p_withdrawal_id;
+  UPDATE native_network_withdrawal_utxo_reservations
+     SET status='spent',updated_at=now()
+   WHERE withdrawal_id=p_withdrawal_id AND status IN ('broadcast','signed','reserved','reorged');
+  INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
+  VALUES('withdrawal',w.id::text,'v31_native_withdrawal_settlement','completed',
+    jsonb_build_object('txid',e.observed_txid,'confirmations',p_confirmations,
+      'block_hash',p_block_hash,'block_height',p_block_height,'journal_id',journal_id));
+  RETURN journal_id;
+END;
+$$;
+
+COMMIT;
+ OR p_block_height IS NULL OR p_block_height<0 THEN
     RAISE EXCEPTION 'canonical V31 confirmation threshold or block evidence is not satisfied';
   END IF;
   IF e.settlement_journal_id IS NOT NULL THEN RETURN e.settlement_journal_id; END IF;
