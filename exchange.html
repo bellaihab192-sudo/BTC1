@@ -479,7 +479,7 @@ function renderReverseBnbOrders(orders){
  if(!orders.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty";td.textContent="لا توجد طلبات تحويل بعد.";tr.append(td);body.append(tr);return;}
  for(const item of orders){
   const tr=document.createElement("tr");
-  const values=[item.sourceAssetSymbol,item.sourceAmountBaseUnits,item.quoteAmountSatoshis,
+  const values=[item.sourceAssetSymbol,item.sourceAmountText||item.sourceAmountBaseUnits,item.quoteAmountBtc||item.quoteAmountSatoshis,
    String(item.sourceConfirmations||0)+"/"+String(item.requiredConfirmations||15),
    reverseOrderStatusLabels[item.status]||item.status,item.sourceTxHash?item.sourceTxHash.slice(0,12)+"…":"—"];
   for(const value of values){const td=document.createElement("td");td.textContent=String(value??"—");tr.append(td);}
