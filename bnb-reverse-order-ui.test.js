@@ -24,7 +24,7 @@ describe("BNB-to-native BTC reverse conversion UI",()=>{
       .filter(match=>!/<script\b[^>]*\bsrc=/i.test(match[0]))
       .map(match=>match[1]);
     expect(scripts.length).toBeGreaterThan(0);
-    for(const source of scripts) expect(()=>new Function(source)).not.toThrow();
+    for(const [index,source] of scripts.entries()){try{new Function(source);}catch(error){throw new Error("inline script "+index+" syntax error: "+error.message);}}
   });
   test("UI explicitly leaves native BTC settlement disabled until backend approval",()=>{
     expect(html).toContain("لا يُحرر BTC إلا بعد إثبات الإيداع والتأكيدات وموافقة المراجعة");
