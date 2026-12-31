@@ -27,7 +27,9 @@ async function main() {
   }
   async function blockAt(n) {
     const b=await rpc("eth_getBlockByNumber",["0x"+BigInt(n).toString(16),true]);
-    if(!b?.hash || !b?.parentHash) throw new Error("Missing canonical BNB block "+n);
+    if(!b?.hash || !b?.parentHash || BigInt(b.number)!==BigInt(n) ||
+       !/^0x[0-9a-f]{64}$/i.test(b.hash) || !/^0x[0-9a-f]{64}$/i.test(b.parentHash))
+      throw new Error("Invalid canonical BNB block "+n);
     return b;
   }
   try {
@@ -41,25 +43,102 @@ async function main() {
       await sql`INSERT INTO bnb_reverse_observer_state(chain_id,next_block) VALUES(56,${next.toString()}) ON CONFLICT(chain_id) DO NOTHING`;
     } else next=BigInt(stateRows[0].next_block);
 
-    // Detect a reorg at the last committed block and rewind to the first mismatching height.
+    // Reconcile a bounded recent canonical window. If no common ancestor is found,
+    // fail closed instead of silently trusting a stale cursor.
     if(next>0n) {
       const last=next-1n;
-      const saved=await sql`SELECT block_hash FROM bnb_reverse_observer_blocks WHERE chain_id=56 AND block_number=${last.toString()}`;
+      const saved=await sql`SELECT block_number::text,block_hash FROM bnb_reverse_observer_blocks WHERE chain_id=56 AND block_number BETWEEN ${(last>256n?last-256n:0n).toString()} AND ${last.toString()} ORDER BY block_number DESC`;
       if(saved.length) {
-        const canonical=await blockAt(last);
-        if(canonical.hash.toLowerCase()!==saved[0].block_hash) {
-          await sql.begin(async tx=>{
-            await tx`UPDATE bnb_reverse_deposit_observations SET status='reorged',confirmations=0,updated_at=now() WHERE chain_id=56 AND block_number>=${last.toString()}`;
-            await tx`DELETE FROM bnb_reverse_observer_blocks WHERE chain_id=56 AND block_number>=${last.toString()}`;
-            await tx`UPDATE bnb_reverse_observer_state SET next_block=${last.toString()},updated_at=now() WHERE chain_id=56`;
-          });
-          next=last;
-          console.warn("BNB reorg detected; observer rewound",last.toString());
+        let ancestor=null;
+        for(const row of saved) {
+          const canonical=await blockAt(BigInt(row.block_number));
+          if(canonical.hash.toLowerCase()===row.block_hash) { ancestor=BigInt(row.block_number); break; }
         }
+        if(ancestor===null) throw new Error("No common ancestor in 256-block reconciliation window; manual recovery required");
+        if(ancestor!==last) {
+          const rewind=ancestor+1n;
+          await sql.begin(async tx=>{
+            await tx`UPDATE bnb_reverse_deposit_observations SET status='reorged',confirmations=0,updated_at=now() WHERE chain_id=56 AND block_number>=${rewind.toString()}`;
+            await tx`DELETE FROM bnb_reverse_observer_blocks WHERE chain_id=56 AND block_number>=${rewind.toString()}`;
+            await tx`UPDATE bnb_reverse_observer_state SET next_block=${rewind.toString()},updated_at=now() WHERE chain_id=56`;
+          });
+          next=rewind;
+          console.warn("BNB reorg detected; observer rewound",rewind.toString());
+        }
+      } else {
+        throw new Error("Observer cursor has no block-hash history; refusing unsafe continuation");
       }
     }
 
-    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND symbol IN ('BTC','BTCB','USDT','WBNB')`;
+    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND symbol IN ('BTC','BTCB','USDT','WBNB') AND verification_status='verified' AND token_address ~ '^0x[0-9a-fA-F]{40}    const custodyTopic=topicAddress(CUSTODY);
+    // Process a bounded number of blocks per pass to keep RPC load predictable.
+    let processed=0;
+    while(next<=head && processed<20) {
+      const b=await blockAt(next);
+      const blockHex="0x"+next.toString(16);
+      // Native BNB transfers are observed from full block transactions.
+      for(const tx of b.transactions||[]) {
+        if(tx && typeof tx==="object" && typeof tx.to==="string" && tx.to.toLowerCase()===CUSTODY) {
+          const receipt=await rpc("eth_getTransactionReceipt",[tx.hash]);
+          if(!receipt || String(receipt.status).toLowerCase()!=="0x1" ||
+             String(receipt.blockHash).toLowerCase()!==b.hash.toLowerCase() ||
+             hexBig(receipt.blockNumber,"receipt block number")!==next ||
+             String(receipt.transactionHash).toLowerCase()!==String(tx.hash).toLowerCase()) continue;
+          const value=hexBig(tx.value||"0x0","transaction value");
+          if(value>0n) await sql`
+            INSERT INTO bnb_reverse_deposit_observations
+            (chain_id,tx_hash,log_index,block_number,block_hash,from_address,custody_address,asset_symbol,token_address,amount_base_units)
+            VALUES(56,${tx.hash.toLowerCase()},-1,${next.toString()},${b.hash.toLowerCase()},${tx.from.toLowerCase()},${CUSTODY},'BNB',NULL,${value.toString()})
+            ON CONFLICT(chain_id,tx_hash,log_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='observed_unassigned',updated_at=now()
+          `;
+        }
+      }
+      // ERC-20 Transfer logs to custody, restricted to the registered token allowlist.
+      for(const asset of assets) {
+        const logs=await rpc("eth_getLogs",[{fromBlock:blockHex,toBlock:blockHex,address:asset.token_address,topics:[TRANSFER_TOPIC,null,custodyTopic]}]);
+        for(const log of logs||[]) {
+          if(!/^0x[0-9a-f]{64}$/i.test(log.data||"") || !log.topics?.[1] ||
+             !/^0x[0-9a-f]{64}$/i.test(log.transactionHash||"") ||
+             String(log.blockHash).toLowerCase()!==b.hash.toLowerCase() ||
+             hexBig(log.blockNumber,"log block number")!==next ||
+             !/^0x[0-9a-f]{64}$/i.test(log.topics[1])) continue;
+          const receipt=await rpc("eth_getTransactionReceipt",[log.transactionHash]);
+          if(!receipt || String(receipt.status).toLowerCase()!=="0x1" ||
+             String(receipt.blockHash).toLowerCase()!==b.hash.toLowerCase() ||
+             hexBig(receipt.blockNumber,"receipt block number")!==next ||
+             String(receipt.transactionHash).toLowerCase()!==String(log.transactionHash).toLowerCase()) continue;
+          const amount=BigInt(log.data);
+          if(amount<=0n) continue;
+          const from=("0x"+log.topics[1].slice(-40)).toLowerCase();
+          await sql`
+            INSERT INTO bnb_reverse_deposit_observations
+            (chain_id,tx_hash,log_index,block_number,block_hash,from_address,custody_address,asset_symbol,token_address,amount_base_units)
+            VALUES(56,${log.transactionHash.toLowerCase()},${Number(hexBig(log.logIndex,"log index"))},${next.toString()},${b.hash.toLowerCase()},${from},${CUSTODY},${asset.symbol},${asset.token_address},${amount.toString()})
+            ON CONFLICT(chain_id,tx_hash,log_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='observed_unassigned',updated_at=now()
+          `;
+        }
+      }
+      await sql.begin(async tx=>{
+        await tx`INSERT INTO bnb_reverse_observer_blocks(chain_id,block_number,block_hash,parent_hash) VALUES(56,${next.toString()},${b.hash.toLowerCase()},${b.parentHash.toLowerCase()}) ON CONFLICT(chain_id,block_number) DO UPDATE SET block_hash=EXCLUDED.block_hash,parent_hash=EXCLUDED.parent_hash`;
+        await tx`UPDATE bnb_reverse_observer_state SET next_block=${(next+1n).toString()},updated_at=now() WHERE chain_id=56`;
+      });
+      next++; processed++;
+    }
+    const confirmedBefore=head-BigInt(CONFIRMATIONS)+1n;
+    if(confirmedBefore>=0n) await sql`
+      UPDATE bnb_reverse_deposit_observations
+      SET confirmations=GREATEST(0,(${head.toString()}::numeric-block_number+1)::integer),
+          status=CASE WHEN block_number<=${confirmedBefore.toString()} THEN 'confirmed_unassigned' ELSE 'observed_unassigned' END,
+          updated_at=now()
+      WHERE chain_id=56 AND status<>'reorged' AND block_number<=${head.toString()}
+    `;
+    console.log(JSON.stringify({network:"bnb-smart-chain-mainnet",chainId:56,custody:CUSTODY,head:head.toString(),processed,nextBlock:next.toString(),confirmationsRequired:CONFIRMATIONS,mode:"observe-only; deposits remain unassigned; no ledger credit or payout"}));
+  } finally { await sql.end({timeout:5}); }
+}
+async function loop(){for(;;){try{await main();}catch(e){console.error("BNB reverse deposit observer error:",e?.message||String(e));}await Bun.sleep(POLL_MS);}}
+if(Bun.env.BNB_REVERSE_DEPOSIT_OBSERVER_ENABLED!=="true") throw new Error("BNB_REVERSE_DEPOSIT_OBSERVER_ENABLED=true required");
+loop();
+ ORDER BY symbol`;
     const byToken=new Map(assets.map(a=>[a.token_address,a]));
     const custodyTopic=topicAddress(CUSTODY);
     // Process a bounded number of blocks per pass to keep RPC load predictable.
