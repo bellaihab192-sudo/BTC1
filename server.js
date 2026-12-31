@@ -7,7 +7,7 @@ import { startNativeNetworkWithdrawalWorker } from "./native-network-withdrawal-
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, getNativeWithdrawalReadiness, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
-import { readAndStoreBnbWalletBalances } from "./bnb-wallet-balance.js";
+import { readAndStoreBnbWalletBalances, getBnbWalletBalanceDiagnosticCode } from "./bnb-wallet-balance.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
@@ -470,7 +470,15 @@ Bun.serve({
             });
             return Response.json(snapshot,{headers:noStore});
           } catch (error) {
-            return fail(error.message || "BNB wallet balance snapshot unavailable",error.status || 503);
+            const code = getBnbWalletBalanceDiagnosticCode(error);
+            console.error("BNB wallet balance snapshot failed", {
+              code,
+              status: Number.isInteger(error?.status) ? error.status : 503
+            });
+            return Response.json(
+              {error:"BNB wallet balance snapshot unavailable",code},
+              {status:Number.isInteger(error?.status) ? error.status : 503,headers:noStore}
+            );
           }
         }
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {

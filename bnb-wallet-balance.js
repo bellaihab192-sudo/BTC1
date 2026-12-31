@@ -4,6 +4,14 @@ const CHAIN_ID_HEX = "0x38";
 const ALLOWED_ASSETS = ["BNB", "BTC", "BTCB", "USDT", "WBNB"];
 let databaseClient;
 
+export function getBnbWalletBalanceDiagnosticCode(error) {
+  const code = error?.diagnosticCode;
+  if (["rpc_timeout","rpc_http_error","rpc_unavailable","rpc_chain_mismatch","rpc_invalid_response","database_unavailable","balance_snapshot_failed"].includes(code)) return code;
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "rpc_timeout";
+  if (/DATABASE_URL|database|postgres/i.test(String(error?.message || ""))) return "database_unavailable";
+  return "balance_snapshot_failed";
+}
+
 export function isValidBnbWalletAddress(address) {
   return typeof address === "string" && /^0x[0-9a-f]{40}$/i.test(address) && !/^0x0{40}$/i.test(address);
 }
@@ -76,18 +84,19 @@ export async function readAndStoreBnbWalletBalances({
         signal:AbortSignal.timeout(12000)
       });
     } catch (error) {
-      throw Object.assign(new Error("BNB Mainnet RPC unavailable: "+(error?.message || "network error")),{status:503});
+      throw Object.assign(new Error("BNB Mainnet RPC unavailable"),{status:503,diagnosticCode:/timeout|abort/i.test(String(error?.name||"")+" "+String(error?.message||""))?"rpc_timeout":"rpc_unavailable"});
     }
-    if (!response?.ok) throw Object.assign(new Error("BNB Mainnet RPC returned HTTP "+(response?.status || "error")),{status:503});
-    const payload=await response.json();
+    if (!response?.ok) throw Object.assign(new Error("BNB Mainnet RPC returned an unsuccessful HTTP status"),{status:503,diagnosticCode:"rpc_http_error"});
+    let payload;
+    try { payload=await response.json(); } catch { throw Object.assign(new Error("invalid BNB Mainnet RPC JSON response"),{status:503,diagnosticCode:"rpc_invalid_response"}); }
     if (payload?.id!==id || payload?.error || !Object.hasOwn(payload || {},"result")) {
-      throw Object.assign(new Error("invalid BNB Mainnet RPC response for "+method),{status:503});
+      throw Object.assign(new Error("invalid BNB Mainnet RPC response"),{status:503,diagnosticCode:"rpc_invalid_response"});
     }
     return payload.result;
   }
 
   const [chainId,blockHex] = await Promise.all([rpc("eth_chainId",[]),rpc("eth_blockNumber",[])]);
-  if (String(chainId).toLowerCase()!==CHAIN_ID_HEX) throw Object.assign(new Error("configured RPC is not BNB Smart Chain Mainnet (56)"),{status:503});
+  if (String(chainId).toLowerCase()!==CHAIN_ID_HEX) throw Object.assign(new Error("configured RPC is not BNB Smart Chain Mainnet (56)"),{status:503,diagnosticCode:"rpc_chain_mismatch"});
   if (typeof blockHex!=="string" || !/^0x[0-9a-f]+$/i.test(blockHex)) {
     throw Object.assign(new Error("BNB RPC returned an invalid block number"),{status:503});
   }

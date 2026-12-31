@@ -1,5 +1,5 @@
 import {describe,expect,test} from "bun:test";
-import {isValidBnbWalletAddress,encodeBnbBalanceOf,decodeBnbUint,isBnbTokenTransferVerified,shouldVerifyBnbAssetIdentity} from "./bnb-wallet-balance.js";
+import {isValidBnbWalletAddress,encodeBnbBalanceOf,decodeBnbUint,isBnbTokenTransferVerified,shouldVerifyBnbAssetIdentity,getBnbWalletBalanceDiagnosticCode} from "./bnb-wallet-balance.js";
 
 describe("BNB wallet balance primitives",()=>{
   test("accepts only nonzero EVM addresses",()=>{
@@ -23,6 +23,14 @@ describe("BNB wallet balance primitives",()=>{
     expect(shouldVerifyBnbAssetIdentity({symbol:"BTCB",onChainSymbol:"BTCB"})).toBe(true);
     expect(shouldVerifyBnbAssetIdentity({symbol:"USDT",onChainSymbol:"OTHER"})).toBe(false);
     expect(shouldVerifyBnbAssetIdentity({symbol:"WBNB",onChainSymbol:""})).toBe(false);
+  });
+  test("classifies RPC and database failures without exposing raw provider errors",()=>{
+    expect(getBnbWalletBalanceDiagnosticCode({diagnosticCode:"rpc_timeout",message:"secret endpoint"})).toBe("rpc_timeout");
+    expect(getBnbWalletBalanceDiagnosticCode({diagnosticCode:"rpc_http_error"})).toBe("rpc_http_error");
+    expect(getBnbWalletBalanceDiagnosticCode({diagnosticCode:"rpc_chain_mismatch"})).toBe("rpc_chain_mismatch");
+    expect(getBnbWalletBalanceDiagnosticCode({diagnosticCode:"rpc_invalid_response"})).toBe("rpc_invalid_response");
+    expect(getBnbWalletBalanceDiagnosticCode({message:"DATABASE_URL is unavailable"})).toBe("database_unavailable");
+    expect(getBnbWalletBalanceDiagnosticCode({message:"provider returned private credentials"})).toBe("balance_snapshot_failed");
   });
   test("decodes uint256 without JavaScript number precision loss",()=>{
     expect(decodeBnbUint("0x"+"f".repeat(64)).toString()).toBe((2n**256n-1n).toString());

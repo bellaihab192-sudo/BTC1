@@ -520,7 +520,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if(String(chain).toLowerCase()!=="0x38")throw new Error("حوّل المحفظة إلى BNB Mainnet (56).");
       const response=await fetch("/api/v1/exchange/bnb/wallet-balance?address="+encodeURIComponent(activeAccount),{cache:"no-store",credentials:"same-origin"});
       const data=await response.json();
-      if(!response.ok)throw new Error(data.error||"تعذر جلب الأرصدة.");
+      if(!response.ok)throw Object.assign(new Error(data.error||"تعذر جلب الأرصدة."),{diagnosticCode:data.code||"balance_snapshot_failed"});
       if(data.chainId!==56||data.address.toLowerCase()!==activeAccount.toLowerCase())throw new Error("هوية الشبكة أو المحفظة لا تطابق الاتصال.");
       latestBnbSnapshot=data;
       const cards=$bnb("bnbWalletBalanceCards");cards.replaceChildren();
@@ -540,7 +540,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       $bnb("bnbTransferSubmit").disabled=false;
       panel.style.display="block";
     }catch(error){
-      panel.style.display="block";meta.textContent="فشل تحديث الأرصدة: "+(error.message||error);
+      panel.style.display="block";meta.textContent="فشل تحديث الأرصدة: "+(error.message||error)+(error.diagnosticCode?" · رمز التشخيص: "+error.diagnosticCode:"");
       $bnb("bnbTransferSubmit").disabled=true;
     }
   }
