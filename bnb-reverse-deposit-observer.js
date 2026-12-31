@@ -144,6 +144,12 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
       if (order.status === "source_detected" || order.status === "source_confirmed") {
         await db`UPDATE bnb_to_native_btc_orders SET status='reorged',source_confirmations=0,updated_at=now() WHERE id=${order.id} AND status=${order.status}`;
         reorged++;
+      } else if (order.status === "awaiting_source_deposit") {
+        const pendingTransaction = await rpc("eth_getTransactionByHash", [order.source_tx_hash]);
+        if (!pendingTransaction && new Date(order.quote_expires_at).getTime() <= Date.now()) {
+          await db`UPDATE bnb_to_native_btc_orders SET status='expired',updated_at=now() WHERE id=${order.id} AND status='awaiting_source_deposit' AND source_tx_hash=${order.source_tx_hash}`;
+          unchanged++;
+        } else unchanged++;
       } else unchanged++;
       continue;
     }
