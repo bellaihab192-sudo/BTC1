@@ -6,6 +6,22 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
 
 ## Components
 
+## User request API
+
+- `POST /api/v1/exchange/withdrawals` creates an idempotent native withdrawal
+  request. The JSON body contains `destination_address` (a V31 `btc...`
+  address) and `amount_btc`; the request also requires an
+  `Idempotency-Key` header.
+- `GET /api/v1/exchange/withdrawals` returns the authenticated user's history.
+- Requests are accepted only when both the `btc-native` network and native BTC
+  asset have `withdrawal_enabled=true`. The current migrations deliberately
+  leave the policy disabled until the node key and integration tests are
+  verified.
+- An authorized reviewer approves a request by calling
+  `approve_native_network_withdrawal(withdrawal_id, reviewer_user_id, note)`.
+  This function is the only approval path that creates the native reserve
+  reservations and worker job.
+
 1. `native_network_reserve_sync` mirrors the official V31 reserve wallet UTXOs
    into `native_network_reserve_utxos`, pinned to one V31 chain ID, genesis,
    height, and tip hash.
