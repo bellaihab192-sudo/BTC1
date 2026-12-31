@@ -485,6 +485,7 @@ function renderReverseBnbOrders(orders){
   for(const value of values){const td=document.createElement("td");td.textContent=String(value??"—");tr.append(td);}
   tr.addEventListener("click",()=>{
    currentReverseBnbOrder=item;
+   $("reverseSourceAsset").value=item.sourceAssetSymbol||"BNB";if(item.sourceAmountText)$("reverseSourceAmount").value=item.sourceAmountText;
    $("reverseBnbSenderAddress").value=window.__bnbConnectedAccount||"";
    $("reverseBnbTransactionHash").value=item.sourceTxHash||"";
    $("reverseBtcOrderStatus").textContent="تم اختيار الطلب "+item.id+" · "+(reverseOrderStatusLabels[item.status]||item.status);
