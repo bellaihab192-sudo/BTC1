@@ -90,7 +90,7 @@ async function main() {
              hexBig(receipt.blockNumber,"receipt block number")!==next ||
              String(receipt.transactionHash).toLowerCase()!==String(tx.hash).toLowerCase()) continue;
           const value=hexBig(tx.value||"0x0","transaction value");
-          if(value>0n) await sql`
+          if(value>0n && /^0x[0-9a-f]{64}$/i.test(tx.hash||"") && validAddress(String(tx.from||"").toLowerCase())) await sql`
             INSERT INTO bnb_reverse_deposit_observations
             (chain_id,tx_hash,log_index,block_number,block_hash,from_address,custody_address,asset_symbol,token_address,amount_base_units)
             VALUES(56,${tx.hash.toLowerCase()},-1,${next.toString()},${b.hash.toLowerCase()},${tx.from.toLowerCase()},${CUSTODY},'BNB',NULL,${value.toString()})
@@ -102,11 +102,16 @@ async function main() {
       for(const asset of assets) {
         const logs=await rpc("eth_getLogs",[{fromBlock:blockHex,toBlock:blockHex,address:asset.token_address,topics:[TRANSFER_TOPIC,null,custodyTopic]}]);
         for(const log of logs||[]) {
-          if(!/^0x[0-9a-f]{64}$/i.test(log.data||"") || !log.topics?.[1] ||
+          if(!/^0x[0-9a-f]{64}$/i.test(log.data||"") || !Array.isArray(log.topics) ||
+             String(log.topics[0]).toLowerCase()!==TRANSFER_TOPIC ||
+             String(log.address).toLowerCase()!==asset.token_address ||
+             String(log.topics[2]).toLowerCase()!==custodyTopic ||
              !/^0x[0-9a-f]{64}$/i.test(log.transactionHash||"") ||
              String(log.blockHash).toLowerCase()!==b.hash.toLowerCase() ||
              hexBig(log.blockNumber,"log block number")!==next ||
              !/^0x[0-9a-f]{64}$/i.test(log.topics[1])) continue;
+          const logIndexBig=hexBig(log.logIndex,"log index");
+          if(logIndexBig>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Unsafe ERC-20 log index");
           const receipt=await rpc("eth_getTransactionReceipt",[log.transactionHash]);
           if(!receipt || String(receipt.status).toLowerCase()!=="0x1" ||
              String(receipt.blockHash).toLowerCase()!==b.hash.toLowerCase() ||
@@ -118,7 +123,7 @@ async function main() {
           await sql`
             INSERT INTO bnb_reverse_deposit_observations
             (chain_id,tx_hash,log_index,block_number,block_hash,from_address,custody_address,asset_symbol,token_address,amount_base_units)
-            VALUES(56,${log.transactionHash.toLowerCase()},${Number(hexBig(log.logIndex,"log index"))},${next.toString()},${b.hash.toLowerCase()},${from},${CUSTODY},${asset.symbol},${asset.token_address},${amount.toString()})
+            VALUES(56,${log.transactionHash.toLowerCase()},${Number(logIndexBig)},${next.toString()},${b.hash.toLowerCase()},${from},${CUSTODY},${asset.symbol},${asset.token_address},${amount.toString()})
             ON CONFLICT(chain_id,tx_hash,log_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='observed_unassigned',updated_at=now()
           `;
         }
