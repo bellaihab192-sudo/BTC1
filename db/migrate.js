@@ -62,6 +62,8 @@ try {
     new URL("../migrations/039_disable_external_bitcoin_core_withdrawals.sql", import.meta.url),
     new URL("../migrations/040_bnb_wallet_balance_snapshots.sql", import.meta.url),
     new URL("../migrations/041_v31_internal_reserve_authority.sql", import.meta.url),
+    new URL("../migrations/042_v31_native_network_withdrawals.sql", import.meta.url),
+    new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -92,6 +94,16 @@ try {
       to_regclass('public.bank_card_transactions') IS NOT NULL AS bank_card_transactions,
       to_regclass('public.bank_card_provider_events') IS NOT NULL AS bank_card_provider_events,
       to_regclass('public.native_network_reserve_utxos') IS NOT NULL AS native_network_reserve_utxos,
+      to_regclass('public.native_network_withdrawal_utxo_reservations') IS NOT NULL AS native_network_withdrawal_utxo_reservations,
+      to_regclass('public.native_network_withdrawal_executions') IS NOT NULL AS native_network_withdrawal_executions,
+      to_regclass('public.native_network_withdrawal_jobs') IS NOT NULL AS native_network_withdrawal_jobs,
+      to_regclass('public.native_network_withdrawal_broadcast_jobs') IS NOT NULL AS native_network_withdrawal_broadcast_jobs,
+      to_regprocedure('public.approve_native_network_withdrawal(uuid,uuid,text)') IS NOT NULL AS native_native_withdrawal_approval,
+      to_regprocedure('public.claim_native_network_withdrawal_job(text,integer)') IS NOT NULL AS native_native_withdrawal_signer_claim,
+      to_regprocedure('public.claim_native_network_withdrawal_broadcast_job(text,integer)') IS NOT NULL AS native_native_withdrawal_broadcast_claim,
+      to_regprocedure('public.mark_native_network_withdrawal_broadcast(uuid,text)') IS NOT NULL AS native_native_withdrawal_broadcast_mark,
+      to_regprocedure('public.settle_native_network_withdrawal(uuid,integer,text,bigint)') IS NOT NULL AS native_native_withdrawal_settlement,
+      to_regprocedure('public.reverse_native_network_withdrawal_settlement(uuid)') IS NOT NULL AS native_native_withdrawal_reorg_reversal,
       to_regclass('public.trusted_assets') IS NOT NULL AS trusted_assets,
       to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NOT NULL AS ensure_trusted_asset_accounts_for_user,
       to_regprocedure('public.ensure_user_accounts_for_trusted_asset()') IS NOT NULL AS ensure_user_accounts_for_trusted_asset,
