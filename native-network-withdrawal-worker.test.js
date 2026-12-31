@@ -33,6 +33,18 @@ describe("V31 native reserve signer result",()=>{
     expect(()=>validateNativeSignerResult(changed,{withdrawal,reservations,
       chainId:"btc-mainnet-v10",reserveAddress:reserve})).toThrow();
   });
+  it("rejects liquidity-tagged native outputs",()=>{
+    const changed={...signed,transaction:{...signed.transaction,outputs:[
+      signed.transaction.outputs[0],{...signed.transaction.outputs[1],pool_id:"amm-pool"}]}};
+    expect(()=>validateNativeSignerResult(changed,{withdrawal,reservations,
+      chainId:"btc-mainnet-v10",reserveAddress:reserve})).toThrow();
+  });
+  it("rejects malformed Ed25519 signatures",()=>{
+    const changed={...signed,transaction:{...signed.transaction,inputs:[
+      {...signed.transaction.inputs[0],signature:"2".repeat(64)}]}};
+    expect(()=>validateNativeSignerResult(changed,{withdrawal,reservations,
+      chainId:"btc-mainnet-v10",reserveAddress:reserve})).toThrow();
+  });
   it("rejects an unapproved change destination",()=>{
     const changed={...signed,transaction:{...signed.transaction,outputs:[
       signed.transaction.outputs[0],{value:3000,address:"btc"+"3".repeat(64),asset_id:"btc:native"}]}};
