@@ -433,7 +433,7 @@ export async function getNativeWithdrawalReadiness() {
 
   const expectedChainId = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
   const expectedGenesis = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
-  const nodeUrl = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\\/$/,"");
+  const nodeUrl = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/,"");
   const signerToken = Bun.env.V31_NATIVE_RESERVE_SIGNER_TOKEN || "";
   let nodeIdentityVerified = false;
   let signerReady = false;
