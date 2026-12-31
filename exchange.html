@@ -598,10 +598,14 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     try{
       if(!activeProvider||!activeAccount)throw new Error("اربط محفظة BNB أولاً.");
       if(String(await activeProvider.request({method:"eth_chainId"})).toLowerCase()!=="0x38")throw new Error("الشبكة الحالية ليست BNB Mainnet (56).");
+      const accounts=await activeProvider.request({method:"eth_accounts"});
+      if(!accounts?.[0]||accounts[0].toLowerCase()!==activeAccount.toLowerCase())throw new Error("الحساب المتصل تغيّر؛ أعد ربط المحفظة قبل التحويل.");
+      if(!await refreshBnbWalletBalances())throw new Error("تعذر تحديث رصيد BNB Mainnet مباشرة قبل التحويل؛ لم نطلب توقيعاً.");
+      if(latestBnbSnapshot?.chainId!==56||latestBnbSnapshot?.address?.toLowerCase()!==activeAccount.toLowerCase())throw new Error("لقطة الرصيد لا تطابق شبكة BNB Mainnet أو الحساب المتصل.");
       const symbol=$bnb("bnbTransferAsset").value;
       const recipient=$bnb("bnbTransferRecipient").value.trim();
       if(!ASSET_SYMBOLS.includes(symbol)||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("الأصل أو عنوان المستلم غير صالح.");
-      const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
+      const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("الأصل غير موجود في لقطة الرصيد الحديثة.");
       if(symbol!=="BNB"&&(!asset.identityVerified||asset.registryVerificationStatus!=="verified"))throw new Error("عقد هذا الرمز لم يحصل على اعتماد مستقل في سجل BNB Mainnet؛ تم إيقاف التحويل لحماية أموالك.");
       const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
       if(amount>BigInt(asset.onChainRaw))throw new Error("الكمية المطلوبة أكبر من الرصيد المرصود على BNB Mainnet.");
