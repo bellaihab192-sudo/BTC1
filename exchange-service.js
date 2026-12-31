@@ -438,6 +438,7 @@ export async function getNativeWithdrawalReadiness() {
   let nodeIdentityVerified = false;
   let signerReady = false;
   let nodeError = null;
+  let signerError = null;
   if (nodeUrl && expectedChainId && /^[0-9a-f]{64}$/.test(expectedGenesis)) {
     const headers = { accept:"application/json" };
     if (Bun.env.BTC_V31_NODE_TOKEN) headers["x-token"] = Bun.env.BTC_V31_NODE_TOKEN;
@@ -450,20 +451,27 @@ export async function getNativeWithdrawalReadiness() {
       nodeIdentityVerified = identity.chain_id===expectedChainId &&
         String(identity.genesis_hash||"").toLowerCase()===expectedGenesis &&
         identity.network_status==="mainnet_active";
-      if (!nodeIdentityVerified) throw new Error("V31 node identity does not match the pinned Mainnet");
-      if (signerToken.length>=32) {
-        const signerResponse = await fetch(nodeUrl+"/api/v1/native-reserve/signer/status",{
-          headers:{...headers,"x-v31-reserve-signer-token":signerToken},
-          signal:AbortSignal.timeout(8000)
-        });
-        if (!signerResponse.ok) throw new Error("V31 signer readiness endpoint unavailable");
-        const signer = await signerResponse.json();
-        signerReady = signer.ready===true && signer.key_matches_reserve===true;
-      }
+      if (!nodeIdentityVerified) nodeError = "V31 node identity does not match the pinned Mainnet";
     } catch (error) {
-      nodeError = error?.message || "V31 node readiness check failed";
-      nodeIdentityVerified = false;
-      signerReady = false;
+      nodeError = error?.message || "V31 node identity check failed";
+    }
+    if (nodeIdentityVerified) {
+      if (signerToken.length<32) {
+        signerError = "V31 signer token is not configured on the web service";
+      } else {
+        try {
+          const signerResponse = await fetch(nodeUrl+"/api/v1/native-reserve/signer/status",{
+            headers:{...headers,"x-v31-reserve-signer-token":signerToken},
+            signal:AbortSignal.timeout(8000)
+          });
+          if (!signerResponse.ok) throw new Error("V31 signer readiness endpoint unavailable");
+          const signer = await signerResponse.json();
+          signerReady = signer.ready===true && signer.key_matches_reserve===true;
+          if (!signerReady) signerError = "V31 signing seed is missing or does not control the configured reserve address";
+        } catch (error) {
+          signerError = error?.message || "V31 signer readiness check failed";
+        }
+      }
     }
   } else {
     nodeError = "V31 node URL, chain ID, or pinned Genesis is not configured";
@@ -486,7 +494,7 @@ export async function getNativeWithdrawalReadiness() {
     spendableReserveUtxos:Number(state.spendable_reserve_utxos),
     nodeIdentityVerified, signerReady,
     feeConfigured, workerEnabled, broadcastEnabled,
-    nodeError
+    nodeError, signerError, signerTokenConfigured:signerToken.length>=32
   };
 }
 
