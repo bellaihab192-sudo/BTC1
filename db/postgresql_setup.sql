@@ -176,6 +176,12 @@ BEGIN
      OR to_regclass('public.bnb_to_native_btc_order_events') IS NULL
      OR to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NULL
      OR to_regprocedure('public.record_bnb_to_native_btc_order_created()') IS NULL
+     OR to_regclass('public.bnb_to_native_btc_pending_tx_hash_uidx') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conrelid='public.bnb_to_native_btc_orders'::regclass
+         AND conname='bnb_to_native_btc_tx_hash_event_index_guard'
+     )
      OR NOT EXISTS (
        SELECT 1 FROM pg_trigger
        WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
