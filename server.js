@@ -470,7 +470,8 @@ Bun.serve({
             });
             return Response.json(snapshot,{headers:noStore});
           } catch (error) {
-            const code = getBnbWalletBalanceDiagnosticCode(error);\n            console.error("BNB wallet balance snapshot failed", {
+            const code = getBnbWalletBalanceDiagnosticCode(error);
+            console.error("BNB wallet balance snapshot failed", {
               code,
               status: Number.isInteger(error?.status) ? error.status : 503
             });
