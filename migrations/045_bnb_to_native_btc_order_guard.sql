@@ -95,7 +95,8 @@ BEGIN
         VALUES(NEW.id,event_name,jsonb_build_object(
           'previous_status',OLD.status,'new_status',NEW.status,
           'source_tx_hash',NEW.source_tx_hash,'source_block_number',NEW.source_block_number,
-          'source_block_hash',NEW.source_block_hash,'confirmations',NEW.source_confirmations));
+          'source_block_hash',NEW.source_block_hash,'observed_amount_base_units',NEW.source_observed_amount_base_units::text,
+          'confirmations',NEW.source_confirmations));
     END IF;
   END IF;
   RETURN NEW;
