@@ -222,7 +222,7 @@ export async function handleAccountRequest(req) {
         `;
         if (!challenges[0]) return { error: "wallet login challenge expired or already used", status: 409 };
         let links = await tx`
-          SELECT u.id, u.email, u.created_at
+          SELECT u.id, u.email, u.created_at, a.network_id
             FROM native_btc_deposit_addresses a
             JOIN app_users u ON u.id=a.user_id
            WHERE a.network_id IN (${NATIVE_NETWORK_ID}, ${LEGACY_WALLET_NETWORK_ID}) AND a.address=${address}
@@ -248,6 +248,14 @@ export async function handleAccountRequest(req) {
             VALUES (${userId}, ${NATIVE_NETWORK_ID}, ${address}, 'active')
           `;
           links = created;
+        } else if (links[0].network_id === LEGACY_WALLET_NETWORK_ID) {
+          // Preserve the existing account identity, but register this proven wallet
+          // under the canonical V31 network ID for all new ledger and exchange flows.
+          await tx`
+            INSERT INTO native_btc_deposit_addresses (user_id, network_id, address, status)
+            VALUES (${links[0].id}, ${NATIVE_NETWORK_ID}, ${address}, 'active')
+            ON CONFLICT (network_id, address) DO NOTHING
+          `;
         }
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
         return { user: links[0] };
