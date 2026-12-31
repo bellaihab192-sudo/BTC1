@@ -105,7 +105,7 @@ $$;
 CREATE OR REPLACE FUNCTION record_bnb_to_native_btc_order_created()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   INSERT INTO bnb_to_native_btc_order_events(order_id,event_type,event_data)
     VALUES(NEW.id,'quote_created',jsonb_build_object(
@@ -113,7 +113,7 @@ BEGIN
       'quote_amount_satoshis',NEW.quote_amount_satoshis::text));
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS bnb_to_native_btc_order_guard ON bnb_to_native_btc_orders;
 CREATE TRIGGER bnb_to_native_btc_order_guard
