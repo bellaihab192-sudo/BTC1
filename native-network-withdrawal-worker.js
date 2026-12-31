@@ -221,7 +221,7 @@ async function signOne() {
          AND u.txid=r.txid AND u.output_index=r.output_index
        WHERE r.withdrawal_id=${job.withdrawal_id}::uuid AND r.status='reserved'
          AND (u.id IS NULL OR u.is_spendable IS NOT TRUE OR u.asset_id<>'btc:native'
-           OR u.value_satoshis::text<>r.amount_satoshis::text
+           OR u.value_satoshis<>r.amount_satoshis
            OR u.snapshot_block_height<>r.snapshot_block_height
            OR lower(u.snapshot_block_hash)<>lower(r.snapshot_block_hash)
            OR u.pool_id IS NOT NULL OR u.amm_reserve_pool_id IS NOT NULL
