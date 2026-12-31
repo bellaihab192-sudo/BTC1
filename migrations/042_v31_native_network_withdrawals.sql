@@ -275,7 +275,7 @@ BEGIN
   UPDATE ledger_journals SET status='posted' WHERE id=journal_id;
   UPDATE native_network_withdrawal_executions
      SET status='confirmed',confirmations=p_confirmations,block_hash=p_block_hash,
-         block_height=p_block_height,settlement_journal_id=journal_id,
+         block_height=p_block_height,settlement_journal_id=journal_id,reversal_journal_id=NULL,
          last_observed_at=now(),updated_at=now()
    WHERE withdrawal_id=p_withdrawal_id;
   UPDATE multichain_withdrawal_requests
