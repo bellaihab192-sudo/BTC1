@@ -49,7 +49,7 @@ export function validateNativeSignerResult(payload,{withdrawal,reservations,chai
   }
   const tx=payload.transaction;
   if (!Array.isArray(tx.inputs) || !Array.isArray(tx.outputs) ||
-      tx.inputs.length!==reservations.length || tx.inputs.length===0 || tx.outputs.length===0) {
+      tx.inputs.length!==reservations.length || tx.inputs.length===0 || tx.outputs.length===0 || tx.outputs.length>2) {
     throw new Error("V31 signed transaction input/output shape is invalid");
   }
   const expected=normalizeInputs(reservations.map(x=>({txid:x.txid,index:x.output_index})));
@@ -60,7 +60,7 @@ export function validateNativeSignerResult(payload,{withdrawal,reservations,chai
   const amount=asBigInt(withdrawal.amount_base_units,"withdrawal amount");
   const fee=asBigInt(withdrawal.fee_base_units,"withdrawal fee");
   const inputTotal=reservations.reduce((sum,x)=>sum+asBigInt(x.amount_satoshis,"reserved UTXO amount"),0n);
-  let outputTotal=0n, destinationCount=0, destinationTotal=0n;
+  let outputTotal=0n, destinationCount=0, destinationTotal=0n, changeCount=0;
   for (const out of tx.outputs) {
     const value=asBigInt(out.value,"transaction output");
     if (value<=0n || out.asset_id!=="btc:native" ||
@@ -70,14 +70,16 @@ export function validateNativeSignerResult(payload,{withdrawal,reservations,chai
     outputTotal+=value;
     if (out.address===withdrawal.destination_address) {
       destinationCount++; destinationTotal+=value;
-    } else if (out.address!==expectedReserve) {
+    } else if (out.address===expectedReserve) {
+      changeCount++;
+    } else {
       throw new Error("V31 withdrawal contains an unapproved change destination");
     }
   }
-  if (destinationCount!==1 || destinationTotal!==amount) {
+  if (destinationCount!==1 || destinationTotal!==amount || changeCount>1) {
     throw new Error("V31 destination output does not exactly match the approved withdrawal");
   }
-  if (outputTotal+fee!==inputTotal) {
+  if (asBigInt(payload.fee_satoshis,"V31 signer fee")!==fee || outputTotal+fee!==inputTotal) {
     throw new Error("V31 native input/output/fee conservation check failed");
   }
   for (const input of tx.inputs) {
