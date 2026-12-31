@@ -19,6 +19,13 @@ describe("BNB-to-native BTC reverse conversion UI",()=>{
     expect(html).toContain('"0x38"');
     expect(html).toContain('method:"eth_sendTransaction"');
   });
+  test("all inline exchange page scripts parse as JavaScript",()=>{
+    const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+      .filter(match=>!/<script\\b[^>]*\\bsrc=/i.test(match[0]))
+      .map(match=>match[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    for(const source of scripts) expect(()=>new Function(source)).not.toThrow();
+  });
   test("UI explicitly leaves native BTC settlement disabled until backend approval",()=>{
     expect(html).toContain("لا يُحرر BTC إلا بعد إثبات الإيداع والتأكيدات وموافقة المراجعة");
     expect(html).toContain("لا يوجد تحرير BTC تلقائي");
