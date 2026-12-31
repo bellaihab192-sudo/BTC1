@@ -75,6 +75,7 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
     if (!/^0x0{24}[0-9a-f]{40}$/.test(senderTopic)) fail("ERC-20 Transfer sender topic is not canonically padded");
     const logSender = "0x" + senderTopic.slice(-40);
     if (!isAddress(logSender) || (order.source_sender_address && logSender !== String(order.source_sender_address).toLowerCase())) fail("ERC-20 transfer sender does not match the submitted sender");
+    if (typeof log.data !== "string" || !/^0x[0-9a-f]{64}$/i.test(log.data)) fail("ERC-20 Transfer amount must be one canonical uint256 word");
     amount = parseHex(log.data, "ERC-20 transfer amount");
     eventIndex = logIndexOf(log);
     if (order.source_event_index !== null && order.source_event_index !== undefined &&
