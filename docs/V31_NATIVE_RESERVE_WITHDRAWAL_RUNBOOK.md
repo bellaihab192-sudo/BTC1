@@ -60,7 +60,9 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
 - `DATABASE_URL`
 - `NATIVE_NETWORK_WITHDRAWAL_FEE_SATS`: fixed V31-native transaction fee in satoshis. The API reads this value when creating each withdrawal request; it must be set on the web service before the request API can accept withdrawals.
 
-### BTC1 worker service
+### BTC1 official web service (embedded worker)
+
+The worker starts inside the existing official web service process, avoiding a separate Railway service allocation. `server.js` starts it only when `EXCHANGE_SERVICE_MODE` is not `1`; the worker itself remains inert unless `NATIVE_NETWORK_WITHDRAWAL_WORKER_ENABLED=true`.
 
 - `DATABASE_URL`
 - `BTC_V31_NODE_URL`: private URL of the deployed V31 node.
@@ -76,7 +78,7 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
   deployment's node identity, reserve key/address match, migration state,
   and integration tests have been verified.
 
-Start command: `bun run start:native-withdrawal-worker`.
+The normal web start command (`bun run start`) starts the web API and the gated background worker. The standalone `bun run start:native-withdrawal-worker` script remains available for isolated local validation.
 
 ## Safety invariants
 
