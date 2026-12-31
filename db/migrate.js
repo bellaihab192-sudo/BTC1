@@ -133,6 +133,8 @@ try {
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
+      to_regclass('public.bnb_to_native_btc_orders') IS NOT NULL AS bnb_to_native_btc_orders,
+      to_regclass('public.bnb_to_native_btc_order_events') IS NOT NULL AS bnb_to_native_btc_order_events,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
       to_regclass('public.network_mining_rewards') IS NOT NULL AS network_mining_rewards,
