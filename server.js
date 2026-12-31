@@ -3,6 +3,7 @@ import { inspectBitcoinMainnetAddress } from "./bitcoin-mainnet-address.js";
 import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
+import { startNativeNetworkWithdrawalWorker } from "./native-network-withdrawal-worker.js";
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
@@ -821,4 +822,9 @@ if (Bun.env.EXCHANGE_SERVICE_MODE !== "1") {
   startBitcoinMainnetObservationSync();
   startNativeNetworkReserveSync();
   startBnbBinPoolIndexer();
+  // Run the V31 native withdrawal worker inside the existing official web
+  // service to avoid requiring a second Railway service allocation. It stays
+  // inert unless NATIVE_NETWORK_WITHDRAWAL_WORKER_ENABLED=true, and broadcast
+  // still requires its separate NATIVE_NETWORK_WITHDRAWAL_BROADCAST_ENABLED gate.
+  startNativeNetworkWithdrawalWorker();
 }
