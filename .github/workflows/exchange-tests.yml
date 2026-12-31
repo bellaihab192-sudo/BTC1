@@ -38,6 +38,7 @@ on:
       - "migrations/041_v31_internal_reserve_authority.sql"
       - "migrations/042_v31_native_network_withdrawals.sql"
       - "migrations/043_v31_native_withdrawal_broadcast_reorg.sql"
+      - "tests/sql/042_v31_native_network_withdrawals.test.sql"
       - "native-network-withdrawal-worker.js"
       - "native-network-withdrawal-worker.test.js"
       - "bitcoin-mainnet-withdrawal-signer-worker.js"
@@ -300,6 +301,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+      - name: Verify V31 native withdrawal schema and fail-closed policy
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/042_v31_native_network_withdrawals.test.sql
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
