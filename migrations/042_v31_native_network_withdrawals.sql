@@ -283,7 +283,7 @@ BEGIN
    WHERE id=p_withdrawal_id;
   UPDATE native_network_withdrawal_utxo_reservations
      SET status='spent',updated_at=now()
-   WHERE withdrawal_id=p_withdrawal_id AND status IN ('broadcast','signed','reserved');
+   WHERE withdrawal_id=p_withdrawal_id AND status IN ('broadcast','signed','reserved','reorged');
   INSERT INTO custody_audit_events(subject_type,subject_id,action,outcome,details)
   VALUES('withdrawal',w.id::text,'v31_native_withdrawal_settlement','completed',
     jsonb_build_object('txid',e.observed_txid,'confirmations',p_confirmations,
