@@ -36,10 +36,6 @@ BEGIN
        OR NEW.native_withdrawal_id IS NOT NULL THEN
       RAISE EXCEPTION 'reverse conversion orders must start awaiting a source deposit';
     END IF;
-    INSERT INTO bnb_to_native_btc_order_events(order_id,event_type,event_data)
-      VALUES(NEW.id,'quote_created',jsonb_build_object(
-        'chain_id',NEW.source_chain_id,'asset',NEW.source_asset_symbol,
-        'quote_amount_satoshis',NEW.quote_amount_satoshis::text));
     RETURN NEW;
   END IF;
 
@@ -106,9 +102,27 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION record_bnb_to_native_btc_order_created()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  INSERT INTO bnb_to_native_btc_order_events(order_id,event_type,event_data)
+    VALUES(NEW.id,'quote_created',jsonb_build_object(
+      'chain_id',NEW.source_chain_id,'asset',NEW.source_asset_symbol,
+      'quote_amount_satoshis',NEW.quote_amount_satoshis::text));
+  RETURN NEW;
+END;
+$;
+
 DROP TRIGGER IF EXISTS bnb_to_native_btc_order_guard ON bnb_to_native_btc_orders;
 CREATE TRIGGER bnb_to_native_btc_order_guard
 BEFORE INSERT OR UPDATE ON bnb_to_native_btc_orders
 FOR EACH ROW EXECUTE FUNCTION enforce_bnb_to_native_btc_order_guard();
+
+DROP TRIGGER IF EXISTS bnb_to_native_btc_order_created_event ON bnb_to_native_btc_orders;
+CREATE TRIGGER bnb_to_native_btc_order_created_event
+AFTER INSERT ON bnb_to_native_btc_orders
+FOR EACH ROW EXECUTE FUNCTION record_bnb_to_native_btc_order_created();
 
 COMMIT;
