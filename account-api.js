@@ -5,7 +5,6 @@ const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const NATIVE_NETWORK_ID = "btc-native";
-const LEGACY_WALLET_NETWORK_ID = "btc-mainnet-v10";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const EXPECTED_BNB_PAYOUT_ASSETS = Object.freeze({
@@ -225,9 +224,8 @@ export async function handleAccountRequest(req) {
           SELECT u.id, u.email, u.created_at, a.network_id
             FROM native_btc_deposit_addresses a
             JOIN app_users u ON u.id=a.user_id
-           WHERE a.network_id IN (${NATIVE_NETWORK_ID}, ${LEGACY_WALLET_NETWORK_ID}) AND a.address=${address}
+           WHERE a.network_id=${NATIVE_NETWORK_ID} AND a.address=${address}
              AND a.status='active' AND u.status='active'
-           ORDER BY CASE WHEN a.network_id=${NATIVE_NETWORK_ID} THEN 0 ELSE 1 END
            LIMIT 1
         `;
         if (!links[0]) {
@@ -248,14 +246,6 @@ export async function handleAccountRequest(req) {
             VALUES (${userId}, ${NATIVE_NETWORK_ID}, ${address}, 'active')
           `;
           links = created;
-        } else if (links[0].network_id === LEGACY_WALLET_NETWORK_ID) {
-          // Preserve the existing account identity, but register this proven wallet
-          // under the canonical V31 network ID for all new ledger and exchange flows.
-          await tx`
-            INSERT INTO native_btc_deposit_addresses (user_id, network_id, address, status)
-            VALUES (${links[0].id}, ${NATIVE_NETWORK_ID}, ${address}, 'active')
-            ON CONFLICT (network_id, address) DO NOTHING
-          `;
         }
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
         return { user: links[0] };
