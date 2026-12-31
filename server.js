@@ -381,8 +381,8 @@ Bun.serve({
                  ${targetAddress},${quote.destination.amountSatoshis},${quote.destination.amountSatoshis},
                  ${JSON.stringify({referenceRate:quote.referenceRate,source:quote.source,destination:quote.destination,basis:"project-configured-reference-ratio-not-market-price"})}::jsonb,
                  now()+interval '10 minutes')
-              RETURNING id,status,source_asset_symbol,source_amount_base_units::text AS "sourceAmountBaseUnits",
-                source_token_address AS "sourceTokenAddress",source_custody_address AS "depositAddress",
+              RETURNING id,status,source_asset_symbol AS "sourceAssetSymbol",source_decimals AS "sourceDecimals",
+                source_amount_base_units::text AS "sourceAmountBaseUnits",source_token_address AS "sourceTokenAddress",source_custody_address AS "depositAddress",
                 target_address AS "targetAddress",quote_amount_satoshis::text AS "quoteAmountSatoshis",
                 quote_expires_at AS "quoteExpiresAt",created_at AS "createdAt"
             `;
