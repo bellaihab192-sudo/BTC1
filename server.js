@@ -683,10 +683,10 @@ Bun.serve({
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "POST") {
           const auth=await authenticateAccountRequest(req);
           if(auth.error) return fail(auth.error,auth.status);
-          const declared=Number(req.headers.get("content-length")||0);
-          if(declared>16384) return fail("request payload too large",413);
+          const raw=await req.text();
+          if(raw.length>16384) return fail("request payload too large",413);
           let body;
-          try { body=await req.json(); } catch { return fail("valid JSON body required",400); }
+          try { body=JSON.parse(raw); } catch { return fail("valid JSON body required",400); }
           const withdrawal=await createUserNativeNetworkWithdrawal({
             userId:auth.user.id,
             destinationAddress:body?.destination_address,
