@@ -563,9 +563,11 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       meta.textContent="BNB Mainnet · الكتلة "+data.blockNumber+" · "+data.blockHash+" · تم حفظ أحدث أرصدة السلسلة كنسخة مرآة في PostgreSQL.";
       $bnb("bnbTransferSubmit").disabled=false;
       panel.style.display="block";
+      return true;
     }catch(error){
       panel.style.display="block";meta.textContent="فشل تحديث الأرصدة: "+(error.message||error);
       $bnb("bnbTransferSubmit").disabled=true;
+      return false;
     }
   }
   async function waitForBnbReceipt(hash){
