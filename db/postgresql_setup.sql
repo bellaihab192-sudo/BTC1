@@ -173,6 +173,12 @@ BEGIN
      )
      OR to_regclass('public.bnb_to_native_btc_orders') IS NULL
      OR to_regclass('public.bnb_to_native_btc_order_events') IS NULL
+     OR to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger
+       WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
+         AND tgname='bnb_to_native_btc_order_guard' AND NOT tgisinternal
+     )
      OR NOT EXISTS (
        SELECT 1 FROM information_schema.columns
        WHERE table_schema='public' AND table_name='chain_deposits'
