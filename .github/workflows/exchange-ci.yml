@@ -137,3 +137,5 @@ jobs:
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/041_v31_internal_reserve_authority.test.sql
       - name: Verify reverse BNB-to-native BTC evidence schema
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/044_bnb_to_native_btc_order_evidence.test.sql
+      - name: Verify reverse BNB-to-native BTC order safety guard
+        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/045_bnb_to_native_btc_order_guard.test.sql
