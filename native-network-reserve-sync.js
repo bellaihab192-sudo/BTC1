@@ -5,6 +5,8 @@ const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const NODE_URL = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
 const NODE_TOKEN = Bun.env.BTC_V31_NODE_TOKEN || "";
 const NATIVE_NETWORK_ID = "btc-native";
+// Must match the database approval function; legacy V10 can never be promoted as V31.
+const V31_CHAIN_ID = "btc-mainnet-v31";
 const EXPECTED_CHAIN_ID = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
 const EXPECTED_GENESIS_HASH = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
 
@@ -14,8 +16,8 @@ let running = false;
 
 function assertV31Configuration(expectedChainId, expectedGenesisHash, nodeUrl = NODE_URL) {
   if (!nodeUrl) throw new Error("BTC_V31_NODE_URL must explicitly identify the deployed V31 service");
-  if (!expectedChainId || !/^[a-zA-Z0-9:_-]{3,128}$/.test(expectedChainId)) {
-    throw new Error("BTC_V31_CHAIN_ID must exactly match the deployed V31 node chain_id");
+  if (expectedChainId !== V31_CHAIN_ID) {
+    throw new Error("BTC_V31_CHAIN_ID must be exactly btc-mainnet-v31; legacy or alternate chains are forbidden");
   }
   if (!/^[0-9a-f]{64}$/.test(expectedGenesisHash || "")) {
     throw new Error("BTC_V31_GENESIS_HASH must match the deployed V31 genesis_hash");
@@ -147,6 +149,9 @@ async function nodeJson(path) {
 export function normalizeCanonicalAmmReadiness({ identity, poolsSnapshot, reservesSnapshot, stateSnapshot,
   expectedChainId = EXPECTED_CHAIN_ID, expectedGenesisHash = EXPECTED_GENESIS_HASH }) {
   const chainId = expectedChainId;
+  if (chainId !== V31_CHAIN_ID) {
+    throw new Error("canonical AMM readiness is restricted to btc-mainnet-v31");
+  }
   const genesisHash = String(expectedGenesisHash || "").toLowerCase();
   if (!identity || identity.chain_id !== chainId ||
       String(identity.genesis_hash || "").toLowerCase() !== genesisHash ||
