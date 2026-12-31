@@ -10,6 +10,7 @@ describe("BNB-to-native BTC reverse conversion UI",()=>{
       "reverseBnbOrderRows"]) expect(html).toContain('id="'+id+'"');
   });
   test("creates orders through the authenticated reverse-order API",()=>{
+    expect(html).toContain('read("/api/v1/exchange/bridge/native-target-addresses")');
     expect(html).toContain('fetch("/api/v1/exchange/bridge/reverse-orders"');
     expect(html).toContain('fetch("/api/v1/exchange/bridge/reverse-orders/"+encodeURIComponent(id)+"/transaction"');
   });
