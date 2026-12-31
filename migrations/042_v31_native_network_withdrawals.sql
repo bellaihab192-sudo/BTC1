@@ -114,6 +114,9 @@ BEGIN
     RAISE EXCEPTION 'native withdrawal is not awaiting approval';
   END IF;
   IF p_reviewer_id IS NULL THEN RAISE EXCEPTION 'reviewer identity is required'; END IF;
+  IF w.reviewed_by IS NOT NULL AND w.reviewed_by<>p_reviewer_id THEN
+    RAISE EXCEPTION 'native withdrawal already has a different reviewer';
+  END IF;
   IF w.amount_base_units<=0 OR w.fee_base_units<0
      OR w.amount_base_units>2100000000000000
      OR w.fee_base_units>2100000000000000 THEN
