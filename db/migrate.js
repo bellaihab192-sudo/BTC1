@@ -137,6 +137,8 @@ try {
       to_regclass('public.bnb_to_native_btc_orders') IS NOT NULL AS bnb_to_native_btc_orders,
       to_regclass('public.bnb_to_native_btc_order_events') IS NOT NULL AS bnb_to_native_btc_order_events,
       to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NOT NULL AS bnb_to_native_btc_order_guard_function,
+      to_regprocedure('public.record_bnb_to_native_btc_order_created()') IS NOT NULL AS bnb_to_native_btc_order_created_function,
+      EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass AND tgname='bnb_to_native_btc_order_created_event' AND NOT tgisinternal) AS bnb_to_native_btc_order_created_trigger,
       EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass AND tgname='bnb_to_native_btc_order_guard' AND NOT tgisinternal) AS bnb_to_native_btc_order_guard_trigger,
       to_regclass('public.bitcoin_mainnet_observations') IS NOT NULL AS bitcoin_mainnet_observations,
       to_regclass('public.bitcoin_mainnet_mining_payout_addresses') IS NOT NULL AS bitcoin_mainnet_mining_payout_addresses,
