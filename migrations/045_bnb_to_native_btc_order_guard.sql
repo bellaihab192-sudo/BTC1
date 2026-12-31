@@ -19,13 +19,16 @@ BEGIN
   IF NOT FOUND
      OR asset_row.chain_id <> 56
      OR lower(asset_row.token_address) <> lower(NEW.source_token_address)
-     OR asset_row.decimals <> NEW.source_decimals
-     OR asset_row.verification_status <> 'verified' THEN
-    RAISE EXCEPTION 'BNB source asset is not verified against the chain-56 asset registry'
+     OR asset_row.decimals <> NEW.source_decimals THEN
+    RAISE EXCEPTION 'BNB source asset identity does not match the chain-56 asset registry'
       USING ERRCODE = '23514';
   END IF;
 
   IF TG_OP = 'INSERT' THEN
+    IF asset_row.verification_status <> 'verified' THEN
+      RAISE EXCEPTION 'BNB source asset must be verified before creating a reverse conversion order'
+        USING ERRCODE = '23514';
+    END IF;
     IF NEW.status <> 'awaiting_source_deposit'
        OR NEW.source_tx_hash IS NOT NULL
        OR NEW.source_block_number IS NOT NULL
@@ -54,7 +57,7 @@ BEGIN
 
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     allowed_transition :=
-      (OLD.status='awaiting_source_deposit' AND NEW.status IN ('source_detected','expired','rejected','cancelled'))
+      (OLD.status='awaiting_source_deposit' AND NEW.status IN ('source_detected','source_confirmed','expired','rejected','cancelled'))
       OR (OLD.status='source_detected' AND NEW.status IN ('source_confirmed','reorged','expired','rejected'))
       OR (OLD.status='source_confirmed' AND NEW.status IN ('approval_required','reorged','expired'))
       OR (OLD.status='approval_required' AND NEW.status IN ('approved','reorged','rejected'))
@@ -69,6 +72,9 @@ BEGIN
 
   IF OLD.source_tx_hash IS NOT NULL AND NEW.source_tx_hash IS DISTINCT FROM OLD.source_tx_hash THEN
     RAISE EXCEPTION 'source transaction identity is immutable once observed';
+  END IF;
+  IF NEW.source_confirmations < OLD.source_confirmations AND NEW.status <> 'reorged' THEN
+    RAISE EXCEPTION 'BNB source confirmations cannot decrease without a recorded reorg state';
   END IF;
   IF NEW.status IN ('source_confirmed','approval_required','approved','native_withdrawal_created','completed')
      AND NEW.source_confirmations < NEW.source_required_confirmations THEN
