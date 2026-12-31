@@ -678,27 +678,19 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApprove, encodeExactInputSwap, formatTokenAmount, minAmountOut, parseTokenAmount } from "/pancakeswap-v2-swap.js";
 (() => {
   const $ = id => document.getElementById(id);
-  const swapAnnouncedProviders = [];
-  let activeProvider = null;
-  window.addEventListener("eip6963:announceProvider", event => {
-    if (event.detail?.provider && !swapAnnouncedProviders.some(item => item.provider === event.detail.provider)) swapAnnouncedProviders.push(event.detail);
-  });
+  // Use only the provider selected and verified by the page's BNB wallet connection flow.
+  // Never fall back to an arbitrary injected wallet: that can target a different account/app
+  // and leave the user's actually connected wallet without a signing prompt.
   async function getEvmProvider() {
-    if (activeProvider && typeof activeProvider.request === "function") return activeProvider;
-    window.dispatchEvent(new Event("eip6963:requestProvider"));
-    await new Promise(resolve => setTimeout(resolve, 250));
-    if (window.__bnbEvmProvider && typeof window.__bnbEvmProvider.request === "function") {
-      activeProvider = window.__bnbEvmProvider;
-      return activeProvider;
+    const provider = window.__bnbEvmProvider;
+    if (!provider || typeof provider.request !== "function") {
+      throw new Error("اربط محفظة BNB أولاً من زر «ربط محفظة BNB» في أعلى الصفحة؛ لا نختار محفظة أخرى تلقائياً.");
     }
-    const injected = window.ethereum?.providers || [];
-    const announced = [...swapAnnouncedProviders].sort((a,b) => String(a.info?.rdns || "").includes("binance") ? -1 : String(b.info?.rdns || "").includes("binance") ? 1 : 0).map(item => item.provider);
-    const candidates = [...announced, window.BinanceChain, ...injected, window.trustwallet?.ethereum, window.ethereum].filter((provider,index,all) => provider && typeof provider.request === "function" && all.indexOf(provider) === index);
-    for (const provider of candidates) {
-      try { await provider.request({method:"eth_chainId"}); activeProvider = provider; return activeProvider; }
-      catch {}
+    const connectedAccount = String(window.__bnbConnectedAccount || "").toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(connectedAccount)) {
+      throw new Error("جلسة المحفظة غير مكتملة. افصل المحفظة ثم أعد ربطها قبل طلب التوقيع.");
     }
-    return null;
+    return provider;
   }
   const quoteButton = $("pancakeSwapQuoteButton");
   const executeButton = $("pancakeSwapExecuteButton");
@@ -847,6 +839,9 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
       const accounts = await provider.request({ method: "eth_requestAccounts", params: [] });
       const account = accounts?.[0];
       if (!account) throw new Error("لم يتم اختيار حساب في المحفظة.");
+      if (account.toLowerCase() !== String(window.__bnbConnectedAccount || "").toLowerCase()) {
+        throw new Error("الحساب الذي أعادته المحفظة لا يطابق الحساب المرتبط بالموقع. أعد ربط المحفظة أولاً.");
+      }
       if (await walletRpc("eth_chainId", []) !== chainId) throw new Error("المحفظة ليست على BNB Mainnet.");
       const inputToken = tokens[prepared.input];
       const outputToken = tokens[prepared.output];
