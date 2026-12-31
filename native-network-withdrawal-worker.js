@@ -60,8 +60,8 @@ export function validateNativeSignerResult(payload,{withdrawal,reservations,chai
   let outputTotal=0n, destinationCount=0, destinationTotal=0n;
   for (const out of tx.outputs) {
     const value=asBigInt(out.value,"transaction output");
-    if (value<=0n || out.asset_id && out.asset_id!=="btc:native" ||
-        out.liquidity_pool_id || out.amm_reserve_pool_id || out.lp_token_pool_id) {
+    if (value<=0n || out.asset_id!=="btc:native" ||
+        out.pool_id || out.liquidity_pool_id || out.amm_reserve_pool_id || out.lp_token_pool_id) {
       throw new Error("V31 withdrawal contains an invalid or tagged output");
     }
     outputTotal+=value;
@@ -79,7 +79,7 @@ export function validateNativeSignerResult(payload,{withdrawal,reservations,chai
   }
   for (const input of tx.inputs) {
     if (!/^[0-9a-f]{64}$/i.test(input.public_key || "") ||
-        !/^[0-9a-f]+$/i.test(input.signature || "")) {
+        !/^[0-9a-f]{128}$/i.test(input.signature || "")) {
       throw new Error("V31 signer returned an unsigned or malformed input");
     }
   }
