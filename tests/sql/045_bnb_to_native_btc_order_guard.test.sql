@@ -11,6 +11,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'reverse BNB-to-native BTC order guard trigger is missing';
   END IF;
+  IF to_regprocedure('public.record_bnb_to_native_btc_order_created()') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger
+       WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
+         AND tgname='bnb_to_native_btc_order_created_event' AND NOT tgisinternal
+     ) THEN
+    RAISE EXCEPTION 'reverse conversion quote-created audit trigger is missing';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_proc
     WHERE oid='public.enforce_bnb_to_native_btc_order_guard()'::regprocedure
