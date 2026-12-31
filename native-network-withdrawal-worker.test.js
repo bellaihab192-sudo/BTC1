@@ -8,7 +8,7 @@ const withdrawal={network_id:"btc-native",asset_id:"btc-native",amount_base_unit
   fee_base_units:"1000",destination_address:destination};
 const reservations=[{txid,output_index:"0",amount_satoshis:"10000",reserve_address:reserve}];
 const signed={
-  network_id:"btc-native",chain_id:"btc-mainnet-v10",signed:true,broadcast:false,txid:"b".repeat(64),
+  network_id:"btc-native",chain_id:"btc-mainnet-v10",signed:true,broadcast:false,fee_satoshis:1000,txid:"b".repeat(64),
   transaction:{id:"b".repeat(64),inputs:[{previous:{txid,index:0},public_key:"1".repeat(64),signature:"2".repeat(128)}],
     outputs:[{value:6000,address:destination,asset_id:"btc:native"},
       {value:3000,address:reserve,asset_id:"btc:native"}]}
