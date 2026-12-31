@@ -321,6 +321,12 @@ async function observeOneBatch() {
           updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
       });
     }
+    if(row.status==="confirmed" && row.block_hash===blockHash && Number(row.block_height)===height) {
+      await sql`UPDATE native_network_withdrawal_executions
+        SET confirmations=${confirmations},last_observed_at=now(),updated_at=now()
+        WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+      continue;
+    }
     await sql`UPDATE native_network_withdrawal_executions
       SET status='confirming',confirmations=${confirmations},block_hash=${blockHash},
           block_height=${height},last_observed_at=now(),updated_at=now()
