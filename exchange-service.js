@@ -437,6 +437,8 @@ export async function getNativeWithdrawalReadiness() {
   const signerToken = Bun.env.V31_NATIVE_RESERVE_SIGNER_TOKEN || "";
   let nodeIdentityVerified = false;
   let signerReady = false;
+  let signerSeedConfigured = false;
+  let reserveAddressConfigured = false;
   let nodeError = null;
   let signerError = null;
   if (nodeUrl && expectedChainId && /^[0-9a-f]{64}$/.test(expectedGenesis)) {
@@ -466,8 +468,12 @@ export async function getNativeWithdrawalReadiness() {
           });
           if (!signerResponse.ok) throw new Error("V31 signer readiness endpoint unavailable");
           const signer = await signerResponse.json();
+          signerSeedConfigured = signer.configured===true;
+          reserveAddressConfigured = signer.reserve_address_configured===true;
           signerReady = signer.ready===true && signer.key_matches_reserve===true;
-          if (!signerReady) signerError = "V31 signing seed is missing or does not control the configured reserve address";
+          if (!signerSeedConfigured) signerError = "V31_NATIVE_RESERVE_SIGNING_SEED_HEX is missing on the node";
+          else if (!reserveAddressConfigured) signerError = "V31_NATIVE_RESERVE_ADDRESS is missing on the node";
+          else if (!signerReady) signerError = "V31 signing seed does not control the configured official reserve address";
         } catch (error) {
           signerError = error?.message || "V31 signer readiness check failed";
         }
@@ -492,7 +498,7 @@ export async function getNativeWithdrawalReadiness() {
     assetEnabled:state.asset_enabled===true,
     reserveSnapshotFresh,
     spendableReserveUtxos:Number(state.spendable_reserve_utxos),
-    nodeIdentityVerified, signerReady,
+    nodeIdentityVerified, signerReady, signerSeedConfigured, reserveAddressConfigured,
     feeConfigured, workerEnabled, broadcastEnabled,
     nodeError, signerError, signerTokenConfigured:signerToken.length>=32
   };
