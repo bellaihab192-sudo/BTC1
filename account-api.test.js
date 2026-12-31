@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { handleAccountRequest, nativeDepositAddressListing, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
 
 describe("account API routing", () => {
@@ -76,5 +77,15 @@ describe("native BTC wallet account login proof", () => {
     const proof = await makeWalletProof();
     expect(await verifyWalletLoginProof({ ...proof, publicKeyHex: "zz" })).toBe(false);
     expect(await verifyWalletLoginProof({ ...proof, signatureHex: "00".repeat(64) })).toBe(false);
+  });
+});
+
+describe("canonical V31 wallet account network", () => {
+  test("uses btc-native for wallet login, wallet linking, and cross-chain source records", () => {
+    const source = readFileSync(new URL("./account-api.js", import.meta.url), "utf8");
+    expect(source).toContain('const NATIVE_NETWORK_ID = "btc-native"');
+    expect(source).not.toContain("btc-mainnet-v10");
+    expect(source).toContain("network_id=${NATIVE_NETWORK_ID}");
+    expect(source).toContain("source_network_id");
   });
 });
