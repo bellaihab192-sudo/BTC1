@@ -607,8 +607,8 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       status.textContent="تم إرسال المعاملة للتأكيد: "+hash;
       const receipt=await waitForBnbReceipt(hash);
       status.textContent="تم تأكيد المعاملة في الكتلة "+BigInt(receipt.blockNumber).toString()+". جارٍ تحديث PostgreSQL من رصيد الشبكة…";
-      await refreshBnbWalletBalances();
-      status.textContent="تم تأكيد التحويل وتحديث مرآة قاعدة البيانات. TX: "+hash;
+      const snapshotUpdated=await refreshBnbWalletBalances();
+      status.textContent="تم تأكيد التحويل على BNB Mainnet. "+(snapshotUpdated?"تم تحديث مرآة قاعدة البيانات.":"تعذر تحديث مرآة قاعدة البيانات تلقائياً؛ استخدم زر تحديث الأرصدة.")+" TX: "+hash;
     }catch(error){status.textContent="لم يكتمل التحويل: "+(error.message||error);}
     finally{button.disabled=!activeProvider||!activeAccount;}
   });
