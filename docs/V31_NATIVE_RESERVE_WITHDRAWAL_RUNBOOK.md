@@ -58,6 +58,7 @@ Bitcoin UTXOs, PSBTs, raw Bitcoin transactions, or external Bitcoin RPC.
 ### BTC1 worker service
 
 - `DATABASE_URL`
+- `NATIVE_NETWORK_WITHDRAWAL_FEE_SATS`: fixed V31-native transaction fee in satoshis, configured by the operator.
 - `BTC_V31_NODE_URL`: private URL of the deployed V31 node.
 - `BTC_V31_NODE_TOKEN`: node API token.
 - `BTC_V31_CHAIN_ID`: exact V31 `chain_id` returned by `/api/v1/network/identity`
