@@ -39,6 +39,10 @@ describe("BNB reverse deposit evidence verification",()=>{
   test("rejects an unsuccessful receipt",()=>{
     expect(()=>verifyBnbReverseDepositEvidence({...base,receipt:{...base.receipt,status:"0x0"}})).toThrow();
   });
+  test("rejects a malformed ERC-20 amount data word",()=>{
+    const receipt={...base.receipt,logs:[{...base.receipt.logs[0],data:"0x01"}]};
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
+  });
   test("rejects a malformed non-canonical ERC-20 sender topic",()=>{
     const receipt={...base.receipt,logs:[{...base.receipt.logs[0],topics:[transferTopic,"0x"+"1".repeat(64),topicAddress(custody)]}]};
     expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
