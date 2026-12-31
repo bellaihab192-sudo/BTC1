@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS native_network_withdrawal_executions (
          OR observed_txid IS NOT NULL)
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS native_network_withdrawal_expected_txid_unique
+  ON native_network_withdrawal_executions(expected_txid)
+  WHERE expected_txid IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS native_network_withdrawal_observed_txid_unique
+  ON native_network_withdrawal_executions(observed_txid)
+  WHERE observed_txid IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS native_network_withdrawal_jobs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   withdrawal_id uuid NOT NULL UNIQUE
@@ -159,7 +166,8 @@ BEGIN
           WHERE x.txid=s.txid AND x.output_index=s.output_index
             AND x.status IN ('reserved','signed','broadcast','spent','reorged')
        )
-     ORDER BY s.value_satoshis,s.txid,s.output_index
+     ORDER BY s.value_satoshis DESC,s.txid,s.output_index
+     LIMIT 100
      FOR UPDATE OF s SKIP LOCKED
   LOOP
     INSERT INTO native_network_withdrawal_utxo_reservations
