@@ -51,6 +51,9 @@ describe("Bitcoin Mainnet deposit address allocation", () => {
       expect(Number(first.derivationIndex)).not.toBe(Number(second.derivationIndex));
     } finally {
       await sql`DELETE FROM user_deposit_addresses WHERE user_id IN (${firstUser},${secondUser})`;
+      await sql`DELETE FROM ledger_postings
+        WHERE account_id IN (SELECT id FROM ledger_accounts WHERE owner_user_id IN (${firstUser},${secondUser}))`;
+      await sql`DELETE FROM ledger_accounts WHERE owner_user_id IN (${firstUser},${secondUser})`;
       await sql`DELETE FROM app_users WHERE id IN (${firstUser},${secondUser})`;
       if (previousXpub === undefined) delete Bun.env.BTC_MAINNET_DEPOSIT_XPUB;
       else Bun.env.BTC_MAINNET_DEPOSIT_XPUB = previousXpub;
