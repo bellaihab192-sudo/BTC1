@@ -15,7 +15,7 @@ const base={
     source_required_confirmations:15},
   asset:{chain_id:56,symbol:"USDT",token_address:token,decimals:18,verification_status:"verified"},
   receipt:{transactionHash:txHash,status:"0x1",blockNumber:"0x64",blockHash,logs:[{
-    address:token,topics:[transferTopic,topicAddress(sender),topicAddress(custody)],data:"0x"+"0".repeat(48)+"de0b6b3a7640000",logIndex:"0x2"
+    address:token,topics:[transferTopic,topicAddress(sender),topicAddress(custody)],data:"0x"+BigInt("1000000000000000000").toString(16).padStart(64,"0"),logIndex:"0x2"
   }]},
   transaction:{hash:txHash,from:sender,to:token,value:"0x0"},
   canonicalBlock:{number:"0x64",hash:blockHash},
