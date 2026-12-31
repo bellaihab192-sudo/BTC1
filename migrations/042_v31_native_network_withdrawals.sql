@@ -3,6 +3,11 @@
 -- PSBTs, raw Bitcoin transactions, or external reserve accounting are used.
 BEGIN;
 
+-- Keep request/approval disabled until the V31 signer key, node identity,
+-- reserve snapshot, and end-to-end integration checks are explicitly verified.
+UPDATE exchange_networks SET withdrawal_enabled=false WHERE id='btc-native';
+UPDATE exchange_assets SET withdrawal_enabled=false WHERE id='btc-native';
+
 CREATE TABLE IF NOT EXISTS native_network_withdrawal_utxo_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   withdrawal_id uuid NOT NULL REFERENCES multichain_withdrawal_requests(id) ON DELETE RESTRICT,
