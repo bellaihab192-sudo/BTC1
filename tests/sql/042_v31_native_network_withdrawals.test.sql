@@ -33,6 +33,13 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM exchange_assets
+     WHERE id='btc-native' AND withdrawal_enabled=false
+  ) THEN
+    RAISE EXCEPTION 'native BTC asset withdrawals must remain disabled until V31 signer and deployment verification';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM bitcoin_mainnet_unified_reserve_policy
      WHERE policy_key='official-btc-mainnet'
        AND native_network_id='btc-native'
