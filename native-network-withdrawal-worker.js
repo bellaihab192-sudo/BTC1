@@ -237,7 +237,7 @@ async function broadcastOne() {
 
 async function observeOneBatch() {
   const rows=await sql`
-    SELECT e.withdrawal_id::text,e.observed_txid,e.status
+    SELECT e.withdrawal_id::text,e.observed_txid,e.status,e.block_hash,e.block_height
       FROM native_network_withdrawal_executions e
      WHERE e.status IN ('broadcast','confirming','confirmed','reorged')
        AND e.observed_txid IS NOT NULL
@@ -273,10 +273,27 @@ async function observeOneBatch() {
       continue;
     }
     if(observation?.status==="pending") {
-      await sql`UPDATE native_network_withdrawal_executions
-        SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
-            last_observed_at=now(),updated_at=now()
-        WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+      if(row.status==="confirmed") {
+        await sql.begin(async tx=>{
+          await tx`UPDATE native_network_withdrawal_executions
+            SET status='reorged',confirmations=0,block_hash=NULL,block_height=NULL,
+                last_observed_at=now(),updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+          await tx`SELECT reverse_native_network_withdrawal_settlement(${row.withdrawal_id}::uuid)`;
+          await tx`UPDATE native_network_withdrawal_executions SET status='broadcast',
+            confirmations=0,last_observed_at=now(),updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+          await tx`UPDATE multichain_withdrawal_requests SET status='broadcast',
+            confirmed_at=NULL,updated_at=now() WHERE id=${row.withdrawal_id}::uuid`;
+          await tx`UPDATE native_network_withdrawal_utxo_reservations SET status='broadcast',
+            updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
+        });
+      } else {
+        await sql`UPDATE native_network_withdrawal_executions
+          SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
+              last_observed_at=now(),updated_at=now()
+          WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+      }
       continue;
     }
     if(observation?.status!=="confirmed" || observation.transaction?.id!==row.observed_txid) {
@@ -288,6 +305,22 @@ async function observeOneBatch() {
       throw new Error("V31 canonical transaction inclusion metadata is invalid");
     }
     const confirmations=head-height+1;
+    if(row.status==="confirmed" && (row.block_hash!==blockHash || Number(row.block_height)!==height)) {
+      await sql.begin(async tx=>{
+        await tx`UPDATE native_network_withdrawal_executions
+          SET status='reorged',confirmations=0,block_hash=NULL,block_height=NULL,
+              last_observed_at=now(),updated_at=now()
+          WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+        await tx`SELECT reverse_native_network_withdrawal_settlement(${row.withdrawal_id}::uuid)`;
+        await tx`UPDATE native_network_withdrawal_executions SET status='broadcast',
+          confirmations=0,last_observed_at=now(),updated_at=now()
+          WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+        await tx`UPDATE multichain_withdrawal_requests SET status='broadcast',
+          confirmed_at=NULL,updated_at=now() WHERE id=${row.withdrawal_id}::uuid`;
+        await tx`UPDATE native_network_withdrawal_utxo_reservations SET status='broadcast',
+          updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
+      });
+    }
     if(confirmations>=required) {
       await sql`SELECT settle_native_network_withdrawal(
         ${row.withdrawal_id}::uuid,${confirmations},${blockHash},${height})`;
