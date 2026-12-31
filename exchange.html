@@ -552,6 +552,7 @@ async function submitReverseBnbTx(){
  if(!id)throw new Error("اختر طلب تحويل أولاً.");
  const response=await fetch("/api/v1/exchange/bridge/reverse-orders/"+encodeURIComponent(id)+"/transaction",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({transactionHash,senderAddress})});
  const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر تسجيل TXID.");
+ currentReverseBnbOrder.sourceTxHash=transactionHash;
  $("reverseBtcOrderStatus").textContent="تم تسجيل TXID "+transactionHash+"؛ المراقب سيتحقق من إيصال BNB والكتلة والتأكيدات. لا يوجد تحرير BTC تلقائي.";
  await refreshReverseBnbOrders();
 }
