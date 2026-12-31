@@ -28,6 +28,8 @@ on:
       - "tests/sql/046_bnb_reverse_order_tx_hash_submission.test.sql"
       - "migrations/047_bnb_reverse_order_tx_submission_audit.sql"
       - "tests/sql/047_bnb_reverse_order_tx_submission_audit.test.sql"
+      - "migrations/048_bnb_reverse_order_observed_amount.sql"
+      - "tests/sql/048_bnb_reverse_order_observed_amount.test.sql"
       - "bnb-reverse-deposit-observer.js"
       - "bnb-reverse-deposit-observer-worker.js"
       - "bnb-reverse-deposit-observer.test.js"
@@ -154,3 +156,5 @@ jobs:
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/046_bnb_reverse_order_tx_hash_submission.test.sql
       - name: Verify reverse BNB transaction submission audit event
         run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/047_bnb_reverse_order_tx_submission_audit.test.sql
+      - name: Verify observed BNB source amount evidence
+        run: psql "postgresql://postgres:postgres@localhost:5432/btc_exchange" -v ON_ERROR_STOP=1 -f tests/sql/048_bnb_reverse_order_observed_amount.test.sql
