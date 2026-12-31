@@ -95,6 +95,14 @@ BEGIN
   IF w.network_id<>'btc-native' OR w.asset_id<>'btc-native' THEN
     RAISE EXCEPTION 'withdrawal must target the V31 native BTC network and asset';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM exchange_networks n
+    JOIN exchange_assets a ON a.id=n.native_asset_id
+    WHERE n.id='btc-native' AND a.id='btc-native'
+      AND n.withdrawal_enabled=true AND a.withdrawal_enabled=true
+  ) THEN
+    RAISE EXCEPTION 'V31 native withdrawals are disabled by network or asset policy';
+  END IF;
   IF w.status NOT IN ('requested','reviewing') THEN
     RAISE EXCEPTION 'native withdrawal is not awaiting approval';
   END IF;
