@@ -7,7 +7,7 @@ import { startNativeNetworkWithdrawalWorker } from "./native-network-withdrawal-
 import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, getNativeWithdrawalReadiness, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
-import { readAndStoreBnbWalletBalances } from "./bnb-wallet-balance.js";
+import { readAndStoreBnbWalletBalances, getBnbWalletBalanceDiagnosticCode } from "./bnb-wallet-balance.js";
 import { readBnbInfinityDeploymentStatus } from "./bnb-infinity-verification.js";
 import { advanceBnbBinPoolIndex, getBnbBinPoolIndexStatus, startBnbBinPoolIndexer } from "./bnb-bin-pool-indexer.js";
 import { readPancakeV2LiquidityStatus } from "./pancakeswap-v2-liquidity-verification.js";
@@ -470,16 +470,7 @@ Bun.serve({
             });
             return Response.json(snapshot,{headers:noStore});
           } catch (error) {
-            const message = String(error?.message || "");
-            const code =
-              /timeout|timed out|abort/i.test(message) ? "rpc_timeout" :
-              /HTTP \\d+/i.test(message) ? "rpc_http_error" :
-              /RPC unavailable|fetch failed|network error/i.test(message) ? "rpc_unavailable" :
-              /not BNB Smart Chain Mainnet|chain/i.test(message) ? "rpc_chain_mismatch" :
-              /DATABASE_URL|database|postgres/i.test(message) ? "database_unavailable" :
-              /RPC response|block number|block identity|contract has no deployed bytecode/i.test(message) ? "rpc_invalid_response" :
-              "balance_snapshot_failed";
-            console.error("BNB wallet balance snapshot failed", {
+            const code = getBnbWalletBalanceDiagnosticCode(error);\n            console.error("BNB wallet balance snapshot failed", {
               code,
               status: Number.isInteger(error?.status) ? error.status : 503
             });
