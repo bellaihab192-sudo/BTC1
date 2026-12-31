@@ -40,13 +40,23 @@ describe("configured PancakeSwap V2 Pair verification", () => {
     expect(status.pairContractVerified).toBe(true);
     expect(status.liquidityVerified).toBe(false);
   });
-  test("does not verify liquidity when actual balances differ from recorded reserves", async () => {
+  test("keeps liquidity verified when actual token balances exceed recorded reserves", async () => {
     const status = await readConfiguredPancakeV2Pair({
       rpcUrl: "https://rpc.example",
-      fetchImpl: mockRpc({ reserve0: 100n, reserve1: 200n, balance0: 101n, balance1: 200n })
+      fetchImpl: mockRpc({ reserve0: 100n, reserve1: 200n, balance0: 101n, balance1: 205n })
     });
     expect(status.pairContractVerified).toBe(true);
-    expect(status.balancesMatchReserves).toBe(false);
+    expect(status.balancesCoverReserves).toBe(true);
+    expect(status.liquidityVerified).toBe(true);
+    expect(status.tradingEnabled).toBe(false);
+  });
+  test("does not verify liquidity when either token balance is below its recorded reserve", async () => {
+    const status = await readConfiguredPancakeV2Pair({
+      rpcUrl: "https://rpc.example",
+      fetchImpl: mockRpc({ reserve0: 100n, reserve1: 200n, balance0: 99n, balance1: 205n })
+    });
+    expect(status.pairContractVerified).toBe(true);
+    expect(status.balancesCoverReserves).toBe(false);
     expect(status.liquidityVerified).toBe(false);
     expect(status.tradingEnabled).toBe(false);
   });
