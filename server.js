@@ -23,6 +23,12 @@ const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "")
 const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
+function constantTimeTextEqual(expected, supplied) {
+  if (!expected || expected.length < 32 || supplied.length !== expected.length) return false;
+  let diff = 0;
+  for (let i=0;i<expected.length;i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  return diff === 0;
+}
 
 const RESPONSIVE_CSS = `
   *,*::before,*::after{box-sizing:border-box}
@@ -655,7 +661,12 @@ Bun.serve({
           return Response.json(result,{status:201,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
-        if (url.pathname === "/api/v1/exchange/native-withdrawal/readiness" && req.method === "GET") { return Response.json(await getNativeWithdrawalReadiness(),{headers:noStore}); }
+        if (url.pathname === "/api/v1/exchange/native-withdrawal/readiness" && req.method === "GET") {
+          const expected = Bun.env.NATIVE_WITHDRAWAL_READINESS_TOKEN || "";
+          const supplied = req.headers.get("x-native-withdrawal-readiness-token") || "";
+          if (!constantTimeTextEqual(expected,supplied)) return Response.json({error:"operator authorization required"},{status:401,headers:noStore});
+          return Response.json(await getNativeWithdrawalReadiness(),{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
