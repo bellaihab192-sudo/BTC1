@@ -59,7 +59,7 @@ async function main() {
       }
     }
 
-    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND symbol IN ('BTC','BTCB','USDT','WBNB')`;
+    const assets=await sql`SELECT symbol,lower(token_address) AS token_address,decimals FROM bnb_mainnet_assets WHERE chain_id=56 AND verification_status='verified' AND symbol IN ('BTC','BTCB','USDT','WBNB')`;
     const byToken=new Map(assets.map(a=>[a.token_address,a]));
     const custodyTopic=topicAddress(CUSTODY);
     // Process a bounded number of blocks per pass to keep RPC load predictable.
@@ -70,6 +70,8 @@ async function main() {
       // Native BNB transfers are observed from full block transactions.
       for(const tx of b.transactions||[]) {
         if(tx && typeof tx==="object" && typeof tx.to==="string" && tx.to.toLowerCase()===CUSTODY) {
+          const receipt=await rpc("eth_getTransactionReceipt",[tx.hash]);
+          if(!receipt || String(receipt.status).toLowerCase()!=="0x1") continue;
           const value=hexBig(tx.value||"0x0","transaction value");
           if(value>0n) await sql`
             INSERT INTO bnb_reverse_deposit_observations
