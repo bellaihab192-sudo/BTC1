@@ -16,7 +16,7 @@ function pow10(decimals) {
   return 10n ** BigInt(decimals);
 }
 function parseUnits(value, decimals, label) {
-  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$/.test(value)) fail("invalid " + label);
+  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)) fail("invalid " + label);
   const [whole, fraction = ""] = value.split(".");
   if (fraction.length > decimals) fail(label + " exceeds asset precision");
   return BigInt(whole) * pow10(decimals) + BigInt((fraction + "0".repeat(decimals)).slice(0, decimals));
