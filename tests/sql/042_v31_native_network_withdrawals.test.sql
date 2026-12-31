@@ -58,10 +58,10 @@ BEGIN
     RAISE EXCEPTION 'reorged native reserve outpoints must remain reserved';
   END IF;
 
-  IF position('snapshot_block_height >= (s.output_height + 100)' IN
-       pg_get_functiondef('public.approve_native_network_withdrawal(uuid,uuid,text)'::regprocedure))=0
-     AND position('snapshot_block_height>=s.output_height+100' IN
-       replace(pg_get_functiondef('public.approve_native_network_withdrawal(uuid,uuid,text)'::regprocedure),' ',''))=0 THEN
+  IF position('snapshot_block_height>=s.output_height+100' IN
+       regexp_replace(pg_get_functiondef(
+         'public.approve_native_network_withdrawal(uuid,uuid,text)'::regprocedure),
+         '[[:space:]]','','g'))=0 THEN
     RAISE EXCEPTION 'withdrawal approval must exclude immature V31 coinbase reserve UTXOs';
   END IF;
 END;
