@@ -395,7 +395,7 @@ async function load(){$("lastPrice").textContent="لا توجد صفقات مو�
 try{const result=await read("/api/v1/exchange/markets");markets=result.markets||[];const select=$("marketSelect");select.replaceChildren();for(const market of markets){const option=document.createElement("option");option.value=market.id;option.textContent=market.base_symbol+"/"+market.quote_symbol;select.append(option);}selectedMarket=markets[0]?.id||"";select.disabled=!markets.length; if(markets[0])$("pair").textContent=markets[0].base_symbol+"/"+markets[0].quote_symbol;}catch{markets=[];selectedMarket="";}
 try{await read("/api/account/me");authenticated=true;}catch{authenticated=false;}
 try{const health=await read("/api/v1/exchange/health");orderEntryEnabled=health.orderEntryEnabled===true;}catch{orderEntryEnabled=false;}
-await loadNativeBtcAsset();await loadMarketCatalog();await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: جاهز لإرسال الأوامر":"إدخال الأوامر معطّل حتى اجتياز فحوصات الأمان والتسوية";updateForm();await loadBook();}
+await loadNativeBtcAsset();await loadMarketCatalog();await loadTradeTape();await loadOrderTracking();const ready=canTrade();$("engineStatus").textContent=ready?"محرك التداول: جاهز لإرسال الأوامر":"إدخال الأوامر معطّل حتى اجتياز فحوصات الأمان والتسوية";updateForm();await loadBook();if(authenticated){await loadReverseTargetAddresses();await refreshReverseBnbOrders();}}
 $("marketSelect").addEventListener("change",e=>{selectedMarket=e.target.value;updateForm();loadBook();});
 document.querySelectorAll("[data-side]").forEach(b=>b.addEventListener("click",()=>{setSide(b.dataset.side);updateForm();}));
 ["orderPrice","orderQuantity"].forEach(id=>$(id).addEventListener("input",()=>{$("orderTotal").value=(num($("orderPrice").value)*num($("orderQuantity").value)).toFixed(8);}));
@@ -557,8 +557,6 @@ $("submitReverseBnbTransaction").addEventListener("click",async()=>{
  try{await submitReverseBnbTx();}catch(error){$("reverseBtcOrderStatus").textContent="تعذر تسجيل المعاملة: "+error.message;}
  finally{button.disabled=!currentReverseBnbOrder||Boolean(currentReverseBnbOrder.sourceTxHash);}
 });
-loadReverseTargetAddresses();
-if(authenticated)refreshReverseBnbOrders();
 
 </script>
 
@@ -652,6 +650,25 @@ if(authenticated)refreshReverseBnbOrders();
     if(raw<=0n)throw new Error("الكمية يجب أن تكون أكبر من صفر.");
     return raw;
   }
+  window.__btcBnbReverseDepositSend=async({asset,amount,recipient,expectedTokenAddress})=>{
+    if(!activeProvider||!activeAccount)throw new Error("اربط محفظة BNB أولاً.");
+    if(String(await activeProvider.request({method:"eth_chainId"})).toLowerCase()!=="0x38")throw new Error("المحفظة ليست على BNB Mainnet (56).");
+    const symbol=String(asset||"").toUpperCase();
+    if(!["BNB","BTCB","USDT"].includes(symbol))throw new Error("الأصل غير مدعوم في مسار التحويل العكسي.");
+    if(!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("عنوان حفظ BNB غير صالح.");
+    const item=latestBnbSnapshot?.balances?.[symbol];
+    if(!item)throw new Error("حدّث أرصدة BNB بعد ربط المحفظة.");
+    if(symbol!=="BNB"){
+      if(!item.identityVerified||item.registryVerificationStatus!=="verified")throw new Error("عقد الرمز غير موثق على BNB Mainnet.");
+      if(String(item.tokenAddress||"").toLowerCase()!==String(expectedTokenAddress||"").toLowerCase())throw new Error("عنوان عقد الرمز في المحفظة لا يطابق سجل الطلب.");
+    }
+    const units=parseUnits(amount,item.decimals);
+    const tx=symbol==="BNB"
+      ? {from:activeAccount,to:recipient,value:"0x"+units.toString(16)}
+      : {from:activeAccount,to:item.tokenAddress,data:"0xa9059cbb"+recipient.slice(2).toLowerCase().padStart(64,"0")+units.toString(16).padStart(64,"0"),value:"0x0"};
+    const transactionHash=await activeProvider.request({method:"eth_sendTransaction",params:[tx]});
+    return {transactionHash,senderAddress:activeAccount};
+  };
   async function refreshBnbWalletBalances(){
     if(!activeProvider||!activeAccount)return;
     const panel=$bnb("bnbWalletBalances"),meta=$bnb("bnbWalletBalanceMeta");
