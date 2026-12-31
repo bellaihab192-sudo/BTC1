@@ -15,7 +15,8 @@ BEGIN
       ADD CONSTRAINT bnb_to_native_btc_observed_amount_evidence_guard
       CHECK (
         source_observed_amount_base_units IS NULL
-        OR source_observed_amount_base_units > 0
+        OR (source_observed_amount_base_units >= min_source_amount_base_units
+            AND source_observed_amount_base_units <= source_amount_base_units)
       );
   END IF;
 END;
