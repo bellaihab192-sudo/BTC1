@@ -59,6 +59,7 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
   let eventIndex;
   if (order.source_asset_symbol === "BNB") {
     if (normalizeHash(transaction.to) !== custody) fail("native BNB transfer recipient does not match custody address");
+    if (transaction.input && normalizeHash(transaction.input) !== "0x") fail("native BNB deposit must be a direct transfer without contract calldata");
     amount = parseHex(transaction.value, "native transfer value");
     eventIndex = 0;
   } else {
@@ -70,7 +71,9 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
     );
     if (matches.length !== 1) fail("expected exactly one matching ERC-20 Transfer event to custody");
     const log = matches[0];
-    const logSender = "0x" + String(log.topics[1] || "").slice(-40).toLowerCase();
+    const senderTopic = normalizeHash(log.topics[1]);
+    if (!/^0x0{24}[0-9a-f]{40}$/.test(senderTopic)) fail("ERC-20 Transfer sender topic is not canonically padded");
+    const logSender = "0x" + senderTopic.slice(-40);
     if (!isAddress(logSender) || (order.source_sender_address && logSender !== String(order.source_sender_address).toLowerCase())) fail("ERC-20 transfer sender does not match the submitted sender");
     amount = parseHex(log.data, "ERC-20 transfer amount");
     eventIndex = logIndexOf(log);
@@ -178,6 +181,7 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
       await tx`
         UPDATE bnb_to_native_btc_orders
            SET source_sender_address=${evidence.sender},source_event_index=${evidence.eventIndex},
+               source_observed_amount_base_units=${evidence.amountBaseUnits},
                source_block_number=${evidence.blockNumber},source_block_hash=${evidence.blockHash},
                source_confirmations=${evidence.confirmations},status=${nextStatus},updated_at=now()
          WHERE id=${order.id}
