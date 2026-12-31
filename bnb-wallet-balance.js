@@ -87,7 +87,8 @@ export async function readAndStoreBnbWalletBalances({
       throw Object.assign(new Error("BNB Mainnet RPC unavailable"),{status:503,diagnosticCode:/timeout|abort/i.test(String(error?.name||"")+" "+String(error?.message||""))?"rpc_timeout":"rpc_unavailable"});
     }
     if (!response?.ok) throw Object.assign(new Error("BNB Mainnet RPC returned an unsuccessful HTTP status"),{status:503,diagnosticCode:"rpc_http_error"});
-    let payload;\n    try { payload=await response.json(); } catch { throw Object.assign(new Error("invalid BNB Mainnet RPC JSON response"),{status:503,diagnosticCode:"rpc_invalid_response"}); }
+    let payload;
+    try { payload=await response.json(); } catch { throw Object.assign(new Error("invalid BNB Mainnet RPC JSON response"),{status:503,diagnosticCode:"rpc_invalid_response"}); }
     if (payload?.id!==id || payload?.error || !Object.hasOwn(payload || {},"result")) {
       throw Object.assign(new Error("invalid BNB Mainnet RPC response"),{status:503,diagnosticCode:"rpc_invalid_response"});
     }
