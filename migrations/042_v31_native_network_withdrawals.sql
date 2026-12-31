@@ -123,6 +123,9 @@ BEGIN
     RAISE EXCEPTION 'native withdrawal amount or fee is outside the V31 monetary range';
   END IF;
   required_sats := w.amount_base_units+w.fee_base_units;
+  IF required_sats>2100000000000000 THEN
+    RAISE EXCEPTION 'native withdrawal amount plus fee exceeds the V31 monetary range';
+  END IF;
 
   SELECT * INTO reserve
     FROM native_network_reserve_addresses
