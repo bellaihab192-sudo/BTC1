@@ -7,6 +7,7 @@ const nodeUrl = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
 const nodeToken = Bun.env.BTC_V31_NODE_TOKEN || "";
 const signerToken = Bun.env.V31_NATIVE_RESERVE_SIGNER_TOKEN || "";
 const chainId = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
+const genesisHash = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
 const reserveAddress = (Bun.env.V31_NATIVE_RESERVE_ADDRESS || "").trim();
 const workerId = (Bun.env.NATIVE_NETWORK_WITHDRAWAL_WORKER_ID ||
   `v31-native-withdrawal-${Bun.env.RAILWAY_REPLICA_ID || "replica"}`).slice(0,128);
@@ -16,12 +17,14 @@ const LOOP_DELAY_MS = 3000;
 let sql;
 let running = false;
 let stopped = false;
+let identityCheckedAt = 0;
 
 function requiredConfiguration() {
-  if (!databaseUrl || !nodeUrl || !nodeToken || !signerToken || !chainId || !reserveAddress) {
-    throw new Error("DATABASE_URL, BTC_V31_NODE_URL, BTC_V31_NODE_TOKEN, V31_NATIVE_RESERVE_SIGNER_TOKEN, BTC_V31_CHAIN_ID and V31_NATIVE_RESERVE_ADDRESS are required");
+  if (!databaseUrl || !nodeUrl || !nodeToken || !signerToken || !chainId || !genesisHash || !reserveAddress) {
+    throw new Error("DATABASE_URL, BTC_V31_NODE_URL, BTC_V31_NODE_TOKEN, V31_NATIVE_RESERVE_SIGNER_TOKEN, BTC_V31_CHAIN_ID, BTC_V31_GENESIS_HASH and V31_NATIVE_RESERVE_ADDRESS are required");
   }
   if (!/^https?:\/\//i.test(nodeUrl)) throw new Error("BTC_V31_NODE_URL must be an HTTP(S) V31 service URL");
+  if (!/^[0-9a-f]{64}$/.test(genesisHash)) throw new Error("BTC_V31_GENESIS_HASH must be the exact V31 genesis hash");
   if (!/^btc[0-9a-f]{64}$/.test(reserveAddress)) throw new Error("V31_NATIVE_RESERVE_ADDRESS is invalid");
   if (signerToken.length < 32) throw new Error("V31_NATIVE_RESERVE_SIGNER_TOKEN must contain at least 32 characters");
 }
@@ -103,6 +106,22 @@ async function nodeRequest(path,{method="GET",body,signer=false}={}) {
     error.status=response.status; error.data=data; throw error;
   }
   return data;
+}
+
+async function ensureV31Identity() {
+  if(Date.now()-identityCheckedAt<60_000) return;
+  const identity=await nodeRequest("/api/v1/network/identity");
+  if(identity?.chain_id!==chainId || identity?.asset_id!=="btc:native" ||
+     identity?.symbol!=="BTC" || String(identity?.genesis_hash||"").toLowerCase()!==genesisHash ||
+     identity?.network_status!=="mainnet_active") {
+    throw new Error("configured V31 node identity is not the active official Bitcoin Mainnet");
+  }
+  const status=await nodeRequest("/api/v1/node/status");
+  if(status?.network_id!==chainId || String(status?.genesis_hash||"").toLowerCase()!==genesisHash ||
+     !Number.isSafeInteger(Number(status?.height)) || !/^[0-9a-f]{64}$/.test(String(status?.tip_hash||""))) {
+    throw new Error("V31 node status does not match the configured chain identity");
+  }
+  identityCheckedAt=Date.now();
 }
 
 async function retryJob(table,job,errorCode) {
@@ -354,6 +373,7 @@ export function startNativeNetworkWithdrawalWorker() {
   const loop=async()=>{
     if(stopped) return;
     try {
+      await ensureV31Identity();
       const signed=await signOne();
       const broadcast=broadcastEnabled?await broadcastOne():false;
       await observeOneBatch();
