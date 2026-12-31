@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { startNativeNetworkWithdrawalWorker } from "./native-network-withdrawal-worker.js";
-import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, getNativeWithdrawalReadiness, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readAndStoreBnbWalletBalances } from "./bnb-wallet-balance.js";
@@ -655,6 +655,7 @@ Bun.serve({
           return Response.json(result,{status:201,headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/health" && req.method === "GET") { return Response.json(await getExchangeHealth(),{headers:noStore}); }
+        if (url.pathname === "/api/v1/exchange/native-withdrawal/readiness" && req.method === "GET") { return Response.json(await getNativeWithdrawalReadiness(),{headers:noStore}); }
         if (url.pathname === "/api/v1/exchange/deposit-addresses" && req.method === "POST") {
           const auth = await authenticateAccountRequest(req);
           if (auth.error) return fail(auth.error,auth.status);
