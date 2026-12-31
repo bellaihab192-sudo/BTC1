@@ -321,16 +321,15 @@ async function observeOneBatch() {
           updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
       });
     }
+    await sql`UPDATE native_network_withdrawal_executions
+      SET status='confirming',confirmations=${confirmations},block_hash=${blockHash},
+          block_height=${height},last_observed_at=now(),updated_at=now()
+      WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+    await sql`UPDATE multichain_withdrawal_requests SET status='confirming',
+      updated_at=now() WHERE id=${row.withdrawal_id}::uuid`;
     if(confirmations>=required) {
       await sql`SELECT settle_native_network_withdrawal(
         ${row.withdrawal_id}::uuid,${confirmations},${blockHash},${height})`;
-    } else {
-      await sql`UPDATE native_network_withdrawal_executions
-        SET status='confirming',confirmations=${confirmations},block_hash=${blockHash},
-            block_height=${height},last_observed_at=now(),updated_at=now()
-        WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
-      await sql`UPDATE multichain_withdrawal_requests SET status='confirming',
-        updated_at=now() WHERE id=${row.withdrawal_id}::uuid`;
     }
   }
   return rows.length;
