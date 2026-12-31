@@ -538,15 +538,25 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
           $bnb("bnbTransferAsset").value=symbol;
           $bnb("bnbTransferAmount").value=amount;
           const swapInput=$bnb("pancakeSwapInput");
+          const swapOutput=$bnb("pancakeSwapOutput");
           const swapAmount=$bnb("pancakeSwapAmount");
           if(swapInput&&swapAmount&&[...swapInput.options].some(option=>option.value===symbol)){
             swapInput.value=symbol;
+            if(swapOutput?.value===symbol){
+              const alternative=[...swapOutput.options].find(option=>option.value!==symbol);
+              if(alternative)swapOutput.value=alternative.value;
+            }
             swapAmount.value=amount;
           }
           const grossInput=$bnb("grossChainInputToken");
+          const grossOutput=$bnb("grossChainOutputToken");
           const grossAmount=$bnb("grossChainAmount");
           if(grossInput&&grossAmount&&[...grossInput.options].some(option=>option.value===symbol)){
             grossInput.value=symbol;
+            if(grossOutput?.value===symbol){
+              const alternative=[...grossOutput.options].find(option=>option.value!==symbol);
+              if(alternative)grossOutput.value=alternative.value;
+            }
             grossAmount.value=amount;
           }
           const gasNote=symbol==="BNB"?" اترك كمية كافية لرسوم الغاز، ويمكنك تعديل المبلغ قبل التوقيع.":" يمكنك تعديل الكمية قبل التوقيع.";
@@ -594,6 +604,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
       if(symbol!=="BNB"&&(!asset.identityVerified||asset.registryVerificationStatus!=="verified"))throw new Error("عقد هذا الرمز لم يحصل على اعتماد مستقل في سجل BNB Mainnet؛ تم إيقاف التحويل لحماية أموالك.");
       const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
+      if(amount>BigInt(asset.onChainRaw))throw new Error("الكمية المطلوبة أكبر من الرصيد المرصود على BNB Mainnet.");
       let tx;
       if(symbol==="BNB"){
         tx={from:activeAccount,to:recipient,value:"0x"+amount.toString(16)};
@@ -602,7 +613,17 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         const amountWord=amount.toString(16).padStart(64,"0");
         tx={from:activeAccount,to:asset.tokenAddress,data:"0xa9059cbb"+addressWord+amountWord,value:"0x0"};
       }
-      status.textContent="يرجى مراجعة تفاصيل التحويل وتوقيعه في محفظتك…";
+      status.textContent="جارٍ فحص الغاز ورصيد BNB اللازم قبل طلب التوقيع…";
+      const [gasHex,gasPriceHex,nativeBalanceHex]=await Promise.all([
+        activeProvider.request({method:"eth_estimateGas",params:[tx]}),
+        activeProvider.request({method:"eth_gasPrice"}),
+        activeProvider.request({method:"eth_getBalance",params:[activeAccount,"latest"]})
+      ]);
+      const gasCost=BigInt(gasHex)*BigInt(gasPriceHex);
+      const gasReserve=(gasCost*120n)/100n;
+      const requiredNative=gasReserve+(symbol==="BNB"?amount:0n);
+      if(BigInt(nativeBalanceHex)<requiredNative)throw new Error("رصيد BNB غير كافٍ لتغطية المبلغ ورسوم الغاز التقديرية مع هامش أمان 20%. قلّل الكمية ثم أعد المحاولة.");
+      status.textContent="اجتاز فحص الرصيد والغاز. راجع تفاصيل التحويل ووقّعه في محفظتك…";
       const hash=await activeProvider.request({method:"eth_sendTransaction",params:[tx]});
       status.textContent="تم إرسال المعاملة للتأكيد: "+hash;
       const receipt=await waitForBnbReceipt(hash);
