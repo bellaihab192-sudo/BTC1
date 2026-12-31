@@ -472,6 +472,8 @@ export async function createUserNativeNetworkWithdrawal({userId,destinationAddre
   if(!/^(?:0|[1-9][0-9]*)$/.test(feeText))
     throw Object.assign(new Error("V31 native withdrawal fee policy is not configured; request not created"),{status:503});
   const feeSats=BigInt(feeText);
+  if(amountSats+feeSats>2100000000000000n)
+    throw Object.assign(new Error("amount plus fee exceeds the V31 native BTC monetary range"),{status:400});
   const client=db();
   return client.begin(async tx=>{
     const policy=await tx`
