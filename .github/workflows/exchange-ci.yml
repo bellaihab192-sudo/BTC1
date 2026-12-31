@@ -24,6 +24,8 @@ on:
       - "tests/sql/044_bnb_to_native_btc_order_evidence.test.sql"
       - "migrations/045_bnb_to_native_btc_order_guard.sql"
       - "tests/sql/045_bnb_to_native_btc_order_guard.test.sql"
+      - "migrations/046_bnb_reverse_order_tx_hash_submission.sql"
+      - "tests/sql/046_bnb_reverse_order_tx_hash_submission.test.sql"
       - "bnb-wallet-balance.js"
       - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
