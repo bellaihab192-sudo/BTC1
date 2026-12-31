@@ -4,6 +4,8 @@ import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const NATIVE_NETWORK_ID = "btc-native";
+const LEGACY_WALLET_NETWORK_ID = "btc-mainnet-v10";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const EXPECTED_BNB_PAYOUT_ASSETS = Object.freeze({
@@ -223,8 +225,9 @@ export async function handleAccountRequest(req) {
           SELECT u.id, u.email, u.created_at
             FROM native_btc_deposit_addresses a
             JOIN app_users u ON u.id=a.user_id
-           WHERE a.network_id='btc-mainnet-v10' AND a.address=${address}
+           WHERE a.network_id IN (${NATIVE_NETWORK_ID}, ${LEGACY_WALLET_NETWORK_ID}) AND a.address=${address}
              AND a.status='active' AND u.status='active'
+           ORDER BY CASE WHEN a.network_id=${NATIVE_NETWORK_ID} THEN 0 ELSE 1 END
            LIMIT 1
         `;
         if (!links[0]) {
@@ -242,7 +245,7 @@ export async function handleAccountRequest(req) {
           `;
           await tx`
             INSERT INTO native_btc_deposit_addresses (user_id, network_id, address, status)
-            VALUES (${userId}, 'btc-mainnet-v10', ${address}, 'active')
+            VALUES (${userId}, ${NATIVE_NETWORK_ID}, ${address}, 'active')
           `;
           links = created;
         }
@@ -297,7 +300,7 @@ export async function handleAccountRequest(req) {
         if (!challenges[0]) return { error: "wallet link challenge expired or already used", status: 409 };
         const existing = await tx`
           SELECT user_id FROM native_btc_deposit_addresses
-           WHERE network_id='btc-mainnet-v10' AND address=${address} FOR UPDATE
+           WHERE network_id=${NATIVE_NETWORK_ID} AND address=${address} FOR UPDATE
         `;
         if (existing[0] && existing[0].user_id !== user.id) {
           return { error: "هذه المحفظة مرتبطة بحساب آخر.", status: 409 };
@@ -305,7 +308,7 @@ export async function handleAccountRequest(req) {
         if (!existing[0]) {
           await tx`
             INSERT INTO native_btc_deposit_addresses(user_id,network_id,address)
-            VALUES (${user.id},'btc-mainnet-v10',${address})
+            VALUES (${user.id},${NATIVE_NETWORK_ID},${address})
           `;
         }
         await tx`UPDATE wallet_auth_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
@@ -371,14 +374,14 @@ export async function handleAccountRequest(req) {
         if (!existing[0]) {
           await tx`
             INSERT INTO native_btc_deposit_addresses(user_id, network_id, address)
-            VALUES (${user.id}, 'btc-mainnet-v10', ${address})
+            VALUES (${user.id}, ${NATIVE_NETWORK_ID}, ${address})
           `;
         }
         await tx`
           UPDATE native_btc_deposit_address_challenges SET used_at = now()
            WHERE id = ${challenges[0].id}
         `;
-        return { registered: true, address, networkId: "btc-mainnet-v10", custody: "non_custodial" };
+        return { registered: true, address, networkId: NATIVE_NETWORK_ID, custody: "non_custodial" };
       });
       if (result.error) return json({ error: result.error }, result.status);
       return json(result, 201);
@@ -403,7 +406,7 @@ export async function handleAccountRequest(req) {
       const [addressRows, assetRows] = await Promise.all([
         client`SELECT address FROM native_btc_deposit_addresses
           WHERE user_id=${user.id} AND address=${sourceAddress}
-            AND network_id='btc-mainnet-v10' AND status='active' LIMIT 1`,
+            AND network_id=${NATIVE_NETWORK_ID} AND status='active' LIMIT 1`,
         client`SELECT symbol,token_address,decimals,payout_mode,verification_status,verification_block,
                  inventory_verification_status,inventory_verified_at,inventory_verified_block,
                  inventory_holder_address,verified_inventory_base_units::text AS verified_inventory_base_units
@@ -434,7 +437,7 @@ export async function handleAccountRequest(req) {
              target_chain_id,bnb_recipient,quote_amount_out,min_amount_out,
              quote_block_number,quote_valid_until,quote_route,status)
           VALUES
-            (${user.id},'btc-mainnet-v10',${sourceAddress},'btc-native',
+            (${user.id},${NATIVE_NETWORK_ID},${sourceAddress},'btc-native',
              ${sourceAmountSats},6,${receiveAsset},56,${recipient},
              ${quote.destination.amountBaseUnits},${quote.destination.amountBaseUnits},
              ${quoteBlock},now()+interval '5 minutes',${tx.json({
