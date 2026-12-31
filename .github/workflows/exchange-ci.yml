@@ -22,6 +22,8 @@ on:
       - "migrations/041_v31_internal_reserve_authority.sql"
       - "migrations/044_bnb_to_native_btc_order_evidence.sql"
       - "tests/sql/044_bnb_to_native_btc_order_evidence.test.sql"
+      - "migrations/045_bnb_to_native_btc_order_guard.sql"
+      - "tests/sql/045_bnb_to_native_btc_order_guard.test.sql"
       - "bnb-wallet-balance.js"
       - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
