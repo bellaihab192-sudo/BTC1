@@ -43,28 +43,9 @@ BEGIN
 END;
 $internal_reserve_policy$;
 
-CREATE OR REPLACE VIEW bitcoin_mainnet_unified_reserve_reconciliation AS
-SELECT
-  p.policy_key,
-  p.accounting_mode,
-  nr.network_id AS native_network_id,
-  nr.address AS native_reserve_wallet,
-  NULL::uuid AS external_reserve_address_id,
-  NULL::text AS external_bitcoin_reserve_address,
-  nr.verified_balance_satoshis AS internal_mirror_satoshis,
-  NULL::numeric(78,0) AS external_authoritative_satoshis,
-  0::bigint AS external_verified_utxo_count,
-  CASE
-    WHEN nr.verification_status <> 'verified'
-      OR nr.verified_balance_satoshis IS NULL THEN 'internal_snapshot_unverified'
-    ELSE 'internal_authoritative'
-  END AS reconciliation_status,
-  FALSE AS balances_may_be_added,
-  'V31 btc-native official reserve is authoritative for internal BTC liquidity; external Bitcoin Core UTXOs are excluded and never added.'::text
-    AS accounting_rule,
-  p.native_network_id AS bitcoin_mainnet_network_id
-FROM bitcoin_mainnet_unified_reserve_policy p
-JOIN native_network_reserve_addresses nr ON nr.id = p.native_reserve_address_id
-WHERE p.policy_key = 'official-btc-mainnet';
+-- Migration 034 creates the reconciliation view once. Keep this migration
+-- focused on policy alignment; replacing the view on every boot can trigger
+-- PostgreSQL 42P16 because CREATE OR REPLACE cannot change a view column typmod.
+
 
 COMMIT;
