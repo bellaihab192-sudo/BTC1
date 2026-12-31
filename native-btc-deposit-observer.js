@@ -1,11 +1,14 @@
 import postgres from "postgres";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
-const NODE_URL = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
-const NODE_TOKEN = Bun.env.BTC_NODE_TOKEN || "";
-const NETWORK_ID = "btc-mainnet-v10";
+// Never fall back to the retired generic node service. The V31 endpoint and
+// its exact chain identity must be configured explicitly by the deployment.
+const NODE_URL = (Bun.env.BTC_V31_NODE_URL || "").trim().replace(/\/$/, "");
+const NODE_TOKEN = Bun.env.BTC_V31_NODE_TOKEN || "";
+const NETWORK_ID = "btc-native"; // PostgreSQL registry ID, not the node's chain_id.
+const EXPECTED_CHAIN_ID = (Bun.env.BTC_V31_CHAIN_ID || "").trim();
 const ASSET_ID = "btc:native";
-const GENESIS_HASH = "bfb41a155050972de714a51ed3a8a2ebbad169b374692da894b2238aefc3fe31";
+const GENESIS_HASH = (Bun.env.BTC_V31_GENESIS_HASH || "").trim().toLowerCase();
 const POLL_MS = 15000;
 const MAX_ORDERS_PER_TICK = 250;
 
@@ -28,6 +31,21 @@ async function nodeGet(path) {
   return response.json();
 }
 
+function assertV31NodeConfiguration() {
+  if (!NODE_URL) throw new Error("BTC_V31_NODE_URL must explicitly identify the deployed V31 node");
+  let endpoint;
+  try { endpoint = new URL(NODE_URL); } catch { throw new Error("BTC_V31_NODE_URL is invalid"); }
+  if (!["http:", "https:"].includes(endpoint.protocol) || !endpoint.hostname) {
+    throw new Error("BTC_V31_NODE_URL must be an HTTP(S) V31 endpoint");
+  }
+  if (!EXPECTED_CHAIN_ID || !/^[A-Za-z0-9:_-]{3,128}$/.test(EXPECTED_CHAIN_ID)) {
+    throw new Error("BTC_V31_CHAIN_ID must exactly match the deployed V31 node chain_id");
+  }
+  if (!/^[0-9a-f]{64}$/.test(GENESIS_HASH)) {
+    throw new Error("BTC_V31_GENESIS_HASH must match the deployed V31 genesis_hash");
+  }
+}
+
 function validTxid(value) { return typeof value === "string" && /^[0-9a-f]{64}$/.test(value); }
 function safeInt(value, label) {
   const n = Number(value);
@@ -38,9 +56,10 @@ function safeInt(value, label) {
 // Read-only scanner for the project's own native BTC Mainnet. It never scans
 // Bitcoin Core Mainnet and never signs, broadcasts, credits balances or pays out.
 export async function syncNativeBtcDepositsOnce() {
+  assertV31NodeConfiguration();
   const client = db();
   const identity = await nodeGet("/api/v1/network/identity");
-  if (!identity || identity.chain_id !== NETWORK_ID || identity.asset_id !== ASSET_ID ||
+  if (!identity || identity.chain_id !== EXPECTED_CHAIN_ID || identity.asset_id !== ASSET_ID ||
       identity.symbol !== "BTC" || String(identity.genesis_hash || "").toLowerCase() !== GENESIS_HASH ||
       identity.network_status !== "mainnet_active") {
     throw new Error("native node identity/genesis/readiness is not verified for native BTC Mainnet");
@@ -57,7 +76,7 @@ export async function syncNativeBtcDepositsOnce() {
   );
   const tip = await nodeGet("/api/v1/node/status");
   const tipHeight = safeInt(tip?.height, "native node tip height");
-  if (tip?.network_id !== NETWORK_ID || !tip?.tip_hash) throw new Error("native node canonical tip is unavailable");
+  if (tip?.network_id !== EXPECTED_CHAIN_ID || !tip?.tip_hash) throw new Error("native node canonical tip is unavailable");
 
   let detected = 0;
   let confirmed = 0;
@@ -102,7 +121,7 @@ export async function syncNativeBtcDepositsOnce() {
     const address = order.source_deposit_address;
     if (!/^btc[0-9a-f]{64}$/.test(address || "")) continue;
     const history = await nodeGet("/api/v1/wallet/history?address=" + encodeURIComponent(address));
-    if (!history || history.network_id !== NETWORK_ID || history.address !== address || !Array.isArray(history.transactions)) continue;
+    if (!history || history.network_id !== EXPECTED_CHAIN_ID || history.address !== address || !Array.isArray(history.transactions)) continue;
 
     for (const item of history.transactions) {
       if (!validTxid(item.txid)) continue;
@@ -166,7 +185,7 @@ export async function syncNativeBtcDepositsOnce() {
       break;
     }
   }
-  return { networkId: NETWORK_ID, scannedOrders: orders.length, detected, confirmed, reorged, tipHeight };
+  return { networkId: NETWORK_ID, chainId: EXPECTED_CHAIN_ID, scannedOrders: orders.length, detected, confirmed, reorged, tipHeight };
 }
 
 export function startNativeBtcDepositObserverSync() {
