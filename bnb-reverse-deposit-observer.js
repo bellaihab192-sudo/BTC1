@@ -2,7 +2,6 @@ import postgres from "postgres";
 
 const CHAIN_ID = "0x38";
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const POLL_MS = 15000;
 let sqlClient;
 let running = false;
@@ -23,6 +22,14 @@ function logIndexOf(log) {
   const n = Number(parseHex(log.logIndex, "log index"));
   if (!Number.isSafeInteger(n) || n < 0) fail("invalid BNB transfer log index");
   return n;
+}
+
+/** Return the audited status sequence required before applying fresh chain evidence. */
+export function bnbReverseDepositTransitionSteps(currentStatus, nextStatus, blockChanged = false) {
+  const allowed = new Set(["awaiting_source_deposit","source_detected","source_confirmed","reorged"]);
+  if (!allowed.has(currentStatus) || !["source_detected","source_confirmed"].includes(nextStatus)) return [];
+  const needsReorg = blockChanged || (currentStatus === "source_confirmed" && nextStatus === "source_detected");
+  return needsReorg && currentStatus !== "reorged" ? ["reorged", nextStatus] : [nextStatus];
 }
 
 /**
@@ -174,25 +181,32 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
     }
     const nextStatus = evidence.final ? "source_confirmed" : "source_detected";
     await db.begin(async tx => {
-      const [locked] = await tx`SELECT id,status,source_tx_hash FROM bnb_to_native_btc_orders WHERE id=${order.id} FOR UPDATE`;
+      const [locked] = await tx`SELECT id,status,source_tx_hash,source_block_hash FROM bnb_to_native_btc_orders WHERE id=${order.id} FOR UPDATE`;
       if (!locked || locked.source_tx_hash?.toLowerCase() !== evidence.transactionHash) return;
-      if (!["awaiting_source_deposit","source_detected","source_confirmed","reorged"].includes(locked.status)) return;
-      if (order.source_block_hash && order.source_block_hash.toLowerCase() !== evidence.blockHash &&
-          ["source_detected","source_confirmed"].includes(locked.status)) {
-        await tx`
-          UPDATE bnb_to_native_btc_orders
-             SET status='reorged',source_confirmations=0,updated_at=now()
-           WHERE id=${order.id}
-        `;
+      const steps = bnbReverseDepositTransitionSteps(
+        locked.status,
+        nextStatus,
+        Boolean(locked.source_block_hash && locked.source_block_hash.toLowerCase() !== evidence.blockHash)
+      );
+      if (!steps.length) return;
+      for (const status of steps) {
+        if (status === "reorged") {
+          await tx`
+            UPDATE bnb_to_native_btc_orders
+               SET status='reorged',source_confirmations=0,updated_at=now()
+             WHERE id=${order.id}
+          `;
+        } else {
+          await tx`
+            UPDATE bnb_to_native_btc_orders
+               SET source_sender_address=${evidence.sender},source_event_index=${evidence.eventIndex},
+                   source_observed_amount_base_units=${evidence.amountBaseUnits},
+                   source_block_number=${evidence.blockNumber},source_block_hash=${evidence.blockHash},
+                   source_confirmations=${evidence.confirmations},status=${status},updated_at=now()
+             WHERE id=${order.id}
+          `;
+        }
       }
-      await tx`
-        UPDATE bnb_to_native_btc_orders
-           SET source_sender_address=${evidence.sender},source_event_index=${evidence.eventIndex},
-               source_observed_amount_base_units=${evidence.amountBaseUnits},
-               source_block_number=${evidence.blockNumber},source_block_hash=${evidence.blockHash},
-               source_confirmations=${evidence.confirmations},status=${nextStatus},updated_at=now()
-         WHERE id=${order.id}
-      `;
     });
     if (evidence.final) confirmed++; else detected++;
   }
