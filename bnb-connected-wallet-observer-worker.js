@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertVerifiedAssetCatalogue, chunkValues, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertVerifiedAssetCatalogue, chunkValues, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -62,9 +62,8 @@ async function main() {
 
     let state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
     if (!state) {
-      const start = BigInt(START_BLOCK);
-      if (start < 1n) throw new Error("BNB_OBSERVER_START_BLOCK must be at least 1 so the worker can verify the preceding checkpoint");
-      const checkpoint = start - 1n;
+      const currentHead = await rpc("eth_blockNumber", []);
+      const checkpoint = initialCheckpoint(START_BLOCK, currentHead);
       const block = await rpc("eth_getBlockByNumber", [hex(checkpoint), false]);
       if (!block?.hash) throw new Error("BNB observer checkpoint block is unavailable");
       await sql`INSERT INTO bnb_wallet_observer_state(chain_id,last_block,last_block_hash)
