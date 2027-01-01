@@ -59,3 +59,11 @@ export function chunkValues(values, size = 100) {
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
   return chunks;
 }
+
+export function isSuccessfulCanonicalReceipt(receipt, txHash, blockHash, blockNumber) {
+  if (!receipt || receipt.status === undefined || receipt.status === null) return false;
+  if (BigInt(receipt.status) !== 1n) return false;
+  return normalizeHash(receipt.transactionHash) === normalizeHash(txHash) &&
+    normalizeHash(receipt.blockHash) === normalizeHash(blockHash) &&
+    BigInt(receipt.blockNumber) === BigInt(blockNumber);
+}
