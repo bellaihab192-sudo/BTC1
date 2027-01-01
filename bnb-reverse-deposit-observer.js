@@ -190,7 +190,7 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
     }
     const nextStatus = evidence.final ? "source_confirmed" : "source_detected";
     await db.begin(async tx => {
-      const [locked] = await tx`SELECT id,status,source_tx_hash FROM bnb_to_native_btc_orders WHERE id=${order.id} FOR UPDATE`;
+      const [locked] = await tx`SELECT id,status,source_tx_hash,source_block_hash FROM bnb_to_native_btc_orders WHERE id=${order.id} FOR UPDATE`;
       if (!locked || locked.source_tx_hash?.toLowerCase() !== evidence.transactionHash) return;
       if (!["awaiting_source_deposit","source_detected","source_confirmed","reorged"].includes(locked.status)) return;
       const steps = bnbReverseDepositTransitionSteps(
