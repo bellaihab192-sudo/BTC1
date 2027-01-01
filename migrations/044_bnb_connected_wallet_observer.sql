@@ -4,7 +4,9 @@ CREATE TABLE IF NOT EXISTS bnb_wallet_observer_state (
   chain_id integer PRIMARY KEY CHECK (chain_id = 56),
   last_block bigint NOT NULL CHECK (last_block >= 0),
   last_block_hash text NOT NULL CHECK (last_block_hash ~ '^0x[0-9a-f]{64}$'),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  lease_owner text,
+  lease_until timestamptz
 );
 CREATE TABLE IF NOT EXISTS bnb_wallet_observations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
