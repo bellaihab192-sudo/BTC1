@@ -158,11 +158,15 @@ export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOu
   const path = route.tokenPath.map((item, index) => address(item, "route token " + index));
   if (path[0] !== input || path[1] !== output) fail("quoted route does not match selected token pair");
   const asset = liquidity.assets.find(item => address(item.address, "snapshot asset") === input);
-  const quote = asset?.pairs?.find(item => address(item.quoteToken, "quote token") === output);
+  // The production verifier emits a flat pairs array, not nested assets[].pairs.
+  const quote = liquidity.pairs?.find(item =>
+    item.asset === (input === btc ? "BTC" : "BTCB") &&
+    address(item.quoteToken, "quote token") === output
+  );
   if (!asset || asset.contractCodePresent !== true || !quote ||
+      !/^0x[0-9a-f]{40}$/i.test(quote.pair || "") ||
       quote.pairContractVerified !== true || quote.liquidityVerified !== true ||
       quote.reservesPositive !== true || quote.balancesCoverReserves !== true ||
-      !/^0x[0-9a-f]{40}$/i.test(quote.pair || "") ||
       Number(quote.blockNumber) !== Number(liquidity.blockNumber) ||
       BigInt(quote.reserveAssetRaw || "0") <= 0n || BigInt(quote.reserveQuoteRaw || "0") <= 0n) {
     fail("the exact BTC/BTCB pair has no verified two-sided PancakeSwap liquidity");
