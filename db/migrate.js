@@ -65,6 +65,7 @@ try {
     new URL("../migrations/042_v31_native_network_withdrawals.sql", import.meta.url),
     new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
     new URL("../migrations/044_bnb_connected_wallet_observer.sql", import.meta.url),
+    new URL("../migrations/045_bnb_wallet_link_challenges.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -132,6 +133,7 @@ try {
       to_regclass('public.bnb_wallet_balance_snapshots') IS NOT NULL AS bnb_wallet_balance_snapshots,
       to_regclass('public.bnb_wallet_observer_state') IS NOT NULL AS bnb_wallet_observer_state,
       to_regclass('public.bnb_wallet_observations') IS NOT NULL AS bnb_wallet_observations,
+      to_regclass('public.bnb_wallet_link_challenges') IS NOT NULL AS bnb_wallet_link_challenges,
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
