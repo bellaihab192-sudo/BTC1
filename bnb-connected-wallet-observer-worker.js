@@ -14,7 +14,7 @@ async function main() {
   if (!RPC_URL || !DATABASE_URL) throw new Error("BNB_MAINNET_RPC_URL and DATABASE_URL are required");
   if (!/^https:\/\//i.test(RPC_URL)) throw new Error("HTTPS BNB Mainnet RPC is required");
   if (!Number.isInteger(REQUIRED_CONFIRMATIONS) || REQUIRED_CONFIRMATIONS < 1 || REQUIRED_CONFIRMATIONS > 1000) throw new Error("Invalid BNB_DEPOSIT_CONFIRMATIONS");
-  if (!START_BLOCK || !/^\d+$/.test(START_BLOCK)) throw new Error("Set BNB_OBSERVER_START_BLOCK explicitly after reviewing the desired scan range");
+  if (!START_BLOCK || (START_BLOCK !== "latest" && !/^\d+$/.test(START_BLOCK))) throw new Error("Set BNB_OBSERVER_START_BLOCK to latest or an explicitly reviewed block number");
 
   const endpoint = new URL(RPC_URL);
   let rpcId = 0;
