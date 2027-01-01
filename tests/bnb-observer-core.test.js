@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -17,6 +17,12 @@ describe("BNB observer core", () => {
     expect(() => assertVerifiedAssetCatalogue(assets.slice(1))).toThrow();
     expect(() => assertVerifiedAssetCatalogue([...assets, assets[0]])).toThrow();
     expect(() => assertVerifiedAssetCatalogue(assets.map((a,i)=>i===3?{...a,decimals:19}:a))).toThrow();
+  });
+  test("decodes standard ABI dynamic strings and bytes32 symbols", () => {
+    const dynamic = "0x" + word(32) + word(3) + "425443".padEnd(64, "0");
+    expect(decodeAbiText(dynamic)).toBe("BTC");
+    expect(decodeAbiText("0x" + "425443".padEnd(64, "0"))).toBe("BTC");
+    expect(() => decodeAbiText("0x12")).toThrow();
   });
   test("chunks recipient topics within bounded RPC request sizes", () => {
     expect(chunkValues([1,2,3,4,5],2)).toEqual([[1,2],[3,4],[5]]);
