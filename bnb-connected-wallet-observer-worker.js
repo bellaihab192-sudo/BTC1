@@ -64,10 +64,10 @@ async function main() {
   }
 
   try {
-    const assets = await sql`SELECT symbol, lower(token_address) AS address, decimals
+    const assets = await sql`SELECT symbol, lower(token_address) AS address, decimals, verification_status
       FROM bnb_mainnet_assets
       WHERE chain_id=56 AND payout_mode='erc20'
-        AND verification_status IN ('verified','pending')
+        AND verification_status='verified'
         AND symbol IN ('BTC','BTCB','USDT','WBNB')
       ORDER BY symbol`;
     assertVerifiedAssetCatalogue(assets);
