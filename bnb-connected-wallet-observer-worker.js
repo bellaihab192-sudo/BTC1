@@ -1,7 +1,7 @@
 import postgres from "postgres";
-import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
-const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
+const RPC_ENDPOINTS = bnbRpcEndpointList(Bun.env.BNB_MAINNET_RPC_URL, Bun.env.BNB_MAINNET_LOGS_RPC_URL);
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const ENABLED = Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true";
 const REQUIRED_CONFIRMATIONS = Number(Bun.env.BNB_DEPOSIT_CONFIRMATIONS || 15);
@@ -11,18 +11,17 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   if (!ENABLED) throw new Error("BNB_CONNECTED_WALLET_OBSERVER_ENABLED=true is required");
-  if (!RPC_URL || !DATABASE_URL) throw new Error("BNB_MAINNET_RPC_URL and DATABASE_URL are required");
-  if (!/^https:\/\//i.test(RPC_URL)) throw new Error("HTTPS BNB Mainnet RPC is required");
+  if (!RPC_ENDPOINTS.length || !DATABASE_URL) throw new Error("BNB_MAINNET_RPC_URL (and optional BNB_MAINNET_LOGS_RPC_URL) plus DATABASE_URL are required");
   if (!Number.isInteger(REQUIRED_CONFIRMATIONS) || REQUIRED_CONFIRMATIONS < 1 || REQUIRED_CONFIRMATIONS > 1000) throw new Error("Invalid BNB_DEPOSIT_CONFIRMATIONS");
   if (!START_BLOCK || (START_BLOCK !== "latest" && !/^\d+$/.test(START_BLOCK))) throw new Error("Set BNB_OBSERVER_START_BLOCK to latest or an explicitly reviewed block number");
 
-  const endpoint = new URL(RPC_URL);
+  let activeEndpointIndex = 0;
   let rpcId = 0;
   async function rpc(method, params) {
     const requestBody = JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params });
     let retryAttempt = 0;
     for (;;) {
-      const response = await fetch(endpoint, {
+      const response = await fetch(RPC_ENDPOINTS[activeEndpointIndex], {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: requestBody,
@@ -32,6 +31,28 @@ async function main() {
         const body = await response.json();
         if (body.error || body.result === undefined) throw new Error("BNB RPC " + method + " failed: " + (body.error?.message || "missing result"));
         return body.result;
+      }
+
+      // A forbidden/unauthorized primary endpoint is usually a credential or
+      // provider-policy failure, not a transient outage. Try the separately
+      // configured fallback only after proving that it is BNB Mainnet.
+      if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
+        const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
+        const probe = await fetch(fallback, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "eth_chainId", params: [] }),
+          signal: AbortSignal.timeout(15000)
+        });
+        if (!probe.ok) throw new Error("Configured BNB fallback RPC rejected chain verification (HTTP " + probe.status + ")");
+        const probeBody = await probe.json();
+        if (probeBody.error || String(probeBody.result || "").toLowerCase() !== "0x38") {
+          throw new Error("Configured BNB fallback RPC is not BNB Mainnet (chain ID 56)");
+        }
+        activeEndpointIndex += 1;
+        console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+        await response.body?.cancel().catch(() => {});
+        continue;
       }
 
       // Provider throttling and temporary upstream failures must not terminate
