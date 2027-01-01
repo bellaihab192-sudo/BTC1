@@ -156,3 +156,20 @@ export function initialCheckpoint(startBlock, headBlock) {
   if (start < 1n) throw new Error("BNB observer start block must be at least 1");
   return start - 1n;
 }
+
+
+export function bnbRpcEndpointList(primary, fallback) {
+  const endpoints = [...new Set([primary, fallback]
+    .map(value => String(value || "").trim())
+    .filter(Boolean))];
+  for (const endpoint of endpoints) {
+    let parsed;
+    try { parsed = new URL(endpoint); } catch { throw new Error("Invalid BNB RPC endpoint URL"); }
+    if (parsed.protocol !== "https:") throw new Error("BNB RPC endpoints must use HTTPS");
+  }
+  return endpoints;
+}
+
+export function shouldFailoverBnbRpc(status) {
+  return Number(status) === 401 || Number(status) === 403;
+}
