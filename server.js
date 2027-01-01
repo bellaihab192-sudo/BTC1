@@ -24,25 +24,6 @@ const MAINNET_OBSERVER_TOKEN = Bun.env.MAINNET_OBSERVER_TOKEN || "";
 const MINING_ADMIN_TOKEN = Bun.env.MINING_ADMIN_TOKEN || "";
 const noStore = {"cache-control":"no-store"};
 
-// Railway Free currently cannot provision a fifth service. Until a dedicated
-// observer service can be provisioned, run the read-only BNB observer as a
-// supervised child of the existing web service. The DB lease still guarantees
-// a single active scanner across replicas; no signing or ledger credit occurs.
-if (Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true") {
-  (async function superviseBnbConnectedWalletObserver() {
-    while (true) {
-      const child = Bun.spawn(
-        ["bun", "run", "bnb-connected-wallet-observer-worker.js"],
-        { stdout: "inherit", stderr: "inherit" }
-      );
-      const exitCode = await child.exited;
-      console.error("BNB connected-wallet observer exited; restarting safely", exitCode);
-      await Bun.sleep(5000);
-    }
-  })().catch(error => {
-    console.error("BNB observer supervisor failed:", error?.message || String(error));
-  });
-}
 function constantTimeTextEqual(expected, supplied) {
   if (!expected || expected.length < 32 || supplied.length !== expected.length) return false;
   let diff = 0;
