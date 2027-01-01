@@ -130,6 +130,8 @@ try {
       to_regclass('public.wallet_auth_challenges') IS NOT NULL AS wallet_auth_challenges,
       to_regclass('public.bnb_mainnet_assets') IS NOT NULL AS bnb_mainnet_assets,
       to_regclass('public.bnb_wallet_balance_snapshots') IS NOT NULL AS bnb_wallet_balance_snapshots,
+      to_regclass('public.bnb_wallet_observer_state') IS NOT NULL AS bnb_wallet_observer_state,
+      to_regclass('public.bnb_wallet_observations') IS NOT NULL AS bnb_wallet_observations,
       to_regclass('public.cross_chain_deposit_orders') IS NOT NULL AS cross_chain_deposit_orders,
       to_regclass('public.cross_chain_settlement_jobs') IS NOT NULL AS cross_chain_settlement_jobs,
       to_regclass('public.cross_chain_deposit_events') IS NOT NULL AS cross_chain_deposit_events,
