@@ -25,7 +25,7 @@ export function decodeAbiText(value) {
   const data = value.slice(2);
   if (data.length === 64) {
     return data.match(/.{2}/g).map(byte => String.fromCharCode(parseInt(byte, 16)))
-      .join("").replace(/\\0+$/, "");
+      .join("").replace(/\0+$/, "");
   }
   if (data.length < 128) throw new Error("Invalid ABI dynamic string response");
   const offset = Number(BigInt("0x" + data.slice(0, 64))) * 2;
