@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, confirmationsAt, decodeTransferLog, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, chunkValues, confirmationsAt, decodeTransferLog, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
 const hash = "0x" + "a".repeat(64);
 
 describe("BNB observer core", () => {
+  test("chunks recipient topics within bounded RPC request sizes", () => {
+    expect(chunkValues([1,2,3,4,5],2)).toEqual([[1,2],[3,4],[5]]);
+    expect(chunkValues([],100)).toEqual([]);
+    expect(() => chunkValues([1],0)).toThrow();
+  });
   test("encodes block numbers without losing precision", () => {
     expect(toHexBlock(56n)).toBe("0x38");
     expect(() => toHexBlock(-1n)).toThrow();
