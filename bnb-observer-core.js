@@ -122,6 +122,35 @@ export function assertVerifiedAssetCatalogue(assets) {
 }
 
 
+export function assertBnbAssetCatalogueIdentity(assets) {
+  const expected = {
+    BTC: { address: "0x5542ba9116f2888615be7be1f082d712896ef047", decimals: 18 },
+    BTCB: { address: "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c", decimals: 18 },
+    USDT: { address: "0x55d398326f99059ff775485246999027b3197955", decimals: 18 },
+    WBNB: { address: "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", decimals: 18 }
+  };
+  if (!Array.isArray(assets) || assets.length !== Object.keys(expected).length) {
+    throw new Error("BNB Mainnet ERC-20 catalogue must contain exactly BTC, BTCB, USDT and WBNB");
+  }
+  const seen = new Set();
+  for (const asset of assets) {
+    const symbol = String(asset.symbol || "");
+    const rule = expected[symbol];
+    if (!rule || seen.has(symbol)) throw new Error("Unexpected or duplicate BNB asset: " + symbol);
+    seen.add(symbol);
+    if (!["pending", "verified"].includes(String(asset.verification_status || ""))) {
+      throw new Error("BNB asset has an unsupported verification state: " + symbol);
+    }
+    if (normalizeAddress(asset.address) !== rule.address || Number(asset.decimals) !== rule.decimals) {
+      throw new Error("BNB asset catalogue identity mismatch: " + symbol);
+    }
+  }
+  if (seen.size !== Object.keys(expected).length) {
+    throw new Error("BNB Mainnet ERC-20 catalogue is incomplete");
+  }
+  return true;
+}
+
 export function initialCheckpoint(startBlock, headBlock) {
   const start = startBlock === "latest" ? BigInt(headBlock) : BigInt(startBlock);
   if (start < 1n) throw new Error("BNB observer start block must be at least 1");
