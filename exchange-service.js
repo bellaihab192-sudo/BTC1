@@ -831,3 +831,18 @@ export async function listUserExchangeTrades(userId, limit = 50) {
   `;
 }
 
+
+
+export async function listUserBnbWalletObservations(userId, limit = 50) {
+  if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
+  const client = db();
+  return client`
+    SELECT id::text, asset_symbol AS asset, tx_hash, event_index::text,
+      block_number::text, block_hash, from_address, to_address,
+      amount_base_units::text, confirmations, status, first_seen_at, updated_at
+    FROM bnb_wallet_observations
+    WHERE user_id=${userId}
+    ORDER BY block_number DESC, event_index DESC
+    LIMIT ${safeHistoryLimit(limit)}
+  `;
+}
