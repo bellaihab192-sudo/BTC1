@@ -101,46 +101,88 @@ describe("PancakeSwap V2 addLiquidityETH encoding", () => {
 });
 
 
-describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
+describe("PancakeSwap V2 verified BTC market pair execution guards", () => {
   const BTCB = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
+  const USDT = "0x55d398326f99059fF775485246999027B3197955";
   const verifiedPair = {
-    quoteAsset: "BTCB", quoteToken: BTCB, pair: "0x2222222222222222222222222222222222222222",
-    pairContractVerified: true, liquidityVerified: true, reservesPositive: true,
-    balancesCoverReserves: true, reserveAssetRaw: "1000", reserveQuoteRaw: "2000",
-    blockNumber: 12345
+    asset: "BTC", quoteAsset: "BTCB", quoteToken: BTCB,
+    pair: "0x2222222222222222222222222222222222222222",
+    pairContractVerified: true, quoteTokenContractPresent: true,
+    liquidityVerified: true, reservesPositive: true, balancesCoverReserves: true,
+    reserveAssetRaw: "1000", reserveQuoteRaw: "2000", blockNumber: 12345
+  };
+  const verifiedWbnbPair = {
+    ...verifiedPair, quoteAsset: "WBNB", quoteToken: WBNB,
+    pair: "0x3333333333333333333333333333333333333333"
+  };
+  const verifiedUsdtPair = {
+    ...verifiedPair, quoteAsset: "USDT", quoteToken: USDT,
+    pair: "0x4444444444444444444444444444444444444444"
+  };
+  const verifiedBtcbUsdtPair = {
+    ...verifiedPair, asset: "BTCB", quoteAsset: "USDT", quoteToken: USDT,
+    pair: "0x5555555555555555555555555555555555555555"
+  };
+  const verifiedBtcbWbnbPair = {
+    ...verifiedPair, asset: "BTCB", quoteAsset: "WBNB", quoteToken: WBNB,
+    pair: "0x6666666666666666666666666666666666666666"
   };
   const snapshot = {
     chainId: 56, blockNumber: 12345, blockHash: "0x" + "a".repeat(64),
-    assets: [{ symbol: "BTC", address: BTC, contractCodePresent: true, pairs: [verifiedPair] }]
+    assets: [
+      { symbol: "BTC", address: BTC, contractCodePresent: true },
+      { symbol: "BTCB", address: BTCB, contractCodePresent: true }
+    ],
+    pairs: [verifiedPair, verifiedWbnbPair, verifiedUsdtPair, verifiedBtcbUsdtPair, verifiedBtcbWbnbPair]
   };
   const args = {
     route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
-    tokenIn: BTC, tokenOut: BTCB, btcToken: BTC, btcbToken: BTCB
+    tokenIn: BTC, tokenOut: BTCB
   };
 
-  test("accepts the exact nested verifier snapshot for BTC/BTCB", () => {
+  test("accepts the exact BTC/BTCB pair from the flat verifier snapshot", () => {
     expect(assertPancakeV2PairTradable(args)).toBe(verifiedPair);
   });
 
-  test("rejects absent, empty, one-sided, mismatched and stale pair evidence", () => {
+  test("accepts other allowlisted official BTC market pairs and either swap direction", () => {
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTC, WBNB] }, tokenOut: WBNB
+    })).toBe(verifiedWbnbPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [WBNB, BTC] }, tokenIn: WBNB, tokenOut: BTC
+    })).toBe(verifiedWbnbPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTC, USDT] }, tokenOut: USDT
+    })).toBe(verifiedUsdtPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, USDT] }, tokenIn: BTCB, tokenOut: USDT
+    })).toBe(verifiedBtcbUsdtPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, WBNB] }, tokenIn: BTCB, tokenOut: WBNB
+    })).toBe(verifiedBtcbWbnbPair);
+  });
+
+  test("rejects absent, empty, one-sided, unverified-token and stale pair evidence", () => {
     for (const patch of [
       { liquidityVerified: false }, { reservesPositive: false },
       { balancesCoverReserves: false }, { pairContractVerified: false },
-      { reserveAssetRaw: "0" }, { blockNumber: 12344 }
+      { quoteTokenContractPresent: false }, { reserveAssetRaw: "0" },
+      { blockNumber: 12344 }
     ]) {
       expect(() => assertPancakeV2PairTradable({
-        ...args, liquidity: { ...snapshot, assets: [{ ...snapshot.assets[0], pairs: [{ ...verifiedPair, ...patch }] }] }
-      })).toThrow("two-sided");
+        ...args, liquidity: { ...snapshot, pairs: [{ ...verifiedPair, ...patch }] }
+      })).toThrow("verified two-sided");
     }
   });
 
-  test("rejects wrong chain, unsupported token pair, route mismatch and indirect paths", () => {
+  test("rejects wrong chain, unknown pairs, route mismatch and indirect paths", () => {
     expect(() => assertPancakeV2PairTradable({
       ...args, liquidity: { ...snapshot, chainId: 1 }
     })).toThrow("BNB Mainnet");
     expect(() => assertPancakeV2PairTradable({
-      ...args, tokenOut: WBNB
-    })).toThrow("exact BTC/BTCB");
+      ...args, tokenOut: "0x9999999999999999999999999999999999999999",
+      route: { tokenPath: [BTC, "0x9999999999999999999999999999999999999999"] }
+    })).toThrow("verified two-sided");
     expect(() => assertPancakeV2PairTradable({
       ...args, route: { tokenPath: [BTCB, BTC] }
     })).toThrow("route does not match");
@@ -165,7 +207,6 @@ describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
     })).toThrow("end in WBNB");
   });
 });
-
 
 describe("PancakeSwap V2 remove-liquidity encoding", () => {
   test("encodes removeLiquidityETH for the exact BTC token, LP amount, minima and wallet", () => {
