@@ -44,9 +44,11 @@ async function main() {
     let state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
     if (!state) {
       const start = BigInt(START_BLOCK);
-      const block = await rpc("eth_getBlockByNumber",[hex(start),false]);
-      if (!block?.hash) throw new Error("Configured start block is unavailable");
-      await sql`INSERT INTO bnb_wallet_observer_state(chain_id,last_block,last_block_hash) VALUES(56,${start.toString()},${normalizeHash(block.hash)}) ON CONFLICT(chain_id) DO NOTHING`;
+      if (start < 1n) throw new Error("BNB_OBSERVER_START_BLOCK must be at least 1 so the worker can verify the preceding checkpoint");
+      const checkpoint = start - 1n;
+      const block = await rpc("eth_getBlockByNumber",[hex(checkpoint),false]);
+      if (!block?.hash) throw new Error("BNB observer checkpoint block is unavailable");
+      await sql`INSERT INTO bnb_wallet_observer_state(chain_id,last_block,last_block_hash) VALUES(56,${checkpoint.toString()},${normalizeHash(block.hash)}) ON CONFLICT(chain_id) DO NOTHING`;
       state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
     }
     console.log("BNB connected-wallet observer started in read-only mode; no ledger credits or signing.");
