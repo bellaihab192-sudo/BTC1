@@ -110,9 +110,11 @@ async function main() {
       }
       const addresses = [...byAddress.keys()];
       const target = head > 0n ? head - 1n : 0n;
-      const next = cursor + 1n;
 
-      if (next <= target) {
+      // Drain the available block backlog in one pass; one block per poll would
+      // fall behind BNB Mainnet when the poll interval exceeds block time.
+      while (cursor + 1n <= target) {
+        const next = cursor + 1n;
         await renewLease();
         const block = await rpc("eth_getBlockByNumber", [hex(next), true]);
         if (!block?.hash) throw new Error("BNB block unavailable at " + next);
@@ -169,6 +171,7 @@ async function main() {
           WHERE chain_id=56 AND lease_owner=${workerId} RETURNING chain_id`;
         if (!changed.length) throw new Error("BNB observer lease lost while advancing scan cursor");
         state = { last_block: next.toString(), last_block_hash: normalizeHash(block.hash) };
+        cursor = next;
       }
 
       await renewLease();
