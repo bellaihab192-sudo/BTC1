@@ -71,7 +71,9 @@ async function main() {
     const head = hexBig(await rpc("eth_blockNumber", []), "head");
     const stateRows = await sql`SELECT next_block::text FROM bnb_reverse_observer_state WHERE chain_id=56`;
     let next;
+    let bootstrapped = false;
     if (!stateRows.length) {
+      bootstrapped = true;
       // Default to the current head. Historical backfill requires an explicit start block.
       next = START_BLOCK !== undefined ? BigInt(START_BLOCK) : head;
       if (next < 0n || next > head) throw new Error("Start block must be <= current BNB head");
@@ -82,7 +84,7 @@ async function main() {
     }
 
     // Reconcile the latest persisted canonical block before advancing the cursor.
-    if (next > 0n) {
+    if (next > 0n && !bootstrapped) {
       const last = next - 1n;
       const saved = await sql`
         SELECT block_number::text, block_hash
@@ -134,7 +136,7 @@ async function main() {
 
     while (next <= head && processed < 20) {
       const block = await blockAt(next);
-      if (next > 0n) {
+      if (next > 0n && (processed > 0 || !bootstrapped)) {
         const parentRows = await sql`
           SELECT block_hash FROM bnb_reverse_observer_blocks
           WHERE chain_id=56 AND block_number=${(next - 1n).toString()}
