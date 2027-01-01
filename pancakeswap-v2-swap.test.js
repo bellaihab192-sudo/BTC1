@@ -104,14 +104,16 @@ describe("PancakeSwap V2 addLiquidityETH encoding", () => {
 describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
   const BTCB = "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
   const verifiedPair = {
-    quoteAsset: "BTCB", quoteToken: BTCB, pair: "0x2222222222222222222222222222222222222222",
+    asset: "BTC", quoteAsset: "BTCB", quoteToken: BTCB,
+    pair: "0x2222222222222222222222222222222222222222",
     pairContractVerified: true, liquidityVerified: true, reservesPositive: true,
     balancesCoverReserves: true, reserveAssetRaw: "1000", reserveQuoteRaw: "2000",
     blockNumber: 12345
   };
   const snapshot = {
     chainId: 56, blockNumber: 12345, blockHash: "0x" + "a".repeat(64),
-    assets: [{ symbol: "BTC", address: BTC, contractCodePresent: true, pairs: [verifiedPair] }]
+    assets: [{ symbol: "BTC", address: BTC, contractCodePresent: true }],
+    pairs: [verifiedPair]
   };
   const args = {
     route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
@@ -129,7 +131,7 @@ describe("PancakeSwap V2 direct-pair BNB execution guards", () => {
       { reserveAssetRaw: "0" }, { blockNumber: 12344 }
     ]) {
       expect(() => assertPancakeV2PairTradable({
-        ...args, liquidity: { ...snapshot, assets: [{ ...snapshot.assets[0], pairs: [{ ...verifiedPair, ...patch }] }] }
+        ...args, liquidity: { ...snapshot, pairs: [{ ...verifiedPair, ...patch }] }
       })).toThrow("two-sided");
     }
   });
