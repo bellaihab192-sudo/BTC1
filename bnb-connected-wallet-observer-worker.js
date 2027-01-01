@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_ENDPOINTS = bnbRpcEndpointList(Bun.env.BNB_MAINNET_RPC_URL, Bun.env.BNB_MAINNET_LOGS_RPC_URL);
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -38,17 +38,7 @@ async function main() {
       // configured fallback only after proving that it is BNB Mainnet.
       if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
         const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-        const probe = await fetch(fallback, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "eth_chainId", params: [] }),
-          signal: AbortSignal.timeout(15000)
-        });
-        if (!probe.ok) throw new Error("Configured BNB fallback RPC rejected chain verification (HTTP " + probe.status + ")");
-        const probeBody = await probe.json();
-        if (probeBody.error || String(probeBody.result || "").toLowerCase() !== "0x38") {
-          throw new Error("Configured BNB fallback RPC is not BNB Mainnet (chain ID 56)");
-        }
+        await verifyBnbRpcChainId(fallback);
         activeEndpointIndex += 1;
         console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
         await response.body?.cancel().catch(() => {});
