@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertVerifiedAssetCatalogue, chunkValues, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertVerifiedAssetCatalogue, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -46,7 +46,8 @@ async function main() {
   try {
     const assets = await sql`SELECT symbol, lower(token_address) AS address, decimals
       FROM bnb_mainnet_assets
-      WHERE chain_id=56 AND payout_mode='erc20' AND verification_status='verified'
+      WHERE chain_id=56 AND payout_mode='erc20'
+        AND verification_status IN ('verified','pending')
         AND symbol IN ('BTC','BTCB','USDT','WBNB')
       ORDER BY symbol`;
     assertVerifiedAssetCatalogue(assets);
@@ -54,9 +55,15 @@ async function main() {
       normalizeAddress(asset.address);
       const code = await rpc("eth_getCode", [asset.address, "latest"]);
       if (!code || code === "0x" || code === "0x0") throw new Error("Verified BNB asset has no contract code: " + asset.symbol);
-      const decimalsData = await rpc("eth_call", [{ to: asset.address, data: "0x313ce567" }, "latest"]);
+      const [symbolData, decimalsData] = await Promise.all([
+        rpc("eth_call", [{ to: asset.address, data: "0x95d89b41" }, "latest"]),
+        rpc("eth_call", [{ to: asset.address, data: "0x313ce567" }, "latest"])
+      ]);
+      if (decodeAbiText(symbolData) !== asset.symbol) {
+        throw new Error("On-chain token symbol does not match BNB asset catalogue: " + asset.symbol);
+      }
       if (BigInt(decimalsData) !== BigInt(asset.decimals)) {
-        throw new Error("On-chain decimals do not match verified BNB asset catalogue: " + asset.symbol);
+        throw new Error("On-chain decimals do not match BNB asset catalogue: " + asset.symbol);
       }
     }
 
@@ -79,6 +86,10 @@ async function main() {
         RETURNING chain_id`;
       if (!lease.length) { await sleep(POLL_MS); continue; }
 
+      // Refresh the persisted cursor after acquiring the lease. Another replica
+      // may have advanced it while this worker was waiting for the lease.
+      state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56 AND lease_owner=${workerId}`)[0];
+      if (!state) throw new Error("BNB observer lease lost before cursor refresh");
       const head = BigInt(await rpc("eth_blockNumber", []));
       let cursor = BigInt(state.last_block);
       const canonical = await rpc("eth_getBlockByNumber", [hex(cursor), false]);
@@ -142,6 +153,7 @@ async function main() {
         }
 
         if (addresses.length) {
+          const receiptCache = new Map();
           for (const asset of assets) {
             for (const recipientChunk of chunkValues(addresses, 100)) {
               await renewLease();
@@ -155,6 +167,17 @@ async function main() {
                 if (!decoded) continue;
                 if (BigInt(decoded.blockNumber) !== next || decoded.blockHash !== normalizeHash(block.hash)) {
                   throw new Error("BNB RPC returned a transfer log inconsistent with its requested canonical block");
+                }
+                let receipt = receiptCache.get(decoded.txHash);
+                if (!receiptCache.has(decoded.txHash)) {
+                  await renewLease();
+                  receipt = await rpc("eth_getTransactionReceipt", [decoded.txHash]);
+                  receiptCache.set(decoded.txHash, receipt);
+                }
+                if (!receipt) throw new Error("BNB RPC omitted ERC-20 transaction receipt");
+                if (BigInt(receipt.status ?? "0x0") !== 1n) continue;
+                if (!isSuccessfulCanonicalReceipt(receipt, decoded.txHash, block.hash, next)) {
+                  throw new Error("BNB ERC-20 receipt does not match its canonical transaction and block");
                 }
                 await renewLease();
                 await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
