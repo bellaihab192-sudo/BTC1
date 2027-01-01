@@ -74,6 +74,7 @@ WHERE NOT EXISTS (
 \ir ../migrations/041_v31_internal_reserve_authority.sql
 \ir ../migrations/042_v31_native_network_withdrawals.sql
 \ir ../migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+\ir ../migrations/044_bnb_connected_wallet_observer.sql
 
 DO $$
 BEGIN
@@ -121,6 +122,8 @@ BEGIN
      OR to_regprocedure('public.claim_native_network_withdrawal_broadcast_job(text,integer)') IS NULL
      OR to_regclass('public.trusted_assets') IS NULL
      OR to_regclass('public.bnb_wallet_balance_snapshots') IS NULL
+     OR to_regclass('public.bnb_wallet_observer_state') IS NULL
+     OR to_regclass('public.bnb_wallet_observations') IS NULL
      OR to_regprocedure('public.ensure_trusted_asset_accounts_for_user()') IS NULL
      OR to_regprocedure('public.ensure_user_accounts_for_trusted_asset()') IS NULL
      OR to_regclass('public.bitcoin_mainnet_withdrawal_broadcast_jobs') IS NULL
