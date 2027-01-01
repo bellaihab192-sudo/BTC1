@@ -124,6 +124,7 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div class="notice" style="margin:10px 0">PancakeSwap V2 Router على BNB Mainnet: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code> · Chain ID: 56. هذا هو Router المستخدم في مسارات التبديل والإيداع في هذه الصفحة.</div>
   <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
   <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
+  <div id="bnbObserverStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px">جارٍ فحص مراقب الإيداعات المباشرة على BNB Mainnet…</div>
   <button type="button" class="tab" id="linkBnbWalletToAccount" disabled>إثبات ملكية عنوان BNB وربطه بحسابي</button>
   <div id="bnbWalletLinkStatus" class="muted" role="status" aria-live="polite">يتطلب تسجيل الدخول إلى حسابك. سيطلب توقيع رسالة مجانية، وليس معاملة على الشبكة.</div>
   <div id="bnbWalletBalances" style="margin-top:14px">
@@ -438,6 +439,21 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
   const status = document.getElementById("bnbWalletStatus");
   const linkButton = document.getElementById("linkBnbWalletToAccount");
   const linkStatus = document.getElementById("bnbWalletLinkStatus");
+  const observerStatus = document.getElementById("bnbObserverStatus");
+  async function loadBnbObserverStatus() {
+    try {
+      const response = await fetch("/api/v1/exchange/bnb/observer-status",{cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "status unavailable");
+      observerStatus.textContent = !data.enabled ? "مراقب BNB متوقف." :
+        data.running ? "مراقب BNB يعمل · آخر كتلة: "+data.lastBlock+" · تحويلات مرصودة: "+(data.observations?.total || "0") :
+        "المراقب مفعّل لكنه لم يثبت تشغيل حلقة المسح بعد.";
+    } catch {
+      observerStatus.textContent = "تعذر التحقق من حالة مراقب BNB حالياً.";
+    }
+  }
+  loadBnbObserverStatus();
+  setInterval(loadBnbObserverStatus,15000);
   const chainId = "0x38";
   const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
