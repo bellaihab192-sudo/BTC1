@@ -44,6 +44,51 @@ function quantity(value) {
   return BigInt(value);
 }
 
+async function verifyRoutePairs(addresses, rpc, blockHex) {
+  const proofs = [];
+  for (let i = 0; i < addresses.length - 1; i++) {
+    const tokenA = addresses[i].toLowerCase();
+    const tokenB = addresses[i + 1].toLowerCase();
+    const pairData = await rpc("eth_call", [{
+      to: V2_FACTORY,
+      data: GET_PAIR + tokenA.slice(2).padStart(64, "0") + tokenB.slice(2).padStart(64, "0")
+    }, blockHex]);
+    const pair = "0x" + word(pairData).toString(16).padStart(40, "0").slice(-40);
+    if (pair.toLowerCase() === "0x0000000000000000000000000000000000000000") {
+      throw new Error("No PancakeSwap V2 pair exists for " + tokenA + " / " + tokenB);
+    }
+    const [code, token0Data, token1Data, reservesData, balanceAData, balanceBData] = await Promise.all([
+      rpc("eth_getCode", [pair, blockHex]),
+      rpc("eth_call", [{ to: pair, data: "0x0dfe1681" }, blockHex]),
+      rpc("eth_call", [{ to: pair, data: "0xd21220a7" }, blockHex]),
+      rpc("eth_call", [{ to: pair, data: "0x0902f1ac" }, blockHex]),
+      rpc("eth_call", [{ to: tokenA, data: "0x70a08231" + pair.slice(2).toLowerCase().padStart(64, "0") }, blockHex]),
+      rpc("eth_call", [{ to: tokenB, data: "0x70a08231" + pair.slice(2).toLowerCase().padStart(64, "0") }, blockHex])
+    ]);
+    const token0 = "0x" + word(token0Data).toString(16).padStart(40, "0").slice(-40);
+    const token1 = "0x" + word(token1Data).toString(16).padStart(40, "0").slice(-40);
+    if (!code || code === "0x" || !(
+      (token0.toLowerCase() === tokenA && token1.toLowerCase() === tokenB) ||
+      (token0.toLowerCase() === tokenB && token1.toLowerCase() === tokenA)
+    )) throw new Error("PancakeSwap pair contract or token ordering failed verification");
+    const aIs0 = token0.toLowerCase() === tokenA;
+    const reserveA = word(reservesData, aIs0 ? 0 : 1);
+    const reserveB = word(reservesData, aIs0 ? 1 : 0);
+    const balanceA = word(balanceAData);
+    const balanceB = word(balanceBData);
+    if (reserveA <= 0n || reserveB <= 0n || balanceA < reserveA || balanceB < reserveB) {
+      throw new Error("PancakeSwap pair has empty or inconsistent on-chain liquidity");
+    }
+    proofs.push({
+      pair, tokenA, tokenB, token0, token1,
+      reserveARaw: reserveA.toString(), reserveBRaw: reserveB.toString(),
+      balanceARaw: balanceA.toString(), balanceBRaw: balanceB.toString(),
+      liquidityVerified: true
+    });
+  }
+  return { pairsVerified: proofs.length === addresses.length - 1, pairProofs: proofs };
+}
+
 export async function getGrossChainPancakeQuotes({
   amountInBaseUnits,
   tokenInSymbol,
@@ -138,6 +183,7 @@ export async function getGrossChainPancakeQuotes({
           throw new Error("Factory BTC/WBNB Pair does not match the configured Pair address");
         }
       }
+      const pairProof = await verifyRoutePairs(route.addresses, rpc, blockHex);
       const calldata = GET_AMOUNTS_OUT + BigInt(amountInBaseUnits).toString(16).padStart(64, "0") + encodePath(route.addresses);
       const result = await rpc("eth_call", [{ to: V2_ROUTER, data: calldata }, blockHex]);
       const amounts = decodeAmounts(result, route.addresses.length);
@@ -151,6 +197,8 @@ export async function getGrossChainPancakeQuotes({
         amountInBaseUnits: amounts[0],
         amountOutBaseUnits: amounts.at(-1),
         amountsBaseUnits: amounts,
+        pairsVerified: pairProof.pairsVerified,
+        pairProofs: pairProof.pairProofs,
         blockNumber,
         blockHash
       });
