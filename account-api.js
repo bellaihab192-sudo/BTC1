@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
+import { verifyMessage } from "viem";
 
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
 const SESSION_COOKIE = "btc_session";
@@ -107,6 +108,24 @@ export async function verifyWalletLoginProof({ address, nonce, publicKeyHex, sig
   } catch { return false; }
 }
 
+
+export async function verifyBnbWalletLinkProof({ address, nonce, signature }) {
+  if (typeof address !== "string" || !/^0x[0-9a-f]{40}$/i.test(address) ||
+      typeof nonce !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(nonce) ||
+      typeof signature !== "string" || !/^0x[0-9a-f]{130}$/i.test(signature)) return false;
+  const normalizedAddress = address.toLowerCase();
+  const message = "BTC-BNB-WALLET-LINK-V1|56|" + normalizedAddress + "|" + nonce;
+  try {
+    return await verifyMessage({
+      address: normalizedAddress,
+      message,
+      signature
+    });
+  } catch {
+    return false;
+  }
+}
+
 function setCookie(token, maxAge = SESSION_TTL_SECONDS) {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
@@ -184,6 +203,92 @@ export async function handleAccountRequest(req) {
   if (!client) return json({ error: "account service unavailable: DATABASE_URL is not configured" }, 503);
 
   try {
+
+    if (path === "/api/account/bnb-wallet-link/challenge" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      if (rateLimited(clientKey(req) + "|bnb|" + user.id)) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
+      if (!/^0x[0-9a-f]{40}$/.test(address)) return json({ error: "valid BNB Mainnet wallet address required" }, 400);
+      const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      await client`
+        INSERT INTO bnb_wallet_link_challenges(user_id,address,nonce_hash,expires_at)
+        VALUES (${user.id},${address},${await sha256(nonce)},now()+interval '5 minutes')
+      `;
+      return json({
+        nonce,
+        message: "BTC-BNB-WALLET-LINK-V1|56|" + address + "|" + nonce,
+        chainId: 56,
+        expiresInSeconds: 300
+      });
+    }
+
+    if (path === "/api/account/bnb-wallet-link" && req.method === "POST") {
+      if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      if (rateLimited(clientKey(req) + "|bnb|" + user.id)) return json({ error: "too many attempts; retry later" }, 429);
+      const body = await readJson(req);
+      if (body.error) return json({ error: body.error }, 400);
+      const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
+      const nonce = body.nonce;
+      const signature = body.signature;
+      if (!(await verifyBnbWalletLinkProof({ address, nonce, signature }))) {
+        return json({ error: "invalid BNB wallet signature" }, 401);
+      }
+      const nonceHash = await sha256(nonce);
+      const result = await client.begin(async tx => {
+        const challenges = await tx`
+          SELECT id FROM bnb_wallet_link_challenges
+          WHERE user_id=${user.id} AND address=${address}
+            AND nonce_hash=${nonceHash} AND used_at IS NULL AND expires_at>now()
+          FOR UPDATE
+        `;
+        if (!challenges[0]) return { error: "BNB wallet-link challenge expired or already used", status: 409 };
+        let links = await tx`
+          INSERT INTO wallet_links(id,user_id,chain_key,address,verified_at,verification_method)
+          VALUES (${crypto.randomUUID()},${user.id},'bnb-smart-chain',${address},now(),'eip191-personal-signature')
+          ON CONFLICT DO NOTHING
+          RETURNING id
+        `;
+        if (!links.length) {
+          const existing = await tx`
+            SELECT id,user_id FROM wallet_links
+            WHERE chain_key='bnb-smart-chain' AND lower(address)=${address}
+            FOR UPDATE
+          `;
+          if (!existing[0] || existing[0].user_id !== user.id) {
+            return { error: "BNB address is already linked to another account", status: 409 };
+          }
+          links = await tx`
+            UPDATE wallet_links SET address=${address},verified_at=now(),
+              verification_method='eip191-personal-signature'
+            WHERE id=${existing[0].id} AND user_id=${user.id}
+            RETURNING id
+          `;
+        }
+        await tx`UPDATE bnb_wallet_link_challenges SET used_at=now() WHERE id=${challenges[0].id}`;
+        return { linkId: links[0].id };
+      });
+      if (result.error) return json({ error: result.error }, result.status);
+      return json({ linked: true, chainId: 56, address, linkId: result.linkId });
+    }
+
+    if (path === "/api/account/bnb-wallet-links" && req.method === "GET") {
+      const user = await currentUser(req, client);
+      if (!user) return json({ error: "authentication required" }, 401);
+      const links = await client`
+        SELECT id::text,address,verified_at,verification_method
+        FROM wallet_links
+        WHERE user_id=${user.id} AND chain_key='bnb-smart-chain' AND verified_at IS NOT NULL
+        ORDER BY created_at DESC
+      `;
+      return json({ links });
+    }
+
 
     if (path === "/api/account/wallet-login/challenge" && req.method === "POST") {
       if (!isSameOriginRequest(req, url)) return json({ error: "same-origin request required" }, 403);
