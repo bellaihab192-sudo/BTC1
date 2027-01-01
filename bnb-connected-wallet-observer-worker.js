@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { chunkValues, decodeTransferLog, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { chunkValues, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -79,17 +79,15 @@ async function main() {
             // A transaction can carry value but still revert. Never observe its
             // native transfer unless the canonical receipt proves success.
             const receipt = await rpc("eth_getTransactionReceipt",[normalizeHash(tx.hash)]);
-            if (!receipt || receipt.status === undefined) {
+            if (!receipt || receipt.status === undefined || receipt.status === null) {
               throw new Error("BNB RPC did not return a transaction receipt status; refusing to record a native transfer");
             }
             if (BigInt(receipt.status) === 1n) {
-              if (normalizeHash(receipt.blockHash) !== normalizeHash(block.hash) ||
-                  BigInt(receipt.blockNumber) !== next ||
-                  normalizeHash(receipt.transactionHash) !== normalizeHash(tx.hash)) {
+              if (!isSuccessfulCanonicalReceipt(receipt,tx.hash,block.hash,next)) {
                 throw new Error("BNB native transaction receipt does not match its canonical block");
               }
               await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
-                VALUES(${link.user_id},${link.id},'BNB',NULL,${normalizeHash(tx.hash)},0,${next.toString()},${normalizeHash(block.hash)},${tx.from?.toLowerCase() || null},${to},${value.toString()},0,'confirming')
+                VALUES(${link.user_id},${link.id},'BNB',NULL,${normalizeHash(tx.hash)},-1,${next.toString()},${normalizeHash(block.hash)},${tx.from?.toLowerCase() || null},${to},${value.toString()},0,'confirming')
                 ON CONFLICT(chain_id,tx_hash,event_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='confirming',updated_at=now()`;
             }
           }
