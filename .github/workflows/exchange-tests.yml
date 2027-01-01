@@ -38,6 +38,10 @@ on:
       - "migrations/041_v31_internal_reserve_authority.sql"
       - "migrations/042_v31_native_network_withdrawals.sql"
       - "migrations/043_v31_native_withdrawal_broadcast_reorg.sql"
+      - "migrations/044_bnb_connected_wallet_observer.sql"
+      - "bnb-connected-wallet-observer-worker.js"
+      - "bnb-observer-core.js"
+      - "tests/bnb-observer-core.test.js"
       - "tests/sql/042_v31_native_network_withdrawals.test.sql"
       - "native-network-withdrawal-worker.js"
       - "native-network-withdrawal-worker.test.js"
@@ -301,6 +305,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+      - name: Apply BNB connected-wallet observer schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/044_bnb_connected_wallet_observer.sql
+      - name: Verify BNB connected-wallet observer schema
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -c "DO $ BEGIN IF to_regclass('public.bnb_wallet_observer_state') IS NULL OR to_regclass('public.bnb_wallet_observations') IS NULL THEN RAISE EXCEPTION 'BNB observer schema missing'; END IF; END $;"
       - name: Verify V31 native withdrawal schema and fail-closed policy
         env:
           PGPASSWORD: btc-ci-password
