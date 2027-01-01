@@ -101,8 +101,9 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
           pairExists: false, pairContractVerified: false, liquidityVerified: false });
         continue;
       }
-      const [pairCode, token0Data, token1Data, reservesData, quoteDecimalsData] = await Promise.all([
+      const [pairCode, quoteCode, token0Data, token1Data, reservesData, quoteDecimalsData] = await Promise.all([
         rpc("eth_getCode", [pair, blockHex]),
+        rpc("eth_getCode", [quote.address, blockHex]),
         rpc("eth_call", [{ to: pair, data: SELECTOR.token0 }, blockHex]),
         rpc("eth_call", [{ to: pair, data: SELECTOR.token1 }, blockHex]),
         rpc("eth_call", [{ to: pair, data: SELECTOR.getReserves }, blockHex]),
@@ -114,10 +115,10 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
       const assetIs1 = token1 === asset.address.toLowerCase();
       const quoteMatches = assetIs0 ? token1 === quote.address.toLowerCase()
         : assetIs1 && token0 === quote.address.toLowerCase();
-      if (!pairCode || pairCode === "0x" || (!assetIs0 && !assetIs1) || !quoteMatches) {
+      if (!pairCode || pairCode === "0x" || !quoteCode || quoteCode === "0x" || (!assetIs0 && !assetIs1) || !quoteMatches) {
         asset.pairs.push({ quoteAsset: quote.symbol, quoteToken: quote.address, pair,
           pairExists: true, pairContractVerified: false, liquidityVerified: false,
-          token0, token1, error: "pair code or token ordering does not match requested assets" });
+          token0, token1, error: "pair or quote-token contract code is absent, or token ordering does not match requested assets" });
         continue;
       }
       const reserveAsset = word(reservesData, assetIs0 ? 0 : 1);
@@ -133,7 +134,7 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
       const balancesCoverReserves = assetBalance >= reserveAsset && quoteBalance >= reserveQuote;
       asset.pairs.push({
         quoteAsset: quote.symbol, quoteToken: quote.address, pair, pairExists: true,
-        pairContractVerified: true, token0, token1,
+        pairContractVerified: true, quoteTokenContractPresent: true, token0, token1,
         reserveAssetRaw: reserveAsset.toString(), reserveQuoteRaw: reserveQuote.toString(),
         assetDecimals, quoteDecimals,
         pairAssetBalanceRaw: assetBalance.toString(), pairQuoteBalanceRaw: quoteBalance.toString(),
