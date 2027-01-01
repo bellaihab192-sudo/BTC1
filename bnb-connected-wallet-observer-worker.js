@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { chunkValues, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertVerifiedAssetCatalogue, chunkValues, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -49,11 +49,9 @@ async function main() {
       WHERE chain_id=56 AND payout_mode='erc20' AND verification_status='verified'
         AND symbol IN ('BTC','BTCB','USDT','WBNB')
       ORDER BY symbol`;
+    assertVerifiedAssetCatalogue(assets);
     for (const asset of assets) {
       normalizeAddress(asset.address);
-      if (!Number.isInteger(Number(asset.decimals)) || Number(asset.decimals) < 0 || Number(asset.decimals) > 18) {
-        throw new Error("Invalid verified decimals for BNB asset " + asset.symbol);
-      }
       const code = await rpc("eth_getCode", [asset.address, "latest"]);
       if (!code || code === "0x" || code === "0x0") throw new Error("Verified BNB asset has no contract code: " + asset.symbol);
       const decimalsData = await rpc("eth_call", [{ to: asset.address, data: "0x313ce567" }, "latest"]);
