@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { handleAccountRequest, nativeDepositAddressListing, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
+import { handleAccountRequest, nativeDepositAddressListing, verifyBnbWalletLinkProof, verifyNativeDepositAddressProof, verifyWalletLoginProof } from "./account-api.js";
+import { privateKeyToAccount } from "viem/accounts";
 
 describe("account API routing", () => {
   test("does not intercept unrelated paths", async () => {
@@ -76,5 +77,34 @@ describe("native BTC wallet account login proof", () => {
     const proof = await makeWalletProof();
     expect(await verifyWalletLoginProof({ ...proof, publicKeyHex: "zz" })).toBe(false);
     expect(await verifyWalletLoginProof({ ...proof, signatureHex: "00".repeat(64) })).toBe(false);
+  });
+});
+
+
+describe("BNB Mainnet wallet ownership proof", () => {
+  async function makeBnbProof() {
+    const account = privateKeyToAccount("0x" + "11".repeat(32));
+    const address = account.address.toLowerCase();
+    const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    const message = "BTC-BNB-WALLET-LINK-V1|56|" + address + "|" + nonce;
+    const signature = await account.signMessage({ message });
+    return { address, nonce, signature };
+  }
+
+  test("accepts a valid EIP-191 signature for the exact BNB address and nonce", async () => {
+    const proof = await makeBnbProof();
+    expect(await verifyBnbWalletLinkProof(proof)).toBe(true);
+  });
+
+  test("rejects a changed nonce or address", async () => {
+    const proof = await makeBnbProof();
+    expect(await verifyBnbWalletLinkProof({ ...proof, nonce: proof.nonce + "x" })).toBe(false);
+    expect(await verifyBnbWalletLinkProof({ ...proof, address: "0x" + "22".repeat(20) })).toBe(false);
+  });
+
+  test("rejects malformed EVM addresses and signatures", async () => {
+    const proof = await makeBnbProof();
+    expect(await verifyBnbWalletLinkProof({ ...proof, address: "not-an-address" })).toBe(false);
+    expect(await verifyBnbWalletLinkProof({ ...proof, signature: "0x1234" })).toBe(false);
   });
 });
