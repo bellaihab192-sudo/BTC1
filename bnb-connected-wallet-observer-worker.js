@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { addressFromTopic, decodeTransferLog, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { decodeTransferLog, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -7,7 +7,6 @@ const ENABLED = Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true";
 const REQUIRED_CONFIRMATIONS = Number(Bun.env.BNB_DEPOSIT_CONFIRMATIONS || 15);
 const POLL_MS = Number(Bun.env.BNB_OBSERVER_POLL_MS || 5000);
 const START_BLOCK = Bun.env.BNB_OBSERVER_START_BLOCK;
-const ZERO = "0x0000000000000000000000000000000000000000";
 const ASSETS = [
   { symbol:"BTC", address:"0x5542ba9116f2888615be7be1f082d712896ef047" },
   { symbol:"BTCB", address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c" },
@@ -15,8 +14,6 @@ const ASSETS = [
   { symbol:"WBNB", address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" }
 ];
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
-const number = value => Number(BigInt(value));
-const validAddress = value => /^0x[a-f0-9]{40}$/i.test(value || "");
 
 async function main() {
   if (!ENABLED) throw new Error("BNB_CONNECTED_WALLET_OBSERVER_ENABLED=true is required");
@@ -36,7 +33,7 @@ async function main() {
   }
   if (BigInt(await rpc("eth_chainId",[])) !== 56n) throw new Error("RPC is not BNB Smart Chain Mainnet (chain ID 56)");
   const sql = postgres(DATABASE_URL,{max:2,connect_timeout:15,idle_timeout:20});
-  const workerId = "bnb-connected-wallet-observer";
+  const workerId = crypto.randomUUID();
   try {
     let state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
     if (!state) {
@@ -50,12 +47,15 @@ async function main() {
     }
     console.log("BNB connected-wallet observer started in read-only mode; no ledger credits or signing.");
     for (;;) {
+      const lease = await sql`UPDATE bnb_wallet_observer_state SET lease_owner=${workerId},lease_until=now()+interval '30 seconds',updated_at=now() WHERE chain_id=56 AND (lease_until IS NULL OR lease_until < now() OR lease_owner=${workerId}) RETURNING chain_id`;
+      if (!lease.length) { await sleep(POLL_MS); continue; }
       const head = BigInt(await rpc("eth_blockNumber",[]));
       let cursor = BigInt(state.last_block);
       const canonical = await rpc("eth_getBlockByNumber",[hex(cursor),false]);
       if (!canonical?.hash || normalizeHash(canonical.hash) !== normalizeHash(state.last_block_hash)) {
         const rewind = cursor > 12n ? cursor - 12n : 0n;
         const prior = await rpc("eth_getBlockByNumber",[hex(rewind),false]);
+        if (!prior?.hash) throw new Error("BNB canonical reorg checkpoint is unavailable");
         await sql`UPDATE bnb_wallet_observations SET status='reorged',updated_at=now() WHERE chain_id=56 AND block_number > ${rewind.toString()} AND status <> 'reorged'`;
         await sql`UPDATE bnb_wallet_observer_state SET last_block=${rewind.toString()},last_block_hash=${normalizeHash(prior.hash)},updated_at=now() WHERE chain_id=56`;
         state = {last_block:rewind.toString(),last_block_hash:normalizeHash(prior.hash)};
@@ -70,6 +70,8 @@ async function main() {
         const block = await rpc("eth_getBlockByNumber",[hex(next),true]);
         if (!block?.hash) throw new Error("BNB block unavailable at " + next);
         for (const tx of (block.transactions || [])) {
+          if (tx.blockNumber && BigInt(tx.blockNumber) !== next) throw new Error("BNB RPC returned a native transaction from a different block");
+          if (tx.blockHash && normalizeHash(tx.blockHash) !== normalizeHash(block.hash)) throw new Error("BNB native transaction block hash mismatch");
           const to = (tx.to || "").toLowerCase();
           const link = byAddress.get(to);
           const value = BigInt(tx.value || "0x0");
@@ -98,7 +100,7 @@ async function main() {
         await sql`UPDATE bnb_wallet_observer_state SET last_block=${next.toString()},last_block_hash=${normalizeHash(block.hash)},updated_at=now() WHERE chain_id=56`;
         state = {last_block:next.toString(),last_block_hash:normalizeHash(block.hash)};
       }
-      await sql`UPDATE bnb_wallet_observations SET confirmations=GREATEST(0,(${head.toString()}-block_number+1)::integer),
+      await sql`UPDATE bnb_wallet_observations SET confirmations=LEAST(2147483647,GREATEST(0,(${head.toString()}-block_number+1)))::integer,
         status=CASE WHEN (${head.toString()}-block_number+1)>=${REQUIRED_CONFIRMATIONS} THEN 'confirmed' ELSE 'confirming' END,
         updated_at=now() WHERE chain_id=56 AND status <> 'reorged' AND block_number <= ${head.toString()}`;
       await sleep(POLL_MS);
