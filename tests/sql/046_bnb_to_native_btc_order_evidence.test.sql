@@ -16,7 +16,7 @@ BEGIN
     WHERE conrelid='public.bnb_to_native_btc_orders'::regclass
       AND conname='bnb_to_native_btc_orders_target_network_id_check'
   ) THEN
-    RAISE EXCEPTION 'reverse conversion target must be V31 native BTC Mainnet';
+    RAISE EXCEPTION 'reverse conversion must require an explicit registered V31 native Mainnet identifier';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_indexes
