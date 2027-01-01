@@ -89,3 +89,10 @@ export function assertVerifiedAssetCatalogue(assets) {
   }
   return true;
 }
+
+
+export function initialCheckpoint(startBlock, headBlock) {
+  const start = startBlock === "latest" ? BigInt(headBlock) : BigInt(startBlock);
+  if (start < 1n) throw new Error("BNB observer start block must be at least 1");
+  return start - 1n;
+}
