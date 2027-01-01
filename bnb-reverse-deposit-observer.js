@@ -57,9 +57,12 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
   if (!isAddress(order.source_custody_address)) fail("invalid BNB custody address");
   const txHash = normalizeHash(order.source_tx_hash);
   if (!/^0x[0-9a-f]{64}$/.test(txHash) || normalizeHash(receipt.transactionHash) !== txHash || normalizeHash(transaction.hash) !== txHash) fail("BNB transaction hash mismatch");
+  if (parseHex(transaction.chainId, "transaction chain ID") !== 56n) fail("BNB transaction chain ID is not 56");
   if (parseHex(receipt.status, "receipt status") !== 1n) fail("BNB transaction receipt is not successful");
   const blockNumber = parseHex(receipt.blockNumber, "receipt block number");
   const blockHash = normalizeHash(receipt.blockHash);
+  if (parseHex(transaction.blockNumber, "transaction block number") !== blockNumber ||
+      normalizeHash(transaction.blockHash) !== blockHash) fail("BNB transaction mined block does not match its receipt");
   if (!/^0x[0-9a-f]{64}$/.test(blockHash) || normalizeHash(canonicalBlock.hash) !== blockHash ||
       parseHex(canonicalBlock.number, "canonical block number") !== blockNumber) fail("BNB transaction is not in the canonical block");
   const head = BigInt(headBlock);
