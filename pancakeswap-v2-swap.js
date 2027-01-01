@@ -137,7 +137,7 @@ export function encodeExactInputSwapToNative({ amountIn, amountOutMin, path, rec
 }
 
 /**
- * Permit execution only against the exact directly verified BTC/BTCB pair.
+ * Permit execution only against a directly verified pair in the configured BTC market catalogue.
  * This checks BNB-side pool facts only; it never asserts native-chain backing.
  */
 export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut }) {
