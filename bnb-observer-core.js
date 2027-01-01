@@ -67,3 +67,25 @@ export function isSuccessfulCanonicalReceipt(receipt, txHash, blockHash, blockNu
     normalizeHash(receipt.blockHash) === normalizeHash(blockHash) &&
     BigInt(receipt.blockNumber) === BigInt(blockNumber);
 }
+
+
+export function assertVerifiedAssetCatalogue(assets) {
+  const required = ["BTC", "BTCB", "USDT", "WBNB"];
+  if (!Array.isArray(assets) || assets.length !== required.length) {
+    throw new Error("Exactly four verified BNB Mainnet ERC-20 assets are required before scanning");
+  }
+  const symbols = assets.map(asset => String(asset.symbol || ""));
+  if (new Set(symbols).size !== required.length || required.some(symbol => !symbols.includes(symbol))) {
+    throw new Error("Verified BNB asset catalogue is incomplete or contains unexpected symbols");
+  }
+  const addresses = assets.map(asset => normalizeAddress(asset.address));
+  if (new Set(addresses).size !== required.length) {
+    throw new Error("Verified BNB asset contracts must have unique addresses");
+  }
+  for (const asset of assets) {
+    if (!Number.isInteger(Number(asset.decimals)) || Number(asset.decimals) < 0 || Number(asset.decimals) > 18) {
+      throw new Error("Invalid verified decimals for BNB asset " + asset.symbol);
+    }
+  }
+  return true;
+}
