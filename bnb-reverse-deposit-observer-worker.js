@@ -71,12 +71,18 @@ async function main() {
     const head = hexBig(await rpc("eth_blockNumber", []), "head");
     const stateRows = await sql`SELECT next_block::text FROM bnb_reverse_observer_state WHERE chain_id=56`;
     let next;
-    let bootstrapped = false;
     if (!stateRows.length) {
-      bootstrapped = true;
       // Default to the current head. Historical backfill requires an explicit start block.
       next = START_BLOCK !== undefined ? BigInt(START_BLOCK) : head;
       if (next < 0n || next > head) throw new Error("Start block must be <= current BNB head");
+      // Persist the canonical parent as an anchor before creating the cursor. This makes
+      // a crash during first startup recoverable and validates the first scanned block.
+      if (next > 0n) {
+        const anchor = await blockAt(next - 1n);
+        await sql`INSERT INTO bnb_reverse_observer_blocks(chain_id,block_number,block_hash,parent_hash)
+                   VALUES(56,${(next - 1n).toString()},${anchor.hash.toLowerCase()},${anchor.parentHash.toLowerCase()})
+                   ON CONFLICT(chain_id,block_number) DO NOTHING`;
+      }
       await sql`INSERT INTO bnb_reverse_observer_state(chain_id,next_block)
                  VALUES(56,${next.toString()}) ON CONFLICT(chain_id) DO NOTHING`;
     } else {
@@ -84,7 +90,7 @@ async function main() {
     }
 
     // Reconcile the latest persisted canonical block before advancing the cursor.
-    if (next > 0n && !bootstrapped) {
+    if (next > 0n) {
       const last = next - 1n;
       const saved = await sql`
         SELECT block_number::text, block_hash
@@ -136,7 +142,7 @@ async function main() {
 
     while (next <= head && processed < 20) {
       const block = await blockAt(next);
-      if (next > 0n && (processed > 0 || !bootstrapped)) {
+      if (next > 0n) {
         const parentRows = await sql`
           SELECT block_hash FROM bnb_reverse_observer_blocks
           WHERE chain_id=56 AND block_number=${(next - 1n).toString()}
