@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { decodeTransferLog, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { chunkValues, decodeTransferLog, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -82,18 +82,20 @@ async function main() {
           }
         }
         if (addresses.length) {
-          const topics = ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",null,addresses.map(a=>"0x"+a.slice(2).padStart(64,"0"))];
           for (const asset of ASSETS) {
-            const logs = await rpc("eth_getLogs",[{fromBlock:hex(next),toBlock:hex(next),address:asset.address,topics}]);
-            for (const log of logs) {
-              const decoded = decodeTransferLog(log,asset,byAddress);
-              if (!decoded) continue;
-              if (BigInt(decoded.blockNumber) !== next || decoded.blockHash !== normalizeHash(block.hash)) {
-                throw new Error("BNB RPC returned a transfer log inconsistent with its requested canonical block");
+            for (const recipientChunk of chunkValues(addresses,100)) {
+              const topics = ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",null,recipientChunk.map(a=>"0x"+a.slice(2).padStart(64,"0"))];
+              const logs = await rpc("eth_getLogs",[{fromBlock:hex(next),toBlock:hex(next),address:asset.address,topics}]);
+              for (const log of logs) {
+                const decoded = decodeTransferLog(log,asset,byAddress);
+                if (!decoded) continue;
+                if (BigInt(decoded.blockNumber) !== next || decoded.blockHash !== normalizeHash(block.hash)) {
+                  throw new Error("BNB RPC returned a transfer log inconsistent with its requested canonical block");
+                }
+                await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
+                  VALUES(${decoded.link.user_id},${decoded.link.id},${asset.symbol},${asset.address},${decoded.txHash},${decoded.eventIndex},${next.toString()},${decoded.blockHash},${decoded.from},${decoded.to},${decoded.amount},0,'confirming')
+                  ON CONFLICT(chain_id,tx_hash,event_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='confirming',updated_at=now()`;
               }
-              await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
-                VALUES(${decoded.link.user_id},${decoded.link.id},${asset.symbol},${asset.address},${decoded.txHash},${decoded.eventIndex},${next.toString()},${decoded.blockHash},${decoded.from},${decoded.to},${decoded.amount},0,'confirming')
-                ON CONFLICT(chain_id,tx_hash,event_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='confirming',updated_at=now()`;
             }
           }
         }
