@@ -19,16 +19,36 @@ async function main() {
   const endpoint = new URL(RPC_URL);
   let rpcId = 0;
   async function rpc(method, params) {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!response.ok) throw new Error("BNB RPC HTTP " + response.status);
-    const body = await response.json();
-    if (body.error || body.result === undefined) throw new Error("BNB RPC " + method + " failed: " + (body.error?.message || "missing result"));
-    return body.result;
+    const requestBody = JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params });
+    let retryAttempt = 0;
+    for (;;) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: requestBody,
+        signal: AbortSignal.timeout(20000)
+      });
+      if (response.ok) {
+        const body = await response.json();
+        if (body.error || body.result === undefined) throw new Error("BNB RPC " + method + " failed: " + (body.error?.message || "missing result"));
+        return body.result;
+      }
+
+      // Provider throttling and temporary upstream failures must not terminate
+      // the scanner: its supervisor would otherwise create a restart loop.
+      if (![429, 500, 502, 503, 504].includes(response.status)) {
+        throw new Error("BNB RPC HTTP " + response.status);
+      }
+      retryAttempt += 1;
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const exponentialDelay = Math.min(60000, 3000 * (2 ** Math.min(retryAttempt - 1, 5)));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(120000, Math.max(exponentialDelay, retryAfter * 1000))
+        : exponentialDelay;
+      console.warn("BNB RPC temporarily unavailable (HTTP " + response.status + "); retrying " + method + " after " + delay + " ms (attempt " + retryAttempt + ").");
+      await response.body?.cancel().catch(() => {});
+      await sleep(delay);
+    }
   }
 
   if (BigInt(await rpc("eth_chainId", [])) !== 56n) throw new Error("RPC is not BNB Smart Chain Mainnet (chain ID 56)");
