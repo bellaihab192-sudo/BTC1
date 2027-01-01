@@ -484,6 +484,32 @@ Bun.serve({
         if (url.pathname === "/api/v1/exchange/bnb/token-status" && req.method === "GET") {
           return Response.json(await readBnbTokenStatus({rpcUrl:Bun.env.BNB_MAINNET_RPC_URL || undefined}),{headers:noStore});
         }
+        if (url.pathname === "/api/v1/exchange/bnb/observer-status" && req.method === "GET") {
+          try {
+            const client = observerRegistryDb();
+            const [state] = await client`
+              SELECT last_block::text,last_block_hash,updated_at,
+                (lease_until > now()) AS lease_active
+              FROM bnb_wallet_observer_state WHERE chain_id=56
+            `;
+            const counts = await client`
+              SELECT COUNT(*)::text AS total,
+                COUNT(*) FILTER (WHERE status='confirming')::text AS confirming,
+                COUNT(*) FILTER (WHERE status='confirmed')::text AS confirmed,
+                COUNT(*) FILTER (WHERE status='reorged')::text AS reorged
+              FROM bnb_wallet_observations WHERE chain_id=56
+            `;
+            return Response.json({
+              enabled: Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true",
+              running: state?.lease_active === true,
+              lastBlock: state?.last_block || null,
+              lastUpdatedAt: state?.updated_at || null,
+              observations: counts[0]
+            },{headers:noStore});
+          } catch {
+            return Response.json({enabled:Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true",running:false,error:"observer status unavailable"},{status:503,headers:noStore});
+          }
+        }
         if (url.pathname === "/api/v1/exchange/amm/native-mainnet-btc-btcb" && req.method === "GET") {
           try {
             return Response.json(await getNativeMainnetBtcBtcbPool(), {headers:noStore});
