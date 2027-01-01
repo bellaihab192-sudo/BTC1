@@ -18,6 +18,30 @@ export function normalizeAddress(value) {
   return address;
 }
 
+export function decodeAbiText(value) {
+  if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) {
+    throw new Error("Invalid ABI string response");
+  }
+  const data = value.slice(2);
+  if (data.length === 64) {
+    return data.match(/.{2}/g).map(byte => String.fromCharCode(parseInt(byte, 16)))
+      .join("").replace(/\0+$/, "");
+  }
+  if (data.length < 128) throw new Error("Invalid ABI dynamic string response");
+  const offset = Number(BigInt("0x" + data.slice(0, 64))) * 2;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset + 64 > data.length) {
+    throw new Error("Invalid ABI string offset");
+  }
+  const length = Number(BigInt("0x" + data.slice(offset, offset + 64)));
+  if (!Number.isSafeInteger(length) || length < 0 || length > 256) {
+    throw new Error("Invalid ABI string length");
+  }
+  const bytes = data.slice(offset + 64, offset + 64 + length * 2);
+  if (bytes.length !== length * 2) throw new Error("Truncated ABI string");
+  return new TextDecoder().decode(new Uint8Array((bytes.match(/.{2}/g) || [])
+    .map(byte => parseInt(byte, 16))));
+}
+
 export function addressFromTopic(topic) {
   const value = String(topic || "");
   if (!/^0x[0-9a-f]{64}$/i.test(value)) throw new Error("Invalid indexed address topic");
@@ -49,7 +73,11 @@ export function decodeTransferLog(log, asset, wallets) {
     txHash: normalizeHash(log.transactionHash),
     blockHash: normalizeHash(log.blockHash),
     blockNumber: BigInt(log.blockNumber).toString(),
-    eventIndex: BigInt(log.logIndex).toString()
+    eventIndex: (() => {
+      const index = BigInt(log.logIndex);
+      if (index < 0n) throw new Error("Negative ERC-20 log index");
+      return index.toString();
+    })()
   };
 }
 
