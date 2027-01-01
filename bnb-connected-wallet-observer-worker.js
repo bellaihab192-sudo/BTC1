@@ -67,10 +67,9 @@ async function main() {
     const assets = await sql`SELECT symbol, lower(token_address) AS address, decimals, verification_status
       FROM bnb_mainnet_assets
       WHERE chain_id=56 AND payout_mode='erc20'
-        AND verification_status='verified'
         AND symbol IN ('BTC','BTCB','USDT','WBNB')
       ORDER BY symbol`;
-    assertVerifiedAssetCatalogue(assets);
+    assertBnbAssetCatalogueIdentity(assets);
     for (const asset of assets) {
       normalizeAddress(asset.address);
       const code = await rpc("eth_getCode", [asset.address, "latest"]);
@@ -85,7 +84,19 @@ async function main() {
       if (BigInt(decimalsData) !== BigInt(asset.decimals)) {
         throw new Error("On-chain decimals do not match BNB asset catalogue: " + asset.symbol);
       }
+      const verificationBlock = await rpc("eth_blockNumber", []);
+      const verified = await sql`UPDATE bnb_mainnet_assets
+        SET verification_status='verified',verified_at=now(),
+          verification_block=${BigInt(verificationBlock).toString()},updated_at=now()
+        WHERE chain_id=56 AND payout_mode='erc20' AND symbol=${asset.symbol}
+          AND lower(token_address)=${asset.address} AND decimals=${asset.decimals}
+          AND verification_status IN ('pending','verified')
+        RETURNING symbol`;
+      if (verified.length !== 1) {
+        throw new Error("Could not persist on-chain verification for BNB asset: " + asset.symbol);
+      }
     }
+    assertVerifiedAssetCatalogue(assets.map(asset => ({ ...asset, verification_status: "verified" })));
 
     let state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
     if (!state) {
