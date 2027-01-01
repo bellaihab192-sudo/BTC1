@@ -47,7 +47,7 @@ async function main() {
     }
     console.log("BNB connected-wallet observer started in read-only mode; no ledger credits or signing.");
     for (;;) {
-      const lease = await sql`UPDATE bnb_wallet_observer_state SET lease_owner=${workerId},lease_until=now()+interval '30 seconds',updated_at=now() WHERE chain_id=56 AND (lease_until IS NULL OR lease_until < now() OR lease_owner=${workerId}) RETURNING chain_id`;
+      const lease = await sql`UPDATE bnb_wallet_observer_state SET lease_owner=${workerId},lease_until=now()+interval '120 seconds',updated_at=now() WHERE chain_id=56 AND (lease_until IS NULL OR lease_until < now() OR lease_owner=${workerId}) RETURNING chain_id`;
       if (!lease.length) { await sleep(POLL_MS); continue; }
       const head = BigInt(await rpc("eth_blockNumber",[]));
       let cursor = BigInt(state.last_block);
