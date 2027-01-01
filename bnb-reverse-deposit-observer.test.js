@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { verifyBnbReverseDepositEvidence } from "./bnb-reverse-deposit-observer.js";
+import { verifyBnbReverseDepositEvidence, bnbReverseDepositTransitionSteps } from "./bnb-reverse-deposit-observer.js";
 
 const txHash="0x"+"a".repeat(64);
 const blockHash="0x"+"b".repeat(64);
@@ -59,5 +59,23 @@ describe("BNB reverse deposit evidence verification",()=>{
       asset:{chain_id:56,symbol:"BNB",token_address:"0x0000000000000000000000000000000000000000",decimals:18,verification_status:"verified"},
       transaction:{hash:txHash,from:sender,to:custody,value:"0xde0b6b3a7640000"},receipt:{...base.receipt,logs:[]}};
     expect(verifyBnbReverseDepositEvidence(native).amountBaseUnits).toBe("1000000000000000000");
+  });
+});
+
+describe("BNB reverse deposit reorg transition planning",()=>{
+  test("records a reorg before a confirmed order falls back to detected",()=>{
+    expect(bnbReverseDepositTransitionSteps("source_confirmed","source_detected")).toEqual(["reorged","source_detected"]);
+  });
+  test("records a reorg before accepting a replacement canonical block",()=>{
+    expect(bnbReverseDepositTransitionSteps("source_detected","source_confirmed",true)).toEqual(["reorged","source_confirmed"]);
+  });
+  test("does not add a duplicate reorg state when already reorged",()=>{
+    expect(bnbReverseDepositTransitionSteps("reorged","source_detected",true)).toEqual(["source_detected"]);
+  });
+  test("leaves monotonic confirmation state alone when still final",()=>{
+    expect(bnbReverseDepositTransitionSteps("source_confirmed","source_confirmed")).toEqual(["source_confirmed"]);
+  });
+  test("ignores terminal or invalid states",()=>{
+    expect(bnbReverseDepositTransitionSteps("approved","source_detected")).toEqual([]);
   });
 });
