@@ -2,7 +2,8 @@ const CHAIN_ID = "0x38";
 const FACTORY = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73";
 const ASSETS = Object.freeze([
   { symbol: "BTC", address: "0x5542ba9116f2888615be7be1f082d712896ef047", role: "official-btc" },
-  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", role: "external-btcb" }
+  { symbol: "BTCB", address: "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c", role: "external-btcb" },
+  { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", role: "route-intermediate" }
 ]);
 const QUOTE_ASSETS = Object.freeze([
   { symbol: "WBNB", address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
@@ -77,7 +78,11 @@ export async function readPancakeV2LiquidityStatus({ rpcUrl = Bun.env.BNB_MAINNE
   }));
 
   for (const asset of assetStatuses) {
-    const quoteAssets = [...QUOTE_ASSETS, asset.symbol === "BTC" ? ASSETS.find(item => item.symbol === "BTCB") : ASSETS.find(item => item.symbol === "BTC")];
+    const quoteAssets = asset.symbol === "BTC"
+      ? [...QUOTE_ASSETS, ASSETS.find(item => item.symbol === "BTCB")]
+      : asset.symbol === "BTCB"
+        ? [...QUOTE_ASSETS]
+        : [{ symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955" }];
     if (!asset.contractCodePresent) {
       for (const quote of quoteAssets) asset.pairs.push({
         quoteAsset: quote.symbol, quoteToken: quote.address, pair: null,
