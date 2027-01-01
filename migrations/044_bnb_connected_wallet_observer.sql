@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS bnb_wallet_observations (
   asset_symbol text NOT NULL CHECK (asset_symbol IN ('BNB','BTC','BTCB','USDT','WBNB')),
   token_address text,
   tx_hash text NOT NULL CHECK (tx_hash ~ '^0x[0-9a-f]{64}$'),
-  event_index bigint NOT NULL DEFAULT 0 CHECK (event_index >= 0),
+  event_index bigint NOT NULL DEFAULT 0 CHECK (event_index >= -1),
   block_number bigint NOT NULL CHECK (block_number >= 0),
   block_hash text NOT NULL CHECK (block_hash ~ '^0x[0-9a-f]{64}$'),
   from_address text,
