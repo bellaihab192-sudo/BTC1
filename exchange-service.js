@@ -837,12 +837,13 @@ export async function listUserBnbWalletObservations(userId, limit = 50) {
   if (!userId) throw Object.assign(new Error("authentication required"), { status: 401 });
   const client = db();
   return client`
-    SELECT id::text, asset_symbol AS asset, tx_hash, event_index::text,
-      block_number::text, block_hash, from_address, to_address,
-      amount_base_units::text, confirmations, status, first_seen_at, updated_at
-    FROM bnb_wallet_observations
-    WHERE user_id=${userId}
-    ORDER BY block_number DESC, event_index DESC
+    SELECT o.id::text, o.asset_symbol AS asset, a.decimals, o.tx_hash, o.event_index::text,
+       o.block_number::text, o.block_hash, o.from_address, o.to_address,
+      o.amount_base_units::text, o.confirmations, o.status, o.first_seen_at, o.updated_at
+    FROM bnb_wallet_observations o
+    JOIN bnb_mainnet_assets a ON a.symbol=o.asset_symbol AND a.chain_id=56
+    WHERE o.user_id=${userId}
+    ORDER BY o.block_number DESC, o.event_index DESC
     LIMIT ${safeHistoryLimit(limit)}
   `;
 }
