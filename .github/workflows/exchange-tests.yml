@@ -94,6 +94,7 @@ on:
       - "feature/bitcoin-mainnet-deposit-settlement"
       - "feature/bnb-bin-btc-history-indexer"
       - "fix/bnb-bin-indexer-rpc-backoff"
+      - "feat/bnb-reverse-deposit-observer"
 
 jobs:
   exchange-engine:
@@ -107,6 +108,8 @@ jobs:
         run: bun install
       - name: Run exchange engine tests
         run: bun test
+      - name: Build BNB Mainnet reverse-deposit observer
+        run: bun build bnb-reverse-deposit-observer-worker.js --target=bun --outdir /tmp/bnb-observer-build
       - name: Build official web server
         run: bun build server.js --target=bun --outdir /tmp/btc-web-build
   postgres-schema:
