@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -19,6 +19,18 @@ describe("BNB observer core", () => {
     expect(() => assertVerifiedAssetCatalogue([...assets, assets[0]])).toThrow();
     expect(() => assertVerifiedAssetCatalogue(assets.map((a,i)=>i===3?{...a,decimals:19}:a))).toThrow();
     expect(() => assertVerifiedAssetCatalogue(assets.map((a,i)=>i===2?{...a,verification_status:"pending"}:a))).toThrow();
+  });
+  test("accepts pending entries only when all four BNB contract identities match the allowlist", () => {
+    const assets = [
+      {symbol:"BTC",verification_status:"pending",address:"0x5542ba9116f2888615be7be1f082d712896ef047",decimals:18},
+      {symbol:"BTCB",verification_status:"pending",address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c",decimals:18},
+      {symbol:"USDT",verification_status:"pending",address:"0x55d398326f99059fF775485246999027B3197955",decimals:18},
+      {symbol:"WBNB",verification_status:"pending",address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",decimals:18}
+    ];
+    expect(assertBnbAssetCatalogueIdentity(assets)).toBe(true);
+    expect(() => assertBnbAssetCatalogueIdentity(assets.map((a,i)=>i===0?{...a,address:"0x1234567890abcdef1234567890abcdef12345678"}:a))).toThrow();
+    expect(() => assertBnbAssetCatalogueIdentity(assets.slice(1))).toThrow();
+    expect(() => assertBnbAssetCatalogueIdentity(assets.map((a,i)=>i===2?{...a,verification_status:"rejected"}:a))).toThrow();
   });
   test("decodes standard ABI dynamic strings and bytes32 symbols", () => {
     const dynamic = "0x" + word(32) + word(3) + "425443".padEnd(64, "0");
