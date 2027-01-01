@@ -4,6 +4,7 @@ import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmati
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
 const hash = "0x" + "a".repeat(64);
+const word = value => BigInt(value).toString(16).padStart(64, "0");
 
 describe("BNB observer core", () => {
   test("requires the complete verified BNB ERC-20 catalogue", () => {
