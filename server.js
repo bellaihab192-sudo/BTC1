@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { startBitcoinMainnetObservationSync, validateEvent, mirrorEvent } from "./bitcoin-observer-sync.js";
 import { startNativeNetworkReserveSync, getNativeNetworkReserveStatus } from "./native-network-reserve-sync.js";
 import { startNativeNetworkWithdrawalWorker } from "./native-network-withdrawal-worker.js";
-import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, getNativeWithdrawalReadiness, listUserDeposits, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
+import { listExchangeAssets, listExchangeMarkets, listExchangeMarketCatalog, getExchangeOrderBook, placeLimitOrder, cancelLimitOrder, listUserExchangeOrders, listUserExchangeTrades, listExchangeTrades, listUserExchangeBalances, checkExchangeDatabase, getExchangeHealth, getNativeWithdrawalReadiness, listUserDeposits, listUserBnbWalletObservations, listUserDepositAddresses, createUserBitcoinMainnetDepositAddress, createUserNativeNetworkWithdrawal, listUserWithdrawals, listStakingPrograms, listUserStakingPositions } from "./exchange-service.js";
 import { listAmmPools, getAmmQuote, executeAmmSwap, listAmmAprAnalytics } from "./amm-service.js";
 import { readBnbTokenStatus } from "./bnb-token-verification.js";
 import { readAndStoreBnbWalletBalances, getBnbWalletBalanceDiagnosticCode } from "./bnb-wallet-balance.js";
@@ -696,6 +696,15 @@ Bun.serve({
           if (auth.error) return fail(auth.error,auth.status);
           return Response.json({deposits:await listUserDeposits(auth.user.id,url.searchParams.get("limit"))},{headers:noStore});
         }
+        if (url.pathname === "/api/v1/exchange/bnb-wallet-observations" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          return Response.json({
+            observations: await listUserBnbWalletObservations(auth.user.id,url.searchParams.get("limit")),
+            source: "bnb-mainnet-read-only-observer",
+            ledger_credit: false
+          },{headers:noStore});
+        }
         if (url.pathname === "/api/v1/exchange/withdrawals" && req.method === "GET") {
           const auth=await authenticateAccountRequest(req);
           if(auth.error) return fail(auth.error,auth.status);
@@ -847,4 +856,29 @@ if (Bun.env.EXCHANGE_SERVICE_MODE !== "1") {
   // inert unless NATIVE_NETWORK_WITHDRAWAL_WORKER_ENABLED=true, and broadcast
   // still requires its separate NATIVE_NETWORK_WITHDRAWAL_BROADCAST_ENABLED gate.
   startNativeNetworkWithdrawalWorker();
+
+  // Optional read-only BNB Mainnet observer. It runs as a supervised child
+  // process inside the existing web service when explicitly enabled; it never
+  // signs, broadcasts, or credits the exchange ledger.
+  if (Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true") {
+    let retryDelayMs = 5000;
+    let observerChild = null;
+    const superviseBnbObserver = async () => {
+      while (true) {
+        observerChild = Bun.spawn(["bun", "run", "bnb-connected-wallet-observer-worker.js"], {
+          env: { ...Bun.env },
+          stdout: "inherit",
+          stderr: "inherit"
+        });
+        const exitCode = await observerChild.exited;
+        console.error("BNB connected-wallet observer exited with code", exitCode,
+          "- restarting after", retryDelayMs, "ms");
+        await Bun.sleep(retryDelayMs);
+        retryDelayMs = Math.min(retryDelayMs * 2, 60000);
+      }
+    };
+    superviseBnbObserver().catch(error => {
+      console.error("BNB observer supervisor failed:", error?.message || String(error));
+    });
+  }
 }
