@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -7,6 +7,21 @@ const hash = "0x" + "a".repeat(64);
 const word = value => BigInt(value).toString(16).padStart(64, "0");
 
 describe("BNB observer core", () => {
+  test("uses only unique HTTPS primary and fallback RPC endpoints", () => {
+    expect(bnbRpcEndpointList("https://primary.example", "https://fallback.example"))
+      .toEqual(["https://primary.example", "https://fallback.example"]);
+    expect(bnbRpcEndpointList("https://same.example", "https://same.example"))
+      .toEqual(["https://same.example"]);
+    expect(() => bnbRpcEndpointList("http://insecure.example", "")).toThrow("HTTPS");
+    expect(() => bnbRpcEndpointList("not-a-url", "")).toThrow("Invalid BNB RPC");
+  });
+  test("fails over only on authorization or forbidden responses", () => {
+    expect(shouldFailoverBnbRpc(401)).toBe(true);
+    expect(shouldFailoverBnbRpc(403)).toBe(true);
+    for (const status of [400, 404, 429, 500, 502, 503, 504]) {
+      expect(shouldFailoverBnbRpc(status)).toBe(false);
+    }
+  });
   test("requires the complete verified BNB ERC-20 catalogue", () => {
     const assets = [
       {symbol:"BTC",verification_status:"verified",address:"0x5542ba9116f2888615be7be1f082d712896ef047",decimals:18},
