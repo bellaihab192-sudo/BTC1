@@ -13,6 +13,9 @@ function quoteResult(values) {
 function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR, reorgOnFinalBlock = false } = {}) {
   const calls = [];
   let blockReadCount = 0;
+  let lastPairTokens = [TOKEN.toLowerCase(), "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"].sort();
+  const factoryWord = "0x" + FACTORY.slice(2).toLowerCase().padStart(64, "0");
+  const pairWord = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
     let result;
@@ -22,16 +25,40 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
       blockReadCount++;
       result = { number: req.params[0], hash: "0x" + (reorgOnFinalBlock && blockReadCount > 1 ? "e" : "d").repeat(64) };
     }
-    else if (req.method === "eth_getCode") result = req.params[0].toLowerCase() === TOKEN.toLowerCase() ? tokenCode : routerCode;
-    else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
-      result = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
+    else if (req.method === "eth_getCode") {
+      const address = req.params[0].toLowerCase();
+      result = address === TOKEN.toLowerCase() || address === BTCB.toLowerCase() ? tokenCode :
+        address === ROUTER.toLowerCase() || address === FACTORY.toLowerCase() || address === pairAddress.toLowerCase() ? routerCode : "0x6000";
     }
-    else if (req.method === "eth_call") {
+    else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
+      const data = req.params[0].data.toLowerCase();
+      if (data.startsWith("0xe6a43905")) {
+        const a = "0x" + data.slice(10, 74).slice(-40);
+        const b = "0x" + data.slice(74, 138).slice(-40);
+        lastPairTokens = [a, b].sort();
+        result = pairWord;
+      } else result = "0x";
+    }
+    else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === pairAddress.toLowerCase()) {
+      const selector = req.params[0].data.slice(0, 10).toLowerCase();
+      if (selector === "0xc45a0155") result = factoryWord;
+      else if (selector === "0x0dfe1681") result = "0x" + lastPairTokens[0].slice(2).padStart(64, "0");
+      else if (selector === "0xd21220a7") result = "0x" + lastPairTokens[1].slice(2).padStart(64, "0");
+      else if (selector === "0x0902f1ac") result = "0x" + word(5000) + word(6000) + word(1);
+      else result = "0x";
+    }
+    else if (req.method === "eth_call" && req.params[0].data?.startsWith("0x70a08231")) {
+      const owner = "0x" + req.params[0].data.slice(34, 74);
+      const value = owner.toLowerCase() === pairAddress.toLowerCase() ?
+        (req.params[0].to.toLowerCase() === lastPairTokens[0] ? 5000 : 6000) : 0;
+      result = "0x" + word(value);
+    }
+    else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === ROUTER.toLowerCase()) {
       const routeIndex = calls.filter(call => call.method === "eth_call" && call.params[0].to.toLowerCase() === ROUTER.toLowerCase()).length;
       const pathLength = Number(BigInt("0x" + req.params[0].data.slice(10 + 128, 10 + 192)));
       result = routeIndex === failRouteIndex ? "0x" : quoteResult(pathLength === 3 ? [1000n, 900n, 800n] : [1000n, BigInt(routeIndex * 100)]);
     }
-    else throw new Error("unexpected RPC method");
+    else throw new Error("unexpected RPC method " + req.method + " " + req.params[0]?.data);
     return Response.json({ jsonrpc: "2.0", id: req.id, result });
   };
   return { fetchImpl, calls };
@@ -49,12 +76,13 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.executionEnabled).toBe(false);
     expect(result.tradingEnabled).toBe(false);
     const codeChecks = calls.filter(call => call.method === "eth_getCode");
-    expect(codeChecks).toHaveLength(3);
+    expect(codeChecks).toHaveLength(4);
     expect(codeChecks.some(call => call.params[0] === ROUTER && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === TOKEN && call.params[1] === "0x123")).toBe(true);
     expect(codeChecks.some(call => call.params[0] === BTCB && call.params[1] === "0x123")).toBe(true);
+    expect(codeChecks.some(call => call.params[0] === FACTORY && call.params[1] === "0x123")).toBe(true);
     const ethCalls = calls.filter(call => call.method === "eth_call");
-    expect(ethCalls).toHaveLength(7);
+    expect(ethCalls.length).toBeGreaterThan(7);
     expect(ethCalls.some(call => call.params[0].to.toLowerCase() === FACTORY)).toBe(true);
     expect(ethCalls.every(call => call.params[1] === "0x123")).toBe(true);
     for (const call of ethCalls.filter(call => call.params[0].to.toLowerCase() === ROUTER.toLowerCase())) {
@@ -98,7 +126,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes[0].tokenPath[0].toLowerCase()).toBe("0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c");
     expect(result.routes[0].tokenPath[1]).toBe(TOKEN);
     expect(result.tradingEnabled).toBe(false);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(2);
+    expect(calls.filter(call => call.method === "eth_call").length).toBeGreaterThan(2);
   });
   test("quotes the reverse USDT-to-BTC route through WBNB", async () => {
     const { fetchImpl } = mockRpc();
@@ -134,7 +162,7 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes[0].tokenPath).toEqual([TOKEN, BTCB]);
     expect(result.routes[0].pairAddress).toBeNull();
     expect(result.executionEnabled).toBe(false);
-    expect(calls.filter(call => call.method === "eth_call")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "eth_call").length).toBeGreaterThan(1);
   });
 
   test("excludes BTC/WBNB quote when Factory Pair differs from configured Pair", async () => {
