@@ -835,29 +835,35 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
           !assetStatus?.contractCodePresent || assetStatus.address?.toLowerCase() !== tokens[bridgeAsset].address.toLowerCase()) {
         throw new Error("تعذر إثبات عقد " + bridgeAsset + " على BNB Mainnet.");
       }
-      const directBtcBtcbSwap = (inputSymbol === "BTC" && outputSymbol === "BTCB") ||
-        (inputSymbol === "BTCB" && outputSymbol === "BTC");
-      if (directBtcBtcbSwap) {
-        assertPancakeV2PairTradable({
-          route, liquidity,
-          tokenIn: tokens[inputSymbol].address,
-          tokenOut: tokens[outputSymbol].address,
-          btcToken: tokens.BTC.address,
-          btcbToken: tokens.BTCB.address
+      // Verify every route edge touching the official BTC token or BTCB.
+      // This covers direct pairs and BTC/BTCB -> WBNB/USDT routed trades without
+      // trusting an unverified intermediate token contract.
+      const protectedSymbols = new Set(["BTC", "BTCB"]);
+      let verifiedProtectedEdges = 0;
+      for (let i = 0; i < route.path.length - 1; i++) {
+        const fromSymbol = route.path[i];
+        const toSymbol = route.path[i + 1];
+        if (!protectedSymbols.has(fromSymbol) && !protectedSymbols.has(toSymbol)) continue;
+        const edgePath = route.tokenPath.slice(i, i + 2);
+        if (edgePath.length !== 2) throw new Error("مسار PancakeSwap غير مكتمل عند التحقق من السيولة.");
+        const pair = assertPancakeV2PairTradable({
+          route: { tokenPath: edgePath },
+          liquidity,
+          tokenIn: edgePath[0],
+          tokenOut: edgePath[1]
         });
+        const expectedAssetDecimals = tokenDecimals(pair.asset);
+        if (pair.assetDecimals !== expectedAssetDecimals) {
+          throw new Error("دقة عقد " + pair.asset + " لا تطابق دقة الأصل المعتمدة؛ أوقفنا التداول.");
+        }
+        verifiedProtectedEdges++;
+      }
+      if (verifiedProtectedEdges === 0) {
+        throw new Error("لم يتم إثبات أي زوج يربط المسار بعملة BTC الرسمية أو BTCB.");
       }
       // BTC here is the independently deployed BEP-20 token held on BNB Chain.
-      // Trading that BNB-side token against a verified BNB-side pair does not
-      // spend or imply backing by the native BTC chain reserve. Native BTC
-      // deposits/bridge settlement remain a separate, disabled workflow.
-      const assetIndex = route.path.indexOf(bridgeAsset);
-      if (assetIndex < 0) throw new Error("مسار PancakeSwap لا يحتوي على " + bridgeAsset + ".");
-      const adjacentQuote = route.path[assetIndex === 0 ? 1 : assetIndex - 1];
-      const pair = (liquidity.pairs || []).find(item => item.asset === bridgeAsset && item.quoteAsset === adjacentQuote);
-      const expectedAssetDecimals = tokenDecimals(bridgeAsset);
-      if (pair?.liquidityVerified !== true || pair.assetDecimals !== expectedAssetDecimals) {
-        throw new Error("سيولة زوج " + bridgeAsset + "/" + adjacentQuote + " غير مثبتة فعلياً على BNB Mainnet أو دقة الرمز غير مطابقة؛ أوقفنا التداول.");
-      }
+      // This BNB-side swap never spends or proves backing by the native BTC
+      // chain reserve. Native BTC bridge settlement remains a separate workflow.
     }
     return { data, route, liquidity };
   }
