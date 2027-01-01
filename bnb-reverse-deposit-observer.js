@@ -28,7 +28,8 @@ function logIndexOf(log) {
 export function bnbReverseDepositTransitionSteps(currentStatus, nextStatus, blockChanged = false) {
   const allowed = new Set(["awaiting_source_deposit","source_detected","source_confirmed","reorged"]);
   if (!allowed.has(currentStatus) || !["source_detected","source_confirmed"].includes(nextStatus)) return [];
-  const needsReorg = blockChanged || (currentStatus === "source_confirmed" && nextStatus === "source_detected");
+  const needsReorg = (blockChanged && ["source_detected","source_confirmed"].includes(currentStatus)) ||
+    (currentStatus === "source_confirmed" && nextStatus === "source_detected");
   return needsReorg && currentStatus !== "reorged" ? ["reorged", nextStatus] : [nextStatus];
 }
 
