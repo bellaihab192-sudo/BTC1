@@ -1,0 +1,54 @@
+export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+export function toHexBlock(value) {
+  const block = BigInt(value);
+  if (block < 0n) throw new Error("Block number cannot be negative");
+  return "0x" + block.toString(16);
+}
+
+export function normalizeHash(value) {
+  const hash = String(value || "").toLowerCase();
+  if (!/^0x[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid 32-byte transaction or block hash");
+  return hash;
+}
+
+export function normalizeAddress(value) {
+  const address = String(value || "").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error("Invalid EVM address");
+  return address;
+}
+
+export function addressFromTopic(topic) {
+  const value = String(topic || "");
+  if (!/^0x[0-9a-f]{64}$/i.test(value)) throw new Error("Invalid indexed address topic");
+  return "0x" + value.slice(-40).toLowerCase();
+}
+
+export function confirmationsAt(head, blockNumber) {
+  const current = BigInt(head);
+  const included = BigInt(blockNumber);
+  if (included > current) return 0;
+  const count = current - included + 1n;
+  return count > 2147483647n ? 2147483647 : Number(count);
+}
+
+export function decodeTransferLog(log, asset, wallets) {
+  if (!log || !Array.isArray(log.topics) || log.topics.length !== 3) return null;
+  if (String(log.topics[0]).toLowerCase() !== TRANSFER_TOPIC) return null;
+  const contract = normalizeAddress(log.address);
+  if (contract !== normalizeAddress(asset.address)) return null;
+  const from = addressFromTopic(log.topics[1]);
+  const to = addressFromTopic(log.topics[2]);
+  const link = wallets.get(to);
+  if (!link) return null;
+  if (typeof log.data !== "string" || !/^0x[0-9a-f]+$/i.test(log.data)) throw new Error("Invalid ERC-20 transfer amount");
+  const amount = BigInt(log.data);
+  if (amount <= 0n) return null;
+  return {
+    link, from, to, amount: amount.toString(),
+    txHash: normalizeHash(log.transactionHash),
+    blockHash: normalizeHash(log.blockHash),
+    blockNumber: BigInt(log.blockNumber).toString(),
+    eventIndex: BigInt(log.logIndex).toString()
+  };
+}
