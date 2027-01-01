@@ -463,8 +463,27 @@ Bun.serve({
           return Response.json(await advanceBnbBinPoolIndex(),{headers:noStore});
         }
         if (url.pathname === "/api/v1/exchange/bnb/wallet-balance" && req.method === "GET") {
-          const address = url.searchParams.get("address") || "";
+          const address = (url.searchParams.get("address") || "").trim().toLowerCase();
+          // This endpoint persists an observation, so it must be scoped to the
+          // authenticated account's EIP-191-verified BNB wallet link.
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return Response.json({error:auth.error},{status:auth.status,headers:noStore});
+          if (!/^0x[0-9a-f]{40}$/.test(address) || /^0x0{40}$/.test(address)) {
+            return Response.json({error:"valid BNB Mainnet wallet address required"},{status:400,headers:noStore});
+          }
           try {
+            const linkedWallet = await observerRegistryDb()`
+              SELECT id
+              FROM wallet_links
+              WHERE user_id=${auth.user.id}
+                AND chain_key='bnb-smart-chain'
+                AND lower(address)=${address}
+                AND verified_at IS NOT NULL
+              LIMIT 1
+            `;
+            if (!linkedWallet.length) {
+              return Response.json({error:"verified BNB wallet link required"},{status:403,headers:noStore});
+            }
             const snapshot = await readAndStoreBnbWalletBalances({
               address,
               rpcUrl: Bun.env.BNB_MAINNET_RPC_URL || undefined
