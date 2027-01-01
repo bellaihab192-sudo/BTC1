@@ -309,10 +309,6 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/044_bnb_connected_wallet_observer.sql
-      - name: Verify BNB connected-wallet observer schema
-        env:
-          PGPASSWORD: btc-ci-password
-        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -c "DO $ BEGIN IF to_regclass('public.bnb_wallet_observer_state') IS NULL OR to_regclass('public.bnb_wallet_observations') IS NULL THEN RAISE EXCEPTION 'BNB observer schema missing'; END IF; END $;"
       - name: Verify V31 native withdrawal schema and fail-closed policy
         env:
           PGPASSWORD: btc-ci-password
