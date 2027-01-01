@@ -66,6 +66,11 @@ try {
     new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
     new URL("../migrations/044_bnb_connected_wallet_observer.sql", import.meta.url),
     new URL("../migrations/045_bnb_wallet_link_challenges.sql", import.meta.url),
+    new URL("../migrations/046_bnb_to_native_btc_order_evidence.sql", import.meta.url),
+    new URL("../migrations/047_bnb_to_native_btc_order_guard.sql", import.meta.url),
+    new URL("../migrations/048_bnb_reverse_order_tx_hash_submission.sql", import.meta.url),
+    new URL("../migrations/049_bnb_reverse_order_tx_submission_audit.sql", import.meta.url),
+    new URL("../migrations/050_bnb_reverse_order_observed_amount.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
