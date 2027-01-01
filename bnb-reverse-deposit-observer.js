@@ -174,6 +174,17 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
     const transaction = await rpc("eth_getTransactionByHash", [order.source_tx_hash]);
     const blockNumber = parseHex(receipt.blockNumber, "receipt block number");
     const canonicalBlock = await rpc("eth_getBlockByNumber", ["0x" + blockNumber.toString(16), false]);
+    const canonicalMismatch = !canonicalBlock ||
+      normalizeHash(canonicalBlock.hash) !== normalizeHash(receipt.blockHash) ||
+      parseHex(canonicalBlock.number, "canonical block number") !== blockNumber;
+    if (canonicalMismatch) {
+      if (order.status === "source_detected" || order.status === "source_confirmed") {
+        if (await recordBnbReverseReorg(db, order)) reorged++;
+      } else {
+        unchanged++;
+      }
+      continue;
+    }
     let evidence;
     try {
       evidence = verifyBnbReverseDepositEvidence({
@@ -182,11 +193,9 @@ export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.en
         receipt, transaction, canonicalBlock, headBlock: head.toString()
       });
     } catch (error) {
-      if (order.status === "source_detected" || order.status === "source_confirmed") {
-        if (await recordBnbReverseReorg(db, order)) reorged++;
-        continue;
-      }
-      throw error;
+      console.error("BNB reverse deposit evidence rejected for order", order.id, error?.message || error);
+      unchanged++;
+      continue;
     }
     const nextStatus = evidence.final ? "source_confirmed" : "source_detected";
     await db.begin(async tx => {
