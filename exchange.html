@@ -338,7 +338,7 @@ async function loadHistory(){
 try{
 const programs=await read("/api/v1/exchange/staking/programs");
 fillRows("programRows",(programs.programs||[]).map(p=>[p.display_name+" / "+p.asset,p.minimum_base_units,p.reward_rate_bps,p.status]),4,"لا توجد برامج مسجلة.");
-if(!authenticated){fillRows("depositRows",[],4,"سجل الإيداعات يتطلب تسجيل الدخول.");fillRows("withdrawalRows",[],4,"سجل السحوبات يتطلب تسجيل الدخول.");fillRows("depositAddressRows",[],4,"سجّل الدخول لعرض عناوين الإيداع.");$("depositAddressMessage").textContent="سجّل الدخول لعرض عناوين الإيداع الخاصة بك.";$( "historyMessage").textContent="سجّل الدخول لعرض سجلات حسابك. برامج التخزين معروضة للقراءة فقط.";fillRows("positionRows",[],4,"سجّل الدخول لعرض مراكز التخزين.");return;}
+if(!authenticated){fillRows("depositRows",[],4,"سجل الإيداعات يتطلب تسجيل الدخول.");fillRows("withdrawalRows",[],4,"سجل السحوبات يتطلب تسجيل الدخول.");fillRows("bnbObservationRows",[],5,"سجّل الدخول لعرض تحويلات محفظة BNB المرتبطة بحسابك.");fillRows("depositAddressRows",[],4,"سجّل الدخول لعرض عناوين الإيداع.");$("depositAddressMessage").textContent="سجّل الدخول لعرض عناوين الإيداع الخاصة بك.";$( "historyMessage").textContent="سجّل الدخول لعرض سجلات حسابك. برامج التخزين معروضة للقراءة فقط.";fillRows("positionRows",[],4,"سجّل الدخول لعرض مراكز التخزين.");return;}
 const [addresses,deposits,withdrawals,positions,bnbObservations]=await Promise.all([
 read("/api/v1/exchange/deposit-addresses?network=bitcoin-mainnet"),read("/api/v1/exchange/deposits"),read("/api/v1/exchange/withdrawals"),read("/api/v1/exchange/staking/positions"),read("/api/v1/exchange/bnb-wallet-observations")
 ]);
