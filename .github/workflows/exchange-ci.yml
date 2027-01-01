@@ -18,6 +18,10 @@ on:
       - "migrations/034_bitcoin_mainnet_unified_official_reserve.sql"
       - "migrations/040_bnb_wallet_balance_snapshots.sql"
       - "migrations/041_v31_internal_reserve_authority.sql"
+      - "migrations/044_bnb_connected_wallet_observer.sql"
+      - "bnb-connected-wallet-observer-worker.js"
+      - "bnb-observer-core.js"
+      - "tests/bnb-observer-core.test.js"
       - "bnb-wallet-balance.js"
       - "bnb-wallet-balance.test.js"
       - "tests/sql/039_disable_external_bitcoin_core_withdrawals.test.sql"
@@ -64,7 +68,7 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js tests/bnb-observer-core.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
@@ -72,6 +76,7 @@ jobs:
           bun build ./exchange-service.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bitcoin-observer-sync.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-wallet-balance.js --target=bun --outdir=/tmp/exchange-ci
+          bun build ./bnb-connected-wallet-observer-worker.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-token-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-infinity-verification.js --target=bun --outdir=/tmp/exchange-ci
           bun build ./bnb-bin-pool-indexer.js --target=bun --outdir=/tmp/exchange-ci
