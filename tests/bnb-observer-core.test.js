@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, chunkValues, confirmationsAt, decodeTransferLog, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, chunkValues, confirmationsAt, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -26,6 +26,13 @@ describe("BNB observer core", () => {
     expect(confirmationsAt(100n,100n)).toBe(1);
     expect(confirmationsAt(110n,100n)).toBe(11);
     expect(confirmationsAt(99n,100n)).toBe(0);
+  });
+  test("accepts only successful receipts matching the canonical transaction and block", () => {
+    const receipt = {status:"0x1",transactionHash:hash,blockHash:hash,blockNumber:"0x10"};
+    expect(isSuccessfulCanonicalReceipt(receipt,hash,hash,16n)).toBe(true);
+    expect(isSuccessfulCanonicalReceipt({...receipt,status:"0x0"},hash,hash,16n)).toBe(false);
+    expect(isSuccessfulCanonicalReceipt({...receipt,blockNumber:"0xf"},hash,hash,16n)).toBe(false);
+    expect(isSuccessfulCanonicalReceipt(null,hash,hash,16n)).toBe(false);
   });
   test("decodes only positive transfers to a tracked wallet", () => {
     const wallets = new Map([[address,{id:"link",user_id:"user"}]]);
