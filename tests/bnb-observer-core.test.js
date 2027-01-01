@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -14,6 +14,20 @@ describe("BNB observer core", () => {
       .toEqual(["https://same.example"]);
     expect(() => bnbRpcEndpointList("http://insecure.example", "")).toThrow("HTTPS");
     expect(() => bnbRpcEndpointList("not-a-url", "")).toThrow("Invalid BNB RPC");
+  });
+
+  test("probes fallback RPC and accepts only chain ID 56", async () => {
+    const good = async (_url, init) => {
+      expect(JSON.parse(init.body).method).toBe("eth_chainId");
+      return Response.json({ jsonrpc: "2.0", id: 1, result: "0x38" });
+    };
+    expect(await verifyBnbRpcChainId("https://fallback.example", good)).toBe(true);
+    await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
+      new Response("forbidden", { status: 403 }))).rejects.toThrow("HTTP 403");
+    await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
+      Response.json({ jsonrpc: "2.0", id: 1, result: "0x61" }))).rejects.toThrow("chain ID 56");
+    await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
+      Response.json({ jsonrpc: "2.0", id: 1, error: { message: "denied" } }))).rejects.toThrow("chain ID 56");
   });
   test("fails over only on authorization or forbidden responses", () => {
     expect(shouldFailoverBnbRpc(401)).toBe(true);
