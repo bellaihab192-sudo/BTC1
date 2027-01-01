@@ -124,6 +124,8 @@ main{max-width:1440px;margin:auto;padding:22px 18px 48px}.top{display:flex;align
   <div class="notice" style="margin:10px 0">PancakeSwap V2 Router على BNB Mainnet: <code>0x10ED43C718714eb63d5aA57B78B54704E256024E</code> · Chain ID: 56. هذا هو Router المستخدم في مسارات التبديل والإيداع في هذه الصفحة.</div>
   <button type="button" class="tab active" id="connectBnbWallet">ربط محفظة BNB</button>
   <div id="bnbWalletStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">لم يتم ربط محفظة بعد.</div>
+  <button type="button" class="tab" id="linkBnbWalletToAccount" disabled>إثبات ملكية عنوان BNB وربطه بحسابي</button>
+  <div id="bnbWalletLinkStatus" class="muted" role="status" aria-live="polite">يتطلب تسجيل الدخول إلى حسابك. سيطلب توقيع رسالة مجانية، وليس معاملة على الشبكة.</div>
   <div id="bnbWalletBalances" style="margin-top:14px">
     <h3>الأرصدة الفعلية لمحفظة BNB — قراءة الشبكة ومزامنة PostgreSQL</h3>
     <div id="bnbWalletBalanceCards" class="data-grid"><p class="muted">اربط محفظتك لعرض أرصدة BNB وBTC وBTCB وUSDT وWBNB الحقيقية.</p></div>
@@ -434,6 +436,8 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
 (() => {
   const button = document.getElementById("connectBnbWallet");
   const status = document.getElementById("bnbWalletStatus");
+  const linkButton = document.getElementById("linkBnbWalletToAccount");
+  const linkStatus = document.getElementById("bnbWalletLinkStatus");
   const chainId = "0x38";
   const v2Router = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
   const rpc = "https://bsc-dataseed.binance.org/";
@@ -606,6 +610,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     window.__bnbConnectedAccount = account;
     window.__btcTokenDecimals = token.decimals;
     const base=10n**BigInt(token.decimals),format=value=>{const whole=value/base,fraction=(value%base).toString().padStart(token.decimals,"0").replace(/0+$/,"");return whole.toString()+(fraction?"."+fraction:"");};
+    linkButton.disabled = false;
     set("المحفظة متصلة عبر "+activeProviderKind+" · "+account+" · BNB Chain Mainnet (56). الرمز "+token.name+" ("+token.symbol+") · decimals "+token.decimals+" · إجمالي المعروض "+format(token.totalSupply)+" · رصيد المحفظة "+format(token.walletBalance)+". الاتصال محفوظ حتى الفصل من المحفظة؛ التحقق قراءة فقط.");
     button.textContent = "المحفظة متصلة · "+account.slice(0,6)+"…"+account.slice(-4);
     // Snapshot the connected account immediately so the database mirror is populated on connect.
@@ -618,7 +623,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     provider.on("accountsChanged", async accounts => {
       const account = accounts?.[0] || "";
       if (!account) {
-        activeAccount = ""; window.__bnbConnectedAccount = ""; window.__pancakeV2RouterVerified = false;
+        activeAccount = ""; linkButton.disabled = true; window.__bnbConnectedAccount = ""; window.__pancakeV2RouterVerified = false;
         set("المحفظة ما زالت معروفة، لكن الحساب غير متاح أو تم سحب الإذن. أعد فتح المحفظة للسماح بالوصول.");
         button.textContent = "إعادة الاتصال بالمحفظة";
         return;
@@ -635,7 +640,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
       if (activeAccount) try { await verifyConnection(provider,activeAccount); } catch(error) { set("تعذر إعادة التحقق بعد تغيير الشبكة: "+error.message); }
     });
     provider.on("disconnect", () => {
-      activeProvider=null; activeAccount=""; window.__bnbConnectedAccount=""; window.__bnbEvmProvider=null; window.__pancakeV2RouterVerified=false;
+      activeProvider=null; activeAccount=""; linkButton.disabled=true; window.__bnbConnectedAccount=""; window.__bnbEvmProvider=null; window.__pancakeV2RouterVerified=false;
       clearSession(); button.textContent="ربط محفظة BNB";
       set("تم فصل المحفظة من مزوّد Web3؛ أعد ربطها عند الحاجة.");
     });
@@ -661,6 +666,43 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     try { await connect({prompt:true}); }
     catch(error) { set("تعذر الربط: "+(error?.message||String(error))); }
     finally { button.disabled=false; }
+  });
+
+  linkButton.addEventListener("click", async () => {
+    if (!activeProvider || !activeAccount) {
+      linkStatus.textContent = "اربط محفظة BNB أولاً.";
+      return;
+    }
+    linkButton.disabled = true;
+    linkStatus.textContent = "جارٍ طلب تحدٍّ آمن لإثبات ملكية العنوان…";
+    try {
+      const challengeResponse = await fetch("/api/account/bnb-wallet-link/challenge", {
+        method: "POST", credentials: "same-origin",
+        headers: {"content-type":"application/json"},
+        body: JSON.stringify({address:activeAccount})
+      });
+      const challenge = await challengeResponse.json();
+      if (!challengeResponse.ok) throw new Error(challenge.error || "تعذر إنشاء تحدي إثبات الملكية");
+      if (challenge.chainId !== 56) throw new Error("تحدي الربط ليس على BNB Mainnet (56).");
+      linkStatus.textContent = "وقّع رسالة إثبات الملكية داخل محفظتك. لا توجد رسوم شبكة.";
+      const signature = await activeProvider.request({
+        method: "personal_sign",
+        params: [challenge.message, activeAccount]
+      });
+      const verifyResponse = await fetch("/api/account/bnb-wallet-link", {
+        method: "POST", credentials: "same-origin",
+        headers: {"content-type":"application/json"},
+        body: JSON.stringify({address:activeAccount,nonce:challenge.nonce,signature})
+      });
+      const result = await verifyResponse.json();
+      if (!verifyResponse.ok || result.linked !== true) throw new Error(result.error || "تعذر توثيق ملكية عنوان BNB");
+      linkStatus.textContent = "تم إثبات ملكية عنوانك وربطه بحسابك. سيُراقب هذا العنوان مباشرة على BNB Mainnet.";
+      if (typeof loadHistory === "function") await loadHistory();
+    } catch (error) {
+      linkStatus.textContent = "لم يكتمل ربط العنوان: " + (error?.message || String(error));
+    } finally {
+      linkButton.disabled = !activeProvider || !activeAccount;
+    }
   });
   async function restoreConnection() {
     const saved=readSession();
