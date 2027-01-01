@@ -57,8 +57,9 @@ async function verifyRoutePairs(addresses, rpc, blockHex) {
     if (pair.toLowerCase() === "0x0000000000000000000000000000000000000000") {
       throw new Error("No PancakeSwap V2 pair exists for " + tokenA + " / " + tokenB);
     }
-    const [code, token0Data, token1Data, reservesData, balanceAData, balanceBData] = await Promise.all([
+    const [code, factoryData, token0Data, token1Data, reservesData, balanceAData, balanceBData] = await Promise.all([
       rpc("eth_getCode", [pair, blockHex]),
+      rpc("eth_call", [{ to: pair, data: "0xc45a0155" }, blockHex]),
       rpc("eth_call", [{ to: pair, data: "0x0dfe1681" }, blockHex]),
       rpc("eth_call", [{ to: pair, data: "0xd21220a7" }, blockHex]),
       rpc("eth_call", [{ to: pair, data: "0x0902f1ac" }, blockHex]),
@@ -67,7 +68,8 @@ async function verifyRoutePairs(addresses, rpc, blockHex) {
     ]);
     const token0 = "0x" + word(token0Data).toString(16).padStart(40, "0").slice(-40);
     const token1 = "0x" + word(token1Data).toString(16).padStart(40, "0").slice(-40);
-    if (!code || code === "0x" || !(
+    const pairFactory = "0x" + word(factoryData).toString(16).padStart(40, "0").slice(-40);
+    if (!code || code === "0x" || pairFactory.toLowerCase() !== V2_FACTORY.toLowerCase() || !(
       (token0.toLowerCase() === tokenA && token1.toLowerCase() === tokenB) ||
       (token0.toLowerCase() === tokenB && token1.toLowerCase() === tokenA)
     )) throw new Error("PancakeSwap pair contract or token ordering failed verification");
@@ -117,12 +119,14 @@ export async function getGrossChainPancakeQuotes({
     rpc("eth_chainId", []), rpc("eth_blockNumber", [])
   ]);
   if (String(chainId).toLowerCase() !== CHAIN_ID) fail("Aggregator accepts BNB Mainnet only (chain ID 56)");
-  const [routerCode, tokenCode, btcbCode] = await Promise.all([
+  const [routerCode, factoryCode, tokenCode, btcbCode] = await Promise.all([
     rpc("eth_getCode", [V2_ROUTER, blockHex]),
+    rpc("eth_getCode", [V2_FACTORY, blockHex]),
     rpc("eth_getCode", [BTC_TOKEN, blockHex]),
     rpc("eth_getCode", [BTCB_TOKEN, blockHex])
   ]);
   if (!routerCode || routerCode === "0x") fail("PancakeSwap V2 Router is not deployed at the configured address");
+  if (!factoryCode || factoryCode === "0x") fail("PancakeSwap V2 Factory is not deployed at the configured address");
   if (!tokenCode || tokenCode === "0x") fail("Configured BTC BEP-20 token has no contract code on BNB Mainnet");
   if (!btcbCode || btcbCode === "0x") fail("Configured BTCB token has no contract code on BNB Mainnet");
   const pinnedBlock = await rpc("eth_getBlockByNumber", [blockHex, false]);
