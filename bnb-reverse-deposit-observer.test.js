@@ -17,7 +17,7 @@ const base={
   receipt:{transactionHash:txHash,status:"0x1",blockNumber:"0x64",blockHash,logs:[{
     address:token,topics:[transferTopic,topicAddress(sender),topicAddress(custody)],data:"0x"+BigInt("1000000000000000000").toString(16).padStart(64,"0"),logIndex:"0x2"
   }]},
-  transaction:{hash:txHash,from:sender,to:token,value:"0x0"},
+  transaction:{hash:txHash,chainId:"0x38",blockNumber:"0x64",blockHash,from:sender,to:token,value:"0x0"},
   canonicalBlock:{number:"0x64",hash:blockHash},
   headBlock:"0x72"
 };
@@ -32,6 +32,12 @@ describe("BNB reverse deposit evidence verification",()=>{
   });
   test("rejects wrong chain identity",()=>{
     expect(()=>verifyBnbReverseDepositEvidence({...base,order:{...base.order,source_chain_id:97}})).toThrow();
+  });
+  test("rejects a transaction from a different EVM chain",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,chainId:"0x61"}})).toThrow();
+  });
+  test("rejects transaction block identity that differs from its receipt",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,blockHash:"0x"+"f".repeat(64)}})).toThrow();
   });
   test("rejects noncanonical block hash",()=>{
     expect(()=>verifyBnbReverseDepositEvidence({...base,canonicalBlock:{...base.canonicalBlock,hash:"0x"+"f".repeat(64)}})).toThrow();
@@ -57,7 +63,7 @@ describe("BNB reverse deposit evidence verification",()=>{
   test("supports native BNB exact transfer evidence",()=>{
     const native={...base,order:{...base.order,source_asset_symbol:"BNB",source_token_address:"0x0000000000000000000000000000000000000000",source_decimals:18},
       asset:{chain_id:56,symbol:"BNB",token_address:"0x0000000000000000000000000000000000000000",decimals:18,verification_status:"verified"},
-      transaction:{hash:txHash,from:sender,to:custody,value:"0xde0b6b3a7640000"},receipt:{...base.receipt,logs:[]}};
+      transaction:{hash:txHash,chainId:"0x38",blockNumber:"0x64",blockHash,from:sender,to:custody,value:"0xde0b6b3a7640000"},receipt:{...base.receipt,logs:[]}};
     expect(verifyBnbReverseDepositEvidence(native).amountBaseUnits).toBe("1000000000000000000");
   });
 });
