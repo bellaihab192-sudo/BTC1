@@ -57,7 +57,7 @@ async function main() {
       if (!canonical?.hash || normalizeHash(canonical.hash) !== normalizeHash(state.last_block_hash)) {
         const rewind = cursor > 12n ? cursor - 12n : 0n;
         const prior = await rpc("eth_getBlockByNumber",[hex(rewind),false]);
-        await sql`UPDATE bnb_wallet_observations SET status='reorged',updated_at=now() WHERE chain_id=56 AND block_number >= ${rewind.toString()} AND status <> 'reorged'`;
+        await sql`UPDATE bnb_wallet_observations SET status='reorged',updated_at=now() WHERE chain_id=56 AND block_number > ${rewind.toString()} AND status <> 'reorged'`;
         await sql`UPDATE bnb_wallet_observer_state SET last_block=${rewind.toString()},last_block_hash=${normalizeHash(prior.hash)},updated_at=now() WHERE chain_id=56`;
         state = {last_block:rewind.toString(),last_block_hash:normalizeHash(prior.hash)};
         cursor = rewind;
