@@ -40,6 +40,7 @@ on:
       - "migrations/043_v31_native_withdrawal_broadcast_reorg.sql"
       - "migrations/044_bnb_connected_wallet_observer.sql"
       - "migrations/045_bnb_wallet_link_challenges.sql"
+      - "tests/sql/045_bnb_wallet_link_challenges.test.sql"
       - "bnb-connected-wallet-observer-worker.js"
       - "bnb-observer-core.js"
       - "tests/bnb-observer-core.test.js"
@@ -314,6 +315,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/045_bnb_wallet_link_challenges.sql
+      - name: Verify BNB wallet ownership challenge constraints
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/045_bnb_wallet_link_challenges.test.sql
       - name: Verify V31 native withdrawal schema and fail-closed policy
         env:
           PGPASSWORD: btc-ci-password
