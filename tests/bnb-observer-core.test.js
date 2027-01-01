@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeTransferLog, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertVerifiedAssetCatalogue, chunkValues, confirmationsAt, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -22,6 +22,11 @@ describe("BNB observer core", () => {
     expect(chunkValues([1,2,3,4,5],2)).toEqual([[1,2],[3,4],[5]]);
     expect(chunkValues([],100)).toEqual([]);
     expect(() => chunkValues([1],0)).toThrow();
+  });
+  test("starts at the current BNB head when configured for latest", () => {
+    expect(initialCheckpoint("latest", 100n)).toBe(99n);
+    expect(initialCheckpoint("100", 120n)).toBe(99n);
+    expect(() => initialCheckpoint("0", 100n)).toThrow();
   });
   test("encodes block numbers without losing precision", () => {
     expect(toHexBlock(56n)).toBe("0x38");
