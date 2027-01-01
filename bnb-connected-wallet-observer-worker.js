@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertVerifiedAssetCatalogue, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
