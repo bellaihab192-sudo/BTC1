@@ -140,34 +140,41 @@ export function encodeExactInputSwapToNative({ amountIn, amountOutMin, path, rec
  * Permit execution only against the exact directly verified BTC/BTCB pair.
  * This checks BNB-side pool facts only; it never asserts native-chain backing.
  */
-export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut, btcToken, btcbToken }) {
+export function assertPancakeV2PairTradable({ route, liquidity, tokenIn, tokenOut }) {
   if (!route || !Array.isArray(route.tokenPath) || route.tokenPath.length !== 2) {
     fail("only a directly verified PancakeSwap V2 pair is enabled");
   }
   if (!liquidity || liquidity.chainId !== 56 || !Array.isArray(liquidity.assets) ||
-      !Number.isSafeInteger(Number(liquidity.blockNumber))) {
+      !Array.isArray(liquidity.pairs) || !Number.isSafeInteger(Number(liquidity.blockNumber))) {
     fail("BNB Mainnet liquidity snapshot is unavailable");
   }
-  const btc = address(btcToken, "BTC token");
-  const btcb = address(btcbToken, "BTCB token");
   const input = address(tokenIn, "input token");
   const output = address(tokenOut, "output token");
-  if (!((input === btc && output === btcb) || (input === btcb && output === btc))) {
-    fail("execution supports the exact BTC/BTCB pair only");
-  }
   const path = route.tokenPath.map((item, index) => address(item, "route token " + index));
   if (path[0] !== input || path[1] !== output) fail("quoted route does not match selected token pair");
-  const asset = liquidity.assets.find(item => address(item.address, "snapshot asset") === input);
-  const quote = asset?.pairs?.find(item => address(item.quoteToken, "quote token") === output);
-  if (!asset || asset.contractCodePresent !== true || !quote ||
-      quote.pairContractVerified !== true || quote.liquidityVerified !== true ||
-      quote.reservesPositive !== true || quote.balancesCoverReserves !== true ||
-      !/^0x[0-9a-f]{40}$/i.test(quote.pair || "") ||
-      Number(quote.blockNumber) !== Number(liquidity.blockNumber) ||
-      BigInt(quote.reserveAssetRaw || "0") <= 0n || BigInt(quote.reserveQuoteRaw || "0") <= 0n) {
-    fail("the exact BTC/BTCB pair has no verified two-sided PancakeSwap liquidity");
+
+  // Match either direction against a pair emitted by the pinned-block verifier.
+  // The verified market catalogue currently contains BTC/BTCB, BTC/WBNB,
+  // BTC/USDT, BTCB/WBNB and BTCB/USDT; no unlisted token is implicitly trusted.
+  const pair = liquidity.pairs.find(item => {
+    const base = liquidity.assets.find(asset => asset.symbol === item.asset);
+    if (!base || typeof item.quoteToken !== "string") return false;
+    const baseAddress = address(base.address, "snapshot asset");
+    const quoteAddress = address(item.quoteToken, "quote token");
+    return (baseAddress === input && quoteAddress === output) ||
+      (baseAddress === output && quoteAddress === input);
+  });
+  const baseAsset = pair && liquidity.assets.find(asset => asset.symbol === pair.asset);
+  if (!pair || !baseAsset || baseAsset.contractCodePresent !== true ||
+      pair.quoteTokenContractPresent !== true ||
+      !/^0x[0-9a-f]{40}$/i.test(pair.pair || "") ||
+      pair.pairContractVerified !== true || pair.liquidityVerified !== true ||
+      pair.reservesPositive !== true || pair.balancesCoverReserves !== true ||
+      Number(pair.blockNumber) !== Number(liquidity.blockNumber) ||
+      BigInt(pair.reserveAssetRaw || "0") <= 0n || BigInt(pair.reserveQuoteRaw || "0") <= 0n) {
+    fail("the selected direct pair has no verified two-sided PancakeSwap liquidity");
   }
-  return quote;
+  return pair;
 }
 
 
