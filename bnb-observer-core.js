@@ -52,3 +52,10 @@ export function decodeTransferLog(log, asset, wallets) {
     eventIndex: BigInt(log.logIndex).toString()
   };
 }
+
+export function chunkValues(values, size = 100) {
+  if (!Number.isInteger(size) || size < 1 || size > 1000) throw new Error('Invalid chunk size');
+  const chunks = [];
+  for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
+  return chunks;
+}
