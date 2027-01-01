@@ -369,11 +369,11 @@ Bun.serve({
               INSERT INTO bnb_to_native_btc_orders
                 (user_id,source_chain_id,source_asset_symbol,source_token_address,source_decimals,
                  source_amount_base_units,min_source_amount_base_units,source_custody_address,
-                 target_address,quote_amount_satoshis,min_amount_satoshis,quote_reference,quote_expires_at)
+                 target_network_id,target_address,quote_amount_satoshis,min_amount_satoshis,quote_reference,quote_expires_at)
               VALUES
                 (${auth.user.id},56,${sourceAsset},${asset.token_address},${asset.decimals},
                  ${quote.source.amountBaseUnits},${quote.source.amountBaseUnits},${custodyAddress},
-                 ${targetAddress},${quote.destination.amountSatoshis},${quote.destination.amountSatoshis},
+                 'btc-mainnet-v10',${targetAddress},${quote.destination.amountSatoshis},${quote.destination.amountSatoshis},
                  ${JSON.stringify({referenceRate:quote.referenceRate,source:quote.source,destination:quote.destination,basis:"project-configured-reference-ratio-not-market-price"})}::jsonb,
                  now()+interval '10 minutes')
               RETURNING id,status,source_asset_symbol AS "sourceAssetSymbol",source_decimals AS "sourceDecimals",
