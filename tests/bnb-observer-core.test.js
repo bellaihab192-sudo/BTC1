@@ -9,15 +9,16 @@ const word = value => BigInt(value).toString(16).padStart(64, "0");
 describe("BNB observer core", () => {
   test("requires the complete verified BNB ERC-20 catalogue", () => {
     const assets = [
-      {symbol:"BTC",address:"0x5542ba9116f2888615be7be1f082d712896ef047",decimals:18},
-      {symbol:"BTCB",address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c",decimals:18},
-      {symbol:"USDT",address:"0x55d398326f99059fF775485246999027B3197955",decimals:18},
-      {symbol:"WBNB",address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",decimals:18}
+      {symbol:"BTC",verification_status:"verified",address:"0x5542ba9116f2888615be7be1f082d712896ef047",decimals:18},
+      {symbol:"BTCB",verification_status:"verified",address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c",decimals:18},
+      {symbol:"USDT",verification_status:"verified",address:"0x55d398326f99059fF775485246999027B3197955",decimals:18},
+      {symbol:"WBNB",verification_status:"verified",address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",decimals:18}
     ];
     expect(assertVerifiedAssetCatalogue(assets)).toBe(true);
     expect(() => assertVerifiedAssetCatalogue(assets.slice(1))).toThrow();
     expect(() => assertVerifiedAssetCatalogue([...assets, assets[0]])).toThrow();
     expect(() => assertVerifiedAssetCatalogue(assets.map((a,i)=>i===3?{...a,decimals:19}:a))).toThrow();
+    expect(() => assertVerifiedAssetCatalogue(assets.map((a,i)=>i===2?{...a,verification_status:"pending"}:a))).toThrow();
   });
   test("decodes standard ABI dynamic strings and bytes32 symbols", () => {
     const dynamic = "0x" + word(32) + word(3) + "425443".padEnd(64, "0");

@@ -111,6 +111,9 @@ export function assertVerifiedAssetCatalogue(assets) {
     throw new Error("Verified BNB asset contracts must have unique addresses");
   }
   for (const asset of assets) {
+    if (asset.verification_status !== "verified") {
+      throw new Error("BNB asset is not independently verified: " + asset.symbol);
+    }
     if (!Number.isInteger(Number(asset.decimals)) || Number(asset.decimals) < 0 || Number(asset.decimals) > 18) {
       throw new Error("Invalid verified decimals for BNB asset " + asset.symbol);
     }
