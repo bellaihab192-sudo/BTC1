@@ -116,8 +116,16 @@ describe("PancakeSwap V2 verified BTC market pair execution guards", () => {
     pair: "0x3333333333333333333333333333333333333333"
   };
   const verifiedUsdtPair = {
-    ...verifiedPair, asset: "BTCB", quoteAsset: "USDT", quoteToken: USDT,
+    ...verifiedPair, quoteAsset: "USDT", quoteToken: USDT,
     pair: "0x4444444444444444444444444444444444444444"
+  };
+  const verifiedBtcbUsdtPair = {
+    ...verifiedPair, asset: "BTCB", quoteAsset: "USDT", quoteToken: USDT,
+    pair: "0x5555555555555555555555555555555555555555"
+  };
+  const verifiedBtcbWbnbPair = {
+    ...verifiedPair, asset: "BTCB", quoteAsset: "WBNB", quoteToken: WBNB,
+    pair: "0x6666666666666666666666666666666666666666"
   };
   const snapshot = {
     chainId: 56, blockNumber: 12345, blockHash: "0x" + "a".repeat(64),
@@ -125,7 +133,7 @@ describe("PancakeSwap V2 verified BTC market pair execution guards", () => {
       { symbol: "BTC", address: BTC, contractCodePresent: true },
       { symbol: "BTCB", address: BTCB, contractCodePresent: true }
     ],
-    pairs: [verifiedPair, verifiedWbnbPair, verifiedUsdtPair]
+    pairs: [verifiedPair, verifiedWbnbPair, verifiedUsdtPair, verifiedBtcbUsdtPair, verifiedBtcbWbnbPair]
   };
   const args = {
     route: { tokenPath: [BTC, BTCB] }, liquidity: snapshot,
@@ -144,8 +152,14 @@ describe("PancakeSwap V2 verified BTC market pair execution guards", () => {
       ...args, route: { tokenPath: [WBNB, BTC] }, tokenIn: WBNB, tokenOut: BTC
     })).toBe(verifiedWbnbPair);
     expect(assertPancakeV2PairTradable({
-      ...args, route: { tokenPath: [BTCB, USDT] }, tokenIn: BTCB, tokenOut: USDT
+      ...args, route: { tokenPath: [BTC, USDT] }, tokenOut: USDT
     })).toBe(verifiedUsdtPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, USDT] }, tokenIn: BTCB, tokenOut: USDT
+    })).toBe(verifiedBtcbUsdtPair);
+    expect(assertPancakeV2PairTradable({
+      ...args, route: { tokenPath: [BTCB, WBNB] }, tokenIn: BTCB, tokenOut: WBNB
+    })).toBe(verifiedBtcbWbnbPair);
   });
 
   test("rejects absent, empty, one-sided, unverified-token and stale pair evidence", () => {
@@ -175,6 +189,22 @@ describe("PancakeSwap V2 verified BTC market pair execution guards", () => {
     expect(() => assertPancakeV2PairTradable({
       ...args, route: { tokenPath: [BTC, WBNB, BTCB] }
     })).toThrow("directly verified");
+  });
+
+  test("encodes native BNB output only through canonical WBNB", () => {
+    const deadline = Math.floor(Date.now() / 1000) + 300;
+    const data = encodeExactInputSwapToNative({
+      amountIn: 100n, amountOutMin: 90n, path: [BTC, WBNB],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    });
+    expect(data.slice(0, 10)).toBe("0x791ac947");
+    expect(BigInt("0x" + data.slice(10, 74))).toBe(100n);
+    expect(BigInt("0x" + data.slice(74, 138))).toBe(90n);
+    expect(data.slice(202, 266)).toBe(ACCOUNT.slice(2).padStart(64, "0"));
+    expect(() => encodeExactInputSwapToNative({
+      amountIn: 1n, amountOutMin: 1n, path: [BTC, BTCB],
+      recipient: ACCOUNT, deadline, wbnb: WBNB
+    })).toThrow("end in WBNB");
   });
 });
 
