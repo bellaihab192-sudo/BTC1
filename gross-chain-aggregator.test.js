@@ -10,12 +10,12 @@ function word(value) { return BigInt(value).toString(16).padStart(64, "0"); }
 function quoteResult(values) {
   return "0x" + word(32) + word(values.length) + values.map(word).join("");
 }
-function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR, reorgOnFinalBlock = false } = {}) {
+function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000", failRouteIndex = 0, pairAddress = CONFIGURED_PAIR, pairFactoryAddress = FACTORY, pairCode = routerCode, reserve0 = 5000, reserve1 = 6000, balance0 = 5000, balance1 = 6000, noPair = false, reorgOnFinalBlock = false } = {}) {
   const calls = [];
   let blockReadCount = 0;
   let lastPairTokens = [TOKEN.toLowerCase(), "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"].sort();
-  const factoryWord = "0x" + FACTORY.slice(2).toLowerCase().padStart(64, "0");
-  const pairWord = "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
+  const factoryWord = "0x" + pairFactoryAddress.slice(2).toLowerCase().padStart(64, "0");
+  const pairWord = noPair ? "0x" + word(0) : "0x" + pairAddress.slice(2).toLowerCase().padStart(64, "0");
   const fetchImpl = async (_url, init) => {
     const req = JSON.parse(init.body); calls.push(req);
     let result;
@@ -28,7 +28,8 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
     else if (req.method === "eth_getCode") {
       const address = req.params[0].toLowerCase();
       result = address === TOKEN.toLowerCase() || address === BTCB.toLowerCase() ? tokenCode :
-        address === ROUTER.toLowerCase() || address === FACTORY.toLowerCase() || address === pairAddress.toLowerCase() ? routerCode : "0x6000";
+        address === ROUTER.toLowerCase() || address === FACTORY.toLowerCase() ? routerCode :
+        address === pairAddress.toLowerCase() ? pairCode : "0x6000";
     }
     else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === FACTORY) {
       const data = req.params[0].data.toLowerCase();
@@ -44,13 +45,13 @@ function mockRpc({ chainId = "0x38", routerCode = "0x6000", tokenCode = "0x6000"
       if (selector === "0xc45a0155") result = factoryWord;
       else if (selector === "0x0dfe1681") result = "0x" + lastPairTokens[0].slice(2).padStart(64, "0");
       else if (selector === "0xd21220a7") result = "0x" + lastPairTokens[1].slice(2).padStart(64, "0");
-      else if (selector === "0x0902f1ac") result = "0x" + word(5000) + word(6000) + word(1);
+      else if (selector === "0x0902f1ac") result = "0x" + word(reserve0) + word(reserve1) + word(1);
       else result = "0x";
     }
     else if (req.method === "eth_call" && req.params[0].data?.startsWith("0x70a08231")) {
       const owner = "0x" + req.params[0].data.slice(34, 74);
       const value = owner.toLowerCase() === pairAddress.toLowerCase() ?
-        (req.params[0].to.toLowerCase() === lastPairTokens[0] ? 5000 : 6000) : 0;
+        (req.params[0].to.toLowerCase() === lastPairTokens[0] ? balance0 : balance1) : 0;
       result = "0x" + word(value);
     }
     else if (req.method === "eth_call" && req.params[0].to.toLowerCase() === ROUTER.toLowerCase()) {
@@ -188,6 +189,46 @@ describe("Gross Chain PancakeSwap quote aggregator", () => {
     expect(result.routes.every(route => route.path[0] === "BTCB" && route.path.at(-1) === "USDT")).toBe(true);
     expect(result.routes.some(route => route.path.join("/") === "BTCB/WBNB/USDT")).toBe(true);
     expect(result.tradingEnabled).toBe(false);
+  });
+
+
+  test("rejects a missing Factory pair instead of returning an executable route", async () => {
+    const { fetchImpl } = mockRpc({ noPair: true });
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTCB", tokenOutSymbol: "WBNB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(0);
+    expect(result.failedRoutes[0].reason).toContain("No PancakeSwap V2 pair exists");
+  });
+  test("rejects a pair whose factory identity is not PancakeSwap V2", async () => {
+    const { fetchImpl } = mockRpc({ pairFactoryAddress: "0x1111111111111111111111111111111111111111" });
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTCB", tokenOutSymbol: "WBNB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(0);
+    expect(result.failedRoutes[0].reason).toContain("failed verification");
+  });
+  test("rejects zero reserves and token balances below recorded reserves", async () => {
+    for (const options of [{ reserve0: 0 }, { balance0: 4999 }]) {
+      const { fetchImpl } = mockRpc(options);
+      const result = await getGrossChainPancakeQuotes({
+        amountInBaseUnits: "1000", tokenInSymbol: "BTCB", tokenOutSymbol: "WBNB",
+        rpcUrl: "https://rpc.example", fetchImpl
+      });
+      expect(result.routes).toHaveLength(0);
+      expect(result.failedRoutes[0].reason).toContain("empty or inconsistent on-chain liquidity");
+    }
+  });
+  test("rejects a Factory pair address without deployed pair bytecode", async () => {
+    const { fetchImpl } = mockRpc({ pairCode: "0x" });
+    const result = await getGrossChainPancakeQuotes({
+      amountInBaseUnits: "1000", tokenInSymbol: "BTCB", tokenOutSymbol: "WBNB",
+      rpcUrl: "https://rpc.example", fetchImpl
+    });
+    expect(result.routes).toHaveLength(0);
+    expect(result.failedRoutes[0].reason).toContain("failed verification");
   });
 
   test("rejects unsupported or identical spot assets", async () => {
