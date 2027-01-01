@@ -1,0 +1,107 @@
+import postgres from "postgres";
+
+const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
+const DATABASE_URL = Bun.env.DATABASE_URL || "";
+const ENABLED = Bun.env.BNB_CONNECTED_WALLET_OBSERVER_ENABLED === "true";
+const REQUIRED_CONFIRMATIONS = Number(Bun.env.BNB_DEPOSIT_CONFIRMATIONS || 15);
+const POLL_MS = Number(Bun.env.BNB_OBSERVER_POLL_MS || 5000);
+const START_BLOCK = Bun.env.BNB_OBSERVER_START_BLOCK;
+const ZERO = "0x0000000000000000000000000000000000000000";
+const ASSETS = [
+  { symbol:"BTC", address:"0x5542ba9116f2888615be7be1f082d712896ef047" },
+  { symbol:"BTCB", address:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c" },
+  { symbol:"USDT", address:"0x55d398326f99059fF775485246999027B3197955" },
+  { symbol:"WBNB", address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" }
+];
+const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const hex = n => "0x" + BigInt(n).toString(16);
+const number = value => Number(BigInt(value));
+const addressFromTopic = topic => "0x" + topic.slice(-40).toLowerCase();
+const validAddress = value => /^0x[a-f0-9]{40}$/i.test(value || "");
+const normalizeHash = value => String(value || "").toLowerCase();
+
+async function main() {
+  if (!ENABLED) throw new Error("BNB_CONNECTED_WALLET_OBSERVER_ENABLED=true is required");
+  if (!RPC_URL || !DATABASE_URL) throw new Error("BNB_MAINNET_RPC_URL and DATABASE_URL are required");
+  if (!/^https:\/\//i.test(RPC_URL)) throw new Error("HTTPS BNB Mainnet RPC is required");
+  if (!Number.isInteger(REQUIRED_CONFIRMATIONS) || REQUIRED_CONFIRMATIONS < 1 || REQUIRED_CONFIRMATIONS > 1000) throw new Error("Invalid BNB_DEPOSIT_CONFIRMATIONS");
+  if (!START_BLOCK || !/^\d+$/.test(START_BLOCK)) throw new Error("Set BNB_OBSERVER_START_BLOCK explicitly after reviewing the desired scan range");
+  const endpoint = new URL(RPC_URL);
+  let rpcId = 0;
+  async function rpc(method, params) {
+    const response = await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({jsonrpc:"2.0",id:++rpcId,method,params}),signal:AbortSignal.timeout(20000)});
+    if (!response.ok) throw new Error("BNB RPC HTTP " + response.status);
+    const body = await response.json();
+    if (body.error || body.result === undefined) throw new Error("BNB RPC " + method + " failed: " + (body.error?.message || "missing result"));
+    return body.result;
+  }
+  if (BigInt(await rpc("eth_chainId",[])) !== 56n) throw new Error("RPC is not BNB Smart Chain Mainnet (chain ID 56)");
+  const sql = postgres(DATABASE_URL,{max:2,connect_timeout:15,idle_timeout:20});
+  const workerId = "bnb-connected-wallet-observer";
+  try {
+    let state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
+    if (!state) {
+      const start = BigInt(START_BLOCK);
+      const block = await rpc("eth_getBlockByNumber",[hex(start),false]);
+      if (!block?.hash) throw new Error("Configured start block is unavailable");
+      await sql`INSERT INTO bnb_wallet_observer_state(chain_id,last_block,last_block_hash) VALUES(56,${start.toString()},${normalizeHash(block.hash)}) ON CONFLICT(chain_id) DO NOTHING`;
+      state = (await sql`SELECT last_block,last_block_hash FROM bnb_wallet_observer_state WHERE chain_id=56`)[0];
+    }
+    console.log("BNB connected-wallet observer started in read-only mode; no ledger credits or signing.");
+    for (;;) {
+      const head = BigInt(await rpc("eth_blockNumber",[]));
+      let cursor = BigInt(state.last_block);
+      const canonical = await rpc("eth_getBlockByNumber",[hex(cursor),false]);
+      if (!canonical?.hash || normalizeHash(canonical.hash) !== normalizeHash(state.last_block_hash)) {
+        const rewind = cursor > 12n ? cursor - 12n : 0n;
+        const prior = await rpc("eth_getBlockByNumber",[hex(rewind),false]);
+        await sql`UPDATE bnb_wallet_observations SET status='reorged',updated_at=now() WHERE chain_id=56 AND block_number >= ${rewind.toString()} AND status <> 'reorged'`;
+        await sql`UPDATE bnb_wallet_observer_state SET last_block=${rewind.toString()},last_block_hash=${normalizeHash(prior.hash)},updated_at=now() WHERE chain_id=56`;
+        state = {last_block:rewind.toString(),last_block_hash:normalizeHash(prior.hash)};
+        cursor = rewind;
+      }
+      const wallets = await sql`SELECT id,user_id,lower(address) AS address FROM wallet_links WHERE chain_key='bnb-smart-chain' AND verified_at IS NOT NULL AND address ~ '^0x[0-9a-fA-F]{40}$'`;
+      const byAddress = new Map(wallets.map(w=>[w.address,w]));
+      const addresses = [...byAddress.keys()];
+      const target = head > 0n ? head - 1n : 0n;
+      const next = cursor + 1n;
+      if (next <= target) {
+        const block = await rpc("eth_getBlockByNumber",[hex(next),true]);
+        if (!block?.hash) throw new Error("BNB block unavailable at " + next);
+        for (const tx of (block.transactions || [])) {
+          const to = (tx.to || "").toLowerCase();
+          const link = byAddress.get(to);
+          const value = BigInt(tx.value || "0x0");
+          if (link && value > 0n) {
+            await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
+              VALUES(${link.user_id},${link.id},'BNB',NULL,${normalizeHash(tx.hash)},0,${next.toString()},${normalizeHash(block.hash)},${tx.from?.toLowerCase() || null},${to},${value.toString()},0,'confirming')
+              ON CONFLICT(chain_id,tx_hash,event_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='confirming',updated_at=now()`;
+          }
+        }
+        if (addresses.length) {
+          const topics = [TRANSFER_TOPIC,null,addresses.map(a=>"0x"+a.slice(2).padStart(64,"0"))];
+          for (const asset of ASSETS) {
+            const logs = await rpc("eth_getLogs",[{fromBlock:hex(next),toBlock:hex(next),address:asset.address,topics}]);
+            for (const log of logs) {
+              const to = addressFromTopic(log.topics[2]);
+              const link = byAddress.get(to);
+              if (!link || !log.topics[1]) continue;
+              await sql`INSERT INTO bnb_wallet_observations(user_id,wallet_link_id,asset_symbol,token_address,tx_hash,event_index,block_number,block_hash,from_address,to_address,amount_base_units,confirmations,status)
+                VALUES(${link.user_id},${link.id},${asset.symbol},${asset.address},${normalizeHash(log.transactionHash)},${number(log.logIndex)},${next.toString()},${normalizeHash(block.hash)},${addressFromTopic(log.topics[1])},${to},${BigInt(log.data).toString()},0,'confirming')
+                ON CONFLICT(chain_id,tx_hash,event_index) DO UPDATE SET block_hash=EXCLUDED.block_hash,block_number=EXCLUDED.block_number,status='confirming',updated_at=now()`;
+            }
+          }
+        }
+        await sql`UPDATE bnb_wallet_observer_state SET last_block=${next.toString()},last_block_hash=${normalizeHash(block.hash)},updated_at=now() WHERE chain_id=56`;
+        state = {last_block:next.toString(),last_block_hash:normalizeHash(block.hash)};
+      }
+      await sql`UPDATE bnb_wallet_observations SET confirmations=GREATEST(0,(${head.toString()}-block_number+1)::integer),
+        status=CASE WHEN (${head.toString()}-block_number+1)>=${REQUIRED_CONFIRMATIONS} THEN 'confirmed' ELSE 'confirming' END,
+        updated_at=now() WHERE chain_id=56 AND status <> 'reorged' AND block_number <= ${head.toString()}`;
+      await sleep(POLL_MS);
+    }
+  } finally { await sql.end({timeout:5}); }
+}
+main().catch(error=>{console.error("BNB connected-wallet observer stopped:",error?.message || String(error));process.exitCode=1;});
