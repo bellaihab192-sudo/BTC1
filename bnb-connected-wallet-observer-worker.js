@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { addressFromTopic, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_URL = Bun.env.BNB_MAINNET_RPC_URL || "";
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -13,13 +14,9 @@ const ASSETS = [
   { symbol:"USDT", address:"0x55d398326f99059fF775485246999027B3197955" },
   { symbol:"WBNB", address:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" }
 ];
-const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
-const hex = n => "0x" + BigInt(n).toString(16);
 const number = value => Number(BigInt(value));
-const addressFromTopic = topic => "0x" + topic.slice(-40).toLowerCase();
 const validAddress = value => /^0x[a-f0-9]{40}$/i.test(value || "");
-const normalizeHash = value => String(value || "").toLowerCase();
 
 async function main() {
   if (!ENABLED) throw new Error("BNB_CONNECTED_WALLET_OBSERVER_ENABLED=true is required");
@@ -83,7 +80,7 @@ async function main() {
           }
         }
         if (addresses.length) {
-          const topics = [TRANSFER_TOPIC,null,addresses.map(a=>"0x"+a.slice(2).padStart(64,"0"))];
+          const topics = ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",null,addresses.map(a=>"0x"+a.slice(2).padStart(64,"0"))];
           for (const asset of ASSETS) {
             const logs = await rpc("eth_getLogs",[{fromBlock:hex(next),toBlock:hex(next),address:asset.address,topics}]);
             for (const log of logs) {
