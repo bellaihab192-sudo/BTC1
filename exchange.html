@@ -824,6 +824,11 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
       item.tokenPath[item.tokenPath.length - 1].toLowerCase() === outputAddress
     );
     if (!route) throw new Error("لا يوجد مسار تداول فعلي لهذا الزوج حالياً على PancakeSwap V2.");
+    if (route.pairsVerified !== true || !Array.isArray(route.pairProofs) ||
+        route.pairProofs.length !== route.tokenPath.length - 1 ||
+        route.pairProofs.some(pair => pair?.liquidityVerified !== true)) {
+      throw new Error("لم تجتز جميع أزواج المسار فحص الاحتياطيات وأرصدة العقود على PancakeSwap.");
+    }
     let liquidity = null;
     const bridgeAsset = [inputSymbol, outputSymbol].find(symbol => symbol === "BTC" || symbol === "BTCB");
     if (bridgeAsset) {
