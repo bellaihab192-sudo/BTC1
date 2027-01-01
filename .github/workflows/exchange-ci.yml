@@ -20,6 +20,7 @@ on:
       - "migrations/041_v31_internal_reserve_authority.sql"
       - "migrations/044_bnb_connected_wallet_observer.sql"
       - "migrations/045_bnb_wallet_link_challenges.sql"
+      - "tests/sql/045_bnb_wallet_link_challenges.test.sql"
       - "account-api.js"
       - "account-api.test.js"
       - "bnb-connected-wallet-observer-worker.js"
@@ -71,7 +72,7 @@ jobs:
         run: bun install
       - name: Run Exchange, BNB and aggregator tests
         run: |
-          bun test wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js tests/bnb-observer-core.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
+          bun test account-api.test.js wallet-mainnet-withdrawal-ui.test.js external-bitcoin-withdrawal-disabled.test.js bnb-wallet-balance.test.js tests/bnb-observer-core.test.js bitcoin-deposit-address.integration.test.js pancakeswap-v2-swap.test.js exchange-engine.test.js bitcoin-observer-ingest.test.js bnb-token-verification.test.js bnb-infinity-verification.test.js bnb-bin-pool-indexer.test.js pancakeswap-v2-liquidity-verification.test.js gross-chain-aggregator.test.js pancakeswap-v2-pair-creation.test.js pancakeswap-v2-configured-pair.test.js
       - name: Check JavaScript syntax
         run: |
           bun build ./server.js --target=bun --outdir=/tmp/exchange-ci
