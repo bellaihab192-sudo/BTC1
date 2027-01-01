@@ -634,6 +634,7 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     });
     provider.on("chainChanged", async nextChain => {
       if (String(nextChain).toLowerCase() !== chainId) {
+        linkButton.disabled = true;
         set("المحفظة ما زالت مرتبطة، لكن الشبكة الحالية ليست BNB Mainnet (56). غيّر الشبكة للمتابعة؛ لم يتم فصل الحساب.");
         return;
       }
