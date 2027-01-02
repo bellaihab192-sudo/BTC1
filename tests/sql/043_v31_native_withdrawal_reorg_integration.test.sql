@@ -11,6 +11,9 @@ DECLARE
   v_locked uuid;
   v_system_clearing uuid;
   v_reserve_id uuid;
+  v_sign_job_id uuid := gen_random_uuid();
+  v_broadcast_job_id uuid := gen_random_uuid();
+  v_claimed record;
   v_funding_journal uuid := gen_random_uuid();
   v_settlement_1 uuid;
   v_settlement_1_repeat uuid;
@@ -68,6 +71,37 @@ BEGIN
     (withdrawal_id,signed_transaction,expected_txid,observed_txid,status,confirmations)
   VALUES
     (v_withdrawal,'{"test_fixture":true}'::jsonb,v_txid,v_txid,'broadcast',0);
+
+  -- Prove that expired worker leases are reclaimed and attempts are incremented.
+  INSERT INTO native_network_withdrawal_jobs
+    (id,withdrawal_id,status,attempts,lease_owner,lease_expires_at)
+  VALUES(v_sign_job_id,v_withdrawal,'leased',1,'dead-signing-worker',now()-interval '1 second');
+  SELECT * INTO v_claimed
+    FROM claim_native_network_withdrawal_job('recovered-signing-worker',30);
+  IF v_claimed.job_id<>v_sign_job_id OR v_claimed.withdrawal_id<>v_withdrawal OR v_claimed.attempts<>2 THEN
+    RAISE EXCEPTION 'expired V31 signing lease was not reclaimed with incremented attempt count';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM native_network_withdrawal_jobs
+                  WHERE id=v_sign_job_id AND status='leased'
+                    AND lease_owner='recovered-signing-worker'
+                    AND lease_expires_at>now()) THEN
+    RAISE EXCEPTION 'recovered V31 signing lease was not durably reassigned';
+  END IF;
+
+  INSERT INTO native_network_withdrawal_broadcast_jobs
+    (id,withdrawal_id,status,attempts,lease_owner,lease_expires_at)
+  VALUES(v_broadcast_job_id,v_withdrawal,'leased',2,'dead-broadcast-worker',now()-interval '1 second');
+  SELECT * INTO v_claimed
+    FROM claim_native_network_withdrawal_broadcast_job('recovered-broadcast-worker',30);
+  IF v_claimed.job_id<>v_broadcast_job_id OR v_claimed.withdrawal_id<>v_withdrawal OR v_claimed.attempts<>3 THEN
+    RAISE EXCEPTION 'expired V31 broadcast lease was not reclaimed with incremented attempt count';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM native_network_withdrawal_broadcast_jobs
+                  WHERE id=v_broadcast_job_id AND status='leased'
+                    AND lease_owner='recovered-broadcast-worker'
+                    AND lease_expires_at>now()) THEN
+    RAISE EXCEPTION 'recovered V31 broadcast lease was not durably reassigned';
+  END IF;
 
   INSERT INTO native_network_withdrawal_utxo_reservations
     (withdrawal_id,reserve_address_id,network_id,reserve_address,txid,output_index,
