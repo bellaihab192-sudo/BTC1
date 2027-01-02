@@ -318,19 +318,45 @@ Bun.serve({
       if (reviewNote.length > 500) {
         return Response.json({error:"review_note must be at most 500 characters"},{status:400,headers:noStore});
       }
+      const approvalResponse = approval => Response.json({
+        approved:true,
+        withdrawal_id:nativeWithdrawalApproval[1].toLowerCase(),
+        ledger_journal_id:approval.ledger_journal_id,
+        signer_job_enqueued:true,
+        broadcast:false,
+        replayed:Boolean(approval.replayed)
+      },{status:202,headers:noStore});
+      const readCommittedApproval = async () => {
+        const [existing] = await observerRegistryDb()`
+          SELECT w.ledger_journal_id::text AS ledger_journal_id
+            FROM multichain_withdrawal_requests w
+           WHERE w.id=${nativeWithdrawalApproval[1]}::uuid
+             AND w.network_id='btc-native' AND w.asset_id='btc-native'
+             AND w.status='approved' AND w.ledger_journal_id IS NOT NULL
+             AND EXISTS (SELECT 1 FROM native_network_withdrawal_executions e
+                          WHERE e.withdrawal_id=w.id)
+             AND EXISTS (SELECT 1 FROM native_network_withdrawal_jobs j
+                          WHERE j.withdrawal_id=w.id)
+        `;
+        return existing?.ledger_journal_id ? {ledger_journal_id:existing.ledger_journal_id,replayed:true} : null;
+      };
       try {
+        const existing = await readCommittedApproval();
+        if (existing) return approvalResponse(existing);
         const [approval] = await observerRegistryDb()`SELECT public.approve_native_network_withdrawal(
           ${nativeWithdrawalApproval[1]}::uuid,${reviewerId}::uuid,${reviewNote || null}
         )::text AS ledger_journal_id`;
         if (!approval?.ledger_journal_id) throw new Error("atomic approval returned no ledger journal");
-        return Response.json({
-          approved:true,
-          withdrawal_id:nativeWithdrawalApproval[1].toLowerCase(),
-          ledger_journal_id:approval.ledger_journal_id,
-          signer_job_enqueued:true,
-          broadcast:false
-        },{status:202,headers:noStore});
+        return approvalResponse(approval);
       } catch (error) {
+        // A concurrent duplicate may lose the row lock after the first approval
+        // commits. Recover the committed journal instead of reporting a false failure.
+        try {
+          const existing = await readCommittedApproval();
+          if (existing) return approvalResponse(existing);
+        } catch (readError) {
+          console.error("V31 native withdrawal approval recovery failed:",readError?.message || "approval_recovery_failed");
+        }
         console.error("V31 native withdrawal approval rejected:",error?.message || "approval_failed");
         return Response.json({error:"V31 withdrawal approval failed; no approval is reported"},{status:409,headers:noStore});
       }
