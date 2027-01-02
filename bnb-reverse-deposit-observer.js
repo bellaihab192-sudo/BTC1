@@ -126,26 +126,49 @@ function getDb() {
   return sqlClient;
 }
 
-function createRpc(rpcUrl, fetchImpl) {
-  if (typeof rpcUrl !== "string" || !/^https:\/\//i.test(rpcUrl)) fail("BNB Mainnet RPC URL must use HTTPS");
-  let id = 0;
-  return async (method, params) => {
-    const requestId = ++id;
-    const response = await fetchImpl(rpcUrl, {
+export function createBnbMainnetRpc({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = Bun.env.BNB_MAINNET_RPC_FALLBACK_URL || "", fetchImpl = fetch } = {}) {
+  const endpoints = [...new Set([rpcUrl, fallbackRpcUrl].filter(Boolean))];
+  if (!endpoints.length || endpoints.some(url => typeof url !== "string" || !/^https:\/\//i.test(url))) {
+    fail("BNB Mainnet RPC endpoints must use HTTPS");
+  }
+  const validated = new Set();
+  const requestIds = new Map(endpoints.map(url => [url, 0]));
+  async function request(url, method, params) {
+    const requestId = requestIds.get(url) + 1;
+    requestIds.set(url, requestId);
+    const response = await fetchImpl(url, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
       signal: AbortSignal.timeout(12000)
     });
-    if (!response.ok) fail("BNB Mainnet RPC HTTP " + response.status);
+    if (!response.ok) throw new Error("HTTP " + response.status);
     const payload = await response.json();
-    if (payload?.id !== requestId || payload?.error || !Object.hasOwn(payload || {}, "result")) fail("invalid BNB RPC response for " + method);
+    if (payload?.id !== requestId || payload?.error || !Object.hasOwn(payload || {}, "result")) {
+      throw new Error("invalid JSON-RPC response");
+    }
     return payload.result;
+  }
+  return async (method, params = []) => {
+    const failures = [];
+    for (const endpoint of endpoints) {
+      try {
+        if (!validated.has(endpoint)) {
+          const chainId = String(await request(endpoint, "eth_chainId", [])).toLowerCase();
+          if (chainId !== CHAIN_ID) throw new Error("wrong chain ID");
+          validated.add(endpoint);
+        }
+        return await request(endpoint, method, params);
+      } catch (error) {
+        failures.push(error?.message || "RPC request failed");
+      }
+    }
+    fail("all configured BNB Mainnet RPC endpoints failed validation or request: " + failures.join("; "));
   };
 }
 
-export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fetchImpl = fetch } = {}) {
-  const rpc = createRpc(rpcUrl, fetchImpl);
+export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = Bun.env.BNB_MAINNET_RPC_FALLBACK_URL || "", fetchImpl = fetch } = {}) {
+  const rpc = createBnbMainnetRpc({ rpcUrl, fallbackRpcUrl, fetchImpl });
   if (String(await rpc("eth_chainId", [])).toLowerCase() !== CHAIN_ID) fail("configured RPC is not BNB Smart Chain Mainnet (chain ID 56)");
   const head = parseHex(await rpc("eth_blockNumber", []), "head block");
   const orders = await db`
