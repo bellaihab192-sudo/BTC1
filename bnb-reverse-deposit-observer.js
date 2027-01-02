@@ -130,7 +130,11 @@ function getDb() {
   return sqlClient;
 }
 
-export function createBnbMainnetRpc({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = Bun.env.BNB_MAINNET_RPC_FALLBACK_URL || "", fetchImpl = fetch } = {}) {
+export function resolveBnbFallbackRpcUrl(env = Bun.env) {
+  return env.BNB_MAINNET_RPC_FALLBACK_URL || env.BNB_MAINNET_LOGS_RPC_URL || "";
+}
+
+export function createBnbMainnetRpc({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = resolveBnbFallbackRpcUrl(), fetchImpl = fetch } = {}) {
   const endpoints = [...new Set([rpcUrl, fallbackRpcUrl].filter(Boolean))];
   if (!endpoints.length || endpoints.some(url => typeof url !== "string" || !/^https:\/\//i.test(url))) {
     fail("BNB Mainnet RPC endpoints must use HTTPS");
@@ -171,7 +175,7 @@ export function createBnbMainnetRpc({ rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || ""
   };
 }
 
-export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = Bun.env.BNB_MAINNET_RPC_FALLBACK_URL || "", fetchImpl = fetch } = {}) {
+export async function syncBnbReverseDepositsOnce({ db = getDb(), rpcUrl = Bun.env.BNB_MAINNET_RPC_URL || "", fallbackRpcUrl = resolveBnbFallbackRpcUrl(), fetchImpl = fetch } = {}) {
   const rpc = createBnbMainnetRpc({ rpcUrl, fallbackRpcUrl, fetchImpl });
   if (String(await rpc("eth_chainId", [])).toLowerCase() !== CHAIN_ID) fail("configured RPC is not BNB Smart Chain Mainnet (chain ID 56)");
   const head = parseHex(await rpc("eth_blockNumber", []), "head block");
