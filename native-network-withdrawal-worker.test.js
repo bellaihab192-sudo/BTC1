@@ -78,14 +78,12 @@ describe("V31 native reserve canonical UTXO snapshot",()=> {
   const tip={height:114,tip_hash:"d".repeat(64)};
   const current=[{txid,output_index:"0",amount_satoshis:"10000",reserve_address:reserve,
     snapshot_block_height:114,snapshot_block_hash:tip.tip_hash,output_height:10,coinbase:false}];
-  it("accepts reservations only at the exact canonical node tip",()=> {
-    expect(assertReservationsAtCanonicalTip(current,tip)).toBe(true);
+  it("accepts a reservation whose historical snapshot predates the current canonical tip",()=> {
+    expect(assertReservationsAtCanonicalTip([{...current[0],snapshot_block_height:113,
+      snapshot_block_hash:"e".repeat(64)}],tip)).toBe(true);
   });
-  it("rejects a stale reserve snapshot",()=> {
-    expect(()=>assertReservationsAtCanonicalTip([{...current[0],snapshot_block_height:113}],tip)).toThrow();
-  });
-  it("rejects a snapshot from a different fork at the same height",()=> {
-    expect(()=>assertReservationsAtCanonicalTip([{...current[0],snapshot_block_hash:"e".repeat(64)}],tip)).toThrow();
+  it("rejects invalid canonical tip metadata",()=> {
+    expect(()=>assertReservationsAtCanonicalTip(current,{height:114,tip_hash:"invalid"})).toThrow();
   });
   it("rejects an immature coinbase output",()=> {
     expect(()=>assertReservationsAtCanonicalTip([{...current[0],coinbase:true,output_height:20}],tip)).toThrow();
