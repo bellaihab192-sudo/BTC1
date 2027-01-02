@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { verifyBnbReverseDepositEvidence, bnbReverseDepositTransitionSteps } from "./bnb-reverse-deposit-observer.js";
+import { verifyBnbReverseDepositEvidence, bnbReverseDepositTransitionSteps, createBnbMainnetRpc } from "./bnb-reverse-deposit-observer.js";
 
 const txHash="0x"+"a".repeat(64);
 const blockHash="0x"+"b".repeat(64);
@@ -83,5 +83,55 @@ describe("BNB reverse deposit reorg transition planning",()=>{
   });
   test("ignores terminal and invalid states",()=>{
     expect(bnbReverseDepositTransitionSteps("approved","source_detected")).toEqual([]);
+  });
+});
+
+
+describe("BNB Mainnet RPC failover", () => {
+  test("uses the fallback after the primary returns HTTP 403 and verifies chain 56", async () => {
+    const calls = [];
+    const rpc = createBnbMainnetRpc({
+      rpcUrl: "https://primary.example/rpc",
+      fallbackRpcUrl: "https://fallback.example/rpc",
+      fetchImpl: async (url, init) => {
+        calls.push(url);
+        if (url.includes("primary")) return new Response("forbidden", { status: 403 });
+        const body = JSON.parse(init.body);
+        const result = body.method === "eth_chainId" ? "0x38" : "0x123";
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { status: 200 });
+      }
+    });
+    expect(await rpc("eth_blockNumber", [])).toBe("0x123");
+    expect(calls).toEqual(["https://primary.example/rpc", "https://fallback.example/rpc", "https://fallback.example/rpc"]);
+  });
+
+  test("rejects a fallback endpoint on the wrong chain", async () => {
+    const rpc = createBnbMainnetRpc({
+      rpcUrl: "https://primary.example/rpc",
+      fallbackRpcUrl: "https://wrong-chain.example/rpc",
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.includes("primary")) return new Response("unavailable", { status: 503 });
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: "0x61" }), { status: 200 });
+      }
+    });
+    await expect(rpc("eth_blockNumber", [])).rejects.toThrow("all configured BNB Mainnet RPC endpoints failed");
+  });
+
+  test("fails closed when both endpoints are unavailable", async () => {
+    const rpc = createBnbMainnetRpc({
+      rpcUrl: "https://primary.example/rpc",
+      fallbackRpcUrl: "https://fallback.example/rpc",
+      fetchImpl: async () => new Response("unavailable", { status: 503 })
+    });
+    await expect(rpc("eth_blockNumber", [])).rejects.toThrow("all configured BNB Mainnet RPC endpoints failed");
+  });
+
+  test("rejects non-HTTPS fallback URLs", () => {
+    expect(() => createBnbMainnetRpc({
+      rpcUrl: "https://primary.example/rpc",
+      fallbackRpcUrl: "http://fallback.example/rpc",
+      fetchImpl: fetch
+    })).toThrow("must use HTTPS");
   });
 });
