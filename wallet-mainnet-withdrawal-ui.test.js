@@ -11,6 +11,10 @@ describe("native BTC wallet transfer only", () => {
     expect(wallet).toContain('id="toAddress"');
     expect(wallet).toContain('id="sendAmount"');
     expect(wallet).toContain('id="send"');
+    expect(wallet).toContain("داخل شبكة Bitcoin Mainnet (V31)");
+    expect(wallet).toContain("هذا تحويل داخلي على شبكة V31 فقط");
+    expect(wallet).not.toContain("إلى Binance أو أي محفظة");
+    expect(wallet).not.toContain('id="createMainnetWithdrawal"');
   });
 
   test("removes all external Bitcoin Core withdrawal UI and API calls", () => {
