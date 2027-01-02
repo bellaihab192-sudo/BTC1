@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { verifyBnbReverseDepositEvidence, bnbReverseDepositTransitionSteps, createBnbMainnetRpc } from "./bnb-reverse-deposit-observer.js";
+import { verifyBnbReverseDepositEvidence, bnbReverseDepositTransitionSteps, createBnbMainnetRpc, resolveBnbFallbackRpcUrl } from "./bnb-reverse-deposit-observer.js";
 
 const txHash="0x"+"a".repeat(64);
 const blockHash="0x"+"b".repeat(64);
@@ -167,5 +167,18 @@ describe("BNB Mainnet RPC failover", () => {
       fallbackRpcUrl: "http://fallback.example/rpc",
       fetchImpl: fetch
     })).toThrow("must use HTTPS");
+  });
+});
+
+
+describe("BNB fallback RPC variable compatibility", () => {
+  test("prefers the explicit fallback variable", () => {
+    expect(resolveBnbFallbackRpcUrl({ BNB_MAINNET_RPC_FALLBACK_URL: "https://fallback.example/rpc", BNB_MAINNET_LOGS_RPC_URL: "https://logs.example/rpc" })).toBe("https://fallback.example/rpc");
+  });
+  test("supports the deployed logs RPC variable as a fallback alias", () => {
+    expect(resolveBnbFallbackRpcUrl({ BNB_MAINNET_LOGS_RPC_URL: "https://logs.example/rpc" })).toBe("https://logs.example/rpc");
+  });
+  test("returns empty when no fallback is configured", () => {
+    expect(resolveBnbFallbackRpcUrl({})).toBe("");
   });
 });
