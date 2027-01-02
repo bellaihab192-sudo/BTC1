@@ -13,12 +13,6 @@ BEGIN
     'public.reverse_native_network_withdrawal_settlement(uuid)'::regprocedure),
     '[[:space:]]','','g') INTO reverse_fn;
 
-  IF position('IFe.settlement_journal_idISNOTNULLTHENRETAURNe.settlement_journal_id;' IN settle_fn)>0 THEN
-    RAISE EXCEPTION 'settlement idempotency guard contains an unexpected token';
-  END IF;
-  IF position('IFe.settlement_journal_idISNOTNULLTHENRETRUNe.settlement_journal_id;' IN settle_fn)>0 THEN
-    RAISE EXCEPTION 'settlement idempotency guard contains an unexpected token';
-  END IF;
   IF position('IFe.settlement_journal_idISNOTNULLTHENRETURNe.settlement_journal_id;' IN settle_fn)=0 THEN
     RAISE EXCEPTION 'settlement must return the existing journal on duplicate confirmation';
   END IF;
