@@ -292,11 +292,11 @@ Bun.serve({
     // Reviewer-only V31 withdrawal approval. The SQL function performs the
     // ledger hold, exact reserve-UTXO reservation, execution row, and signer
     // outbox insert in one PostgreSQL transaction. No key material is handled here.
-    const nativeWithdrawalApproval = url.pathname.match(/^\\/api\\/v1\\/admin\\/native-network\\/withdrawals\\/([0-9a-f-]{36})\\/approve$/i);
+    const nativeWithdrawalApproval = url.pathname.match(/^\/api\/v1\/admin\/native-network\/withdrawals\/([0-9a-f-]{36})\/approve$/i);
     if (nativeWithdrawalApproval && req.method === "POST") {
       const reviewToken = Bun.env.V31_NATIVE_WITHDRAWAL_REVIEW_TOKEN || "";
       const reviewerId = Bun.env.V31_NATIVE_WITHDRAWAL_REVIEWER_ID || "";
-      const suppliedToken = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      const suppliedToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       if (!reviewToken || reviewToken.length < 32 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewerId)) {
         return Response.json({error:"V31 withdrawal reviewer is not configured"},{status:503,headers:noStore});
       }
