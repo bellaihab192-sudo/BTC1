@@ -406,6 +406,22 @@ Bun.serve({
           try {
             const db = observerRegistryDb();
             const result = await db.begin(async tx => {
+              // A submitted sender address is not proof of wallet ownership.
+              // Require the same EIP-191-verified BNB wallet link used by the
+              // connected-wallet balance observer before accepting its tx hash.
+              const [linkedWallet] = await tx`
+                SELECT id
+                  FROM wallet_links
+                 WHERE user_id=${auth.user.id}
+                   AND chain_key='bnb-smart-chain'
+                   AND lower(address)=${senderAddress}
+                   AND verified_at IS NOT NULL
+                 LIMIT 1
+                 FOR SHARE
+              `;
+              if (!linkedWallet) {
+                throw Object.assign(new Error("sender must be an EIP-191-verified BNB wallet linked to this account"),{status:403});
+              }
               const [order] = await tx`
                 SELECT id,status,source_tx_hash,quote_expires_at
                   FROM bnb_to_native_btc_orders
