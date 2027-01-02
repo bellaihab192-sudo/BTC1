@@ -368,10 +368,21 @@ async function observeOneBatch() {
             updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
         });
       } else {
-        await sql`UPDATE native_network_withdrawal_executions
-          SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
-              last_observed_at=now(),updated_at=now()
-          WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+        // A reorged transaction may re-enter the mempool before it is mined
+        // again. Restore all three state records together so the API does not
+        // leave the request or its reserve inputs stranded in "reorged".
+        await sql.begin(async tx=>{
+          await tx`UPDATE native_network_withdrawal_executions
+            SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
+                last_observed_at=now(),updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+          await tx`UPDATE multichain_withdrawal_requests
+            SET status='broadcast',confirmed_at=NULL,updated_at=now()
+            WHERE id=${row.withdrawal_id}::uuid AND status='reorged'`;
+          await tx`UPDATE native_network_withdrawal_utxo_reservations
+            SET status='broadcast',updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
+        });
       }
       continue;
     }
