@@ -26,6 +26,7 @@ describe("BNB reverse deposit evidence verification",()=>{
   test("verifies exact ERC-20 transfer and computes finality",()=>{
     const result=verifyBnbReverseDepositEvidence(base);
     expect(result.eventIndex).toBe(2);
+    expect(result.sender).toBe(sender);
     expect(result.amountBaseUnits).toBe("1000000000000000000");
     expect(result.confirmations).toBe(15);
     expect(result.final).toBe(true);
@@ -73,6 +74,11 @@ describe("BNB reverse deposit adversarial evidence cases",()=>{
   test("rejects a receipt or transaction hash that differs from the submitted order hash",()=>{
     expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,hash:"0x"+"f".repeat(64)}})).toThrow();
     expect(()=>verifyBnbReverseDepositEvidence({...base,receipt:{...base.receipt,transactionHash:"0x"+"f".repeat(64)}})).toThrow();
+  });
+  test("records the ERC-20 Transfer sender rather than a relayer transaction.from",()=>{
+    const relayer="0x"+"9".repeat(40);
+    const result=verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,from:relayer}});
+    expect(result.sender).toBe(sender);
   });
   test("rejects a transaction sent to a token contract other than the registered asset",()=>{
     expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,to:"0x"+"1".repeat(40)}})).toThrow();
