@@ -1,5 +1,19 @@
 DO $$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='bnb_to_native_btc_orders'
+      AND column_name='source_observed_amount_base_units'
+  ) THEN
+    RAISE EXCEPTION 'observed source amount must exist before the 047 audit trigger can execute';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc
+    WHERE oid='public.enforce_bnb_to_native_btc_order_guard()'::regprocedure
+      AND prosrc LIKE '%source_observed_amount_base_units%'
+  ) THEN
+    RAISE EXCEPTION 'reverse conversion audit trigger must retain the observed amount field';
+  END IF;
   IF to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NULL THEN
     RAISE EXCEPTION 'reverse BNB-to-native BTC order guard function is missing';
   END IF;
