@@ -71,7 +71,7 @@ BEGIN
   UPDATE native_network_withdrawal_broadcast_jobs
      SET status='leased',lease_owner=p_worker_id,
          lease_expires_at=now()+make_interval(secs=>p_lease_seconds),
-         attempts=attempts+1,updated_at=now()
+         attempts=native_network_withdrawal_broadcast_jobs.attempts+1,updated_at=now()
    WHERE id=claimed.id RETURNING * INTO claimed;
   RETURN QUERY SELECT claimed.id,claimed.withdrawal_id,claimed.attempts;
 END;
