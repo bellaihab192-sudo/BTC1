@@ -38,6 +38,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'native payout cannot be linked without a native withdrawal request';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.bnb_to_native_btc_order_events'::regclass
+      AND contype='c'
+      AND pg_get_constraintdef(oid) LIKE '%source_tx_submitted%'
+  ) THEN
+    RAISE EXCEPTION 'submitted BNB transaction evidence event must be accepted by the audit ledger';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM bnb_to_native_btc_orders
     WHERE status IN ('approved','native_withdrawal_created','completed')
