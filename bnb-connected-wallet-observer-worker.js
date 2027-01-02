@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, isBnbRpcAuthorizationFailure, verifyBnbRpcChainId, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_ENDPOINTS = bnbRpcEndpointList(Bun.env.BNB_MAINNET_RPC_URL, Bun.env.BNB_MAINNET_LOGS_RPC_URL);
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -38,11 +38,25 @@ async function main() {
       // configured fallback only after proving that it is BNB Mainnet.
       if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
         const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-        await verifyBnbRpcChainId(fallback);
-        activeEndpointIndex += 1;
-        console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
-        await response.body?.cancel().catch(() => {});
-        continue;
+        try {
+          await verifyBnbRpcChainId(fallback);
+          activeEndpointIndex += 1;
+          console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+          await response.body?.cancel().catch(() => {});
+          continue;
+        } catch (fallbackError) {
+          if (!isBnbRpcAuthorizationFailure(fallbackError)) throw fallbackError;
+
+          // Both configured endpoints currently reject authorization. Keep the
+          // read-only observer alive and retry later instead of crash-looping
+          // under the parent supervisor. No scan cursor or deposit state moves.
+          retryAttempt += 1;
+          const delay = Math.min(60000, 5000 * (2 ** Math.min(retryAttempt - 1, 4)));
+          console.warn("Primary and fallback BNB RPC endpoints rejected authorization; retrying configured endpoints after " + delay + " ms.");
+          await response.body?.cancel().catch(() => {});
+          await sleep(delay);
+          continue;
+        }
       }
 
       // Provider throttling and temporary upstream failures must not terminate
