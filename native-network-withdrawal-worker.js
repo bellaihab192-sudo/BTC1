@@ -41,6 +41,18 @@ function normalizeInputs(inputs) {
   return inputs.map(x => `${String(x.txid).toLowerCase()}:${Number(x.index)}`).sort();
 }
 
+/** Deterministic retry policy shared by the worker and its unit tests. */
+export function computeNativeWithdrawalRetry(attempts,maxAttempts=8) {
+  const count=Number(attempts);
+  const maximum=Number(maxAttempts);
+  if(!Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(maximum)||maximum<1) {
+    throw new Error("invalid native withdrawal retry counters");
+  }
+  const blocked=count>=maximum;
+  const delaySeconds=blocked?0:Math.min(3600,30*(2**Math.min(count,7)));
+  return Object.freeze({status:blocked?"blocked":"retry",delaySeconds});
+}
+
 /** Refuse reservations selected from a stale, mixed, or non-canonical reserve snapshot. */
 export function assertReservationsAtCanonicalTip(reservations,nodeStatus) {
   const height=Number(nodeStatus?.height);
@@ -166,13 +178,12 @@ async function ensureV31Identity() {
 }
 
 async function retryJob(table,job,errorCode) {
-  const blocked=Number(job.attempts)>=MAX_ATTEMPTS;
-  const delay=Math.min(3600,30*(2**Math.min(Number(job.attempts),7)));
+  const retry=computeNativeWithdrawalRetry(job.attempts,MAX_ATTEMPTS);
   await sql.unsafe(
     `UPDATE ${table} SET status=$1,available_at=now()+make_interval(secs=>$2),
       lease_owner=NULL,lease_expires_at=NULL,last_error_code=$3,last_error_at=now(),updated_at=now()
       WHERE id=$4::uuid AND status='leased' AND lease_owner=$5`,
-    [blocked?"blocked":"retry",blocked?0:delay,String(errorCode).slice(0,120),job.job_id,workerId]
+    [retry.status,retry.delaySeconds,String(errorCode).slice(0,120),job.job_id,workerId]
   );
 }
 
