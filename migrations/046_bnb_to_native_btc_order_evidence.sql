@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS bnb_to_native_btc_orders (
   source_event_index integer CHECK (source_event_index IS NULL OR source_event_index>=0),
   source_block_number bigint CHECK (source_block_number IS NULL OR source_block_number>0),
   source_block_hash text CHECK (source_block_hash IS NULL OR source_block_hash ~ '^0x[0-9a-fA-F]{64}$'),
+  -- Declared in 046 because the 047 guard trigger audits this field on every status transition.
+  -- Migration 050 adds the range constraint after all dependent schema is present.
+  source_observed_amount_base_units numeric(78,0),
   source_confirmations integer NOT NULL DEFAULT 0 CHECK (source_confirmations>=0),
   source_required_confirmations integer NOT NULL DEFAULT 15 CHECK (source_required_confirmations>0),
   target_network_id text NOT NULL CHECK (target_network_id ~ '^[a-z0-9][a-z0-9._-]{1,63}$'),
