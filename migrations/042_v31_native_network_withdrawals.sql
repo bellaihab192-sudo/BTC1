@@ -252,7 +252,7 @@ BEGIN
   UPDATE native_network_withdrawal_jobs
      SET status='leased',lease_owner=p_worker_id,
          lease_expires_at=now()+make_interval(secs=>p_lease_seconds),
-         attempts=attempts+1,updated_at=now()
+         attempts=native_network_withdrawal_jobs.attempts+1,updated_at=now()
    WHERE id=claimed.id RETURNING * INTO claimed;
   RETURN QUERY SELECT claimed.id,claimed.withdrawal_id,claimed.attempts;
 END;
@@ -306,7 +306,7 @@ BEGIN
   END IF;
 
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
-  VALUES(journal_id,'native_network_withdrawal_settlement',w.id,'pending');
+  VALUES(journal_id,'native_network_withdrawal_settlement:' || COALESCE(e.reversal_journal_id::text,'initial'),w.id,'pending');
   INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
   VALUES
     (gen_random_uuid(),journal_id,locked_account,'btc-native',-settled),

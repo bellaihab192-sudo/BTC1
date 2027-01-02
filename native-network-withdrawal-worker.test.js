@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { validateNativeSignerResult, assertNativeSignerReadiness, assertReservationsAtCanonicalTip } from "./native-network-withdrawal-worker.js";
+import { validateNativeSignerResult, assertNativeSignerReadiness, assertReservationsAtCanonicalTip, computeNativeWithdrawalRetry } from "./native-network-withdrawal-worker.js";
 
 const txid="a".repeat(64);
 const reserve="btc"+"1".repeat(64);
@@ -78,19 +78,35 @@ describe("V31 native reserve canonical UTXO snapshot",()=> {
   const tip={height:114,tip_hash:"d".repeat(64)};
   const current=[{txid,output_index:"0",amount_satoshis:"10000",reserve_address:reserve,
     snapshot_block_height:114,snapshot_block_hash:tip.tip_hash,output_height:10,coinbase:false}];
-  it("accepts reservations only at the exact canonical node tip",()=> {
-    expect(assertReservationsAtCanonicalTip(current,tip)).toBe(true);
+  it("accepts a reservation whose historical snapshot predates the current canonical tip",()=> {
+    expect(assertReservationsAtCanonicalTip([{...current[0],snapshot_block_height:113,
+      snapshot_block_hash:"e".repeat(64)}],tip)).toBe(true);
   });
-  it("rejects a stale reserve snapshot",()=> {
-    expect(()=>assertReservationsAtCanonicalTip([{...current[0],snapshot_block_height:113}],tip)).toThrow();
-  });
-  it("rejects a snapshot from a different fork at the same height",()=> {
-    expect(()=>assertReservationsAtCanonicalTip([{...current[0],snapshot_block_hash:"e".repeat(64)}],tip)).toThrow();
+  it("rejects invalid canonical tip metadata",()=> {
+    expect(()=>assertReservationsAtCanonicalTip(current,{height:114,tip_hash:"invalid"})).toThrow();
   });
   it("rejects an immature coinbase output",()=> {
     expect(()=>assertReservationsAtCanonicalTip([{...current[0],coinbase:true,output_height:20}],tip)).toThrow();
   });
   it("rejects invalid output heights",()=> {
     expect(()=>assertReservationsAtCanonicalTip([{...current[0],output_height:115}],tip)).toThrow();
+  });
+});
+
+
+describe("V31 native withdrawal retry policy",()=> {
+  it("uses bounded exponential backoff for transient failures",()=> {
+    expect(computeNativeWithdrawalRetry(0)).toEqual({status:"retry",delaySeconds:30});
+    expect(computeNativeWithdrawalRetry(1)).toEqual({status:"retry",delaySeconds:60});
+    expect(computeNativeWithdrawalRetry(2)).toEqual({status:"retry",delaySeconds:120});
+    expect(computeNativeWithdrawalRetry(7)).toEqual({status:"retry",delaySeconds:3600});
+    expect(computeNativeWithdrawalRetry(8)).toEqual({status:"blocked",delaySeconds:0});
+    expect(computeNativeWithdrawalRetry(99)).toEqual({status:"blocked",delaySeconds:0});
+  });
+  it("rejects invalid attempt counters rather than silently retrying",()=> {
+    expect(()=>computeNativeWithdrawalRetry(-1)).toThrow();
+    expect(()=>computeNativeWithdrawalRetry(1.5)).toThrow();
+    expect(()=>computeNativeWithdrawalRetry("not-a-number")).toThrow();
+    expect(()=>computeNativeWithdrawalRetry(0,0)).toThrow();
   });
 });

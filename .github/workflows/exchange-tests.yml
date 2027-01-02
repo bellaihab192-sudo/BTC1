@@ -45,6 +45,8 @@ on:
       - "bnb-observer-core.js"
       - "tests/bnb-observer-core.test.js"
       - "tests/sql/042_v31_native_network_withdrawals.test.sql"
+      - "tests/sql/043_v31_native_withdrawal_reorg_settlement.test.sql"
+      - "tests/sql/043_v31_native_withdrawal_reorg_integration.test.sql"
       - "native-network-withdrawal-worker.js"
       - "native-network-withdrawal-worker.test.js"
       - "bitcoin-mainnet-withdrawal-signer-worker.js"
@@ -307,6 +309,14 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f migrations/043_v31_native_withdrawal_broadcast_reorg.sql
+      - name: Verify V31 withdrawal settlement reversal and re-settlement contract
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/043_v31_native_withdrawal_reorg_settlement.test.sql
+      - name: Run transactional V31 confirmation, reorg and re-inclusion integration test
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/043_v31_native_withdrawal_reorg_integration.test.sql
       - name: Apply BNB connected-wallet observer schema
         env:
           PGPASSWORD: btc-ci-password

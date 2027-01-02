@@ -1,6 +1,14 @@
 -- Migration 043: separate durable broadcast queue and reversible V31 settlement.
 BEGIN;
 
+-- Reorg is a durable withdrawal-request state; allow it before the observer
+-- records the transaction's return to the mempool as broadcast again.
+ALTER TABLE multichain_withdrawal_requests
+  DROP CONSTRAINT IF EXISTS multichain_withdrawal_requests_status_check;
+ALTER TABLE multichain_withdrawal_requests
+  ADD CONSTRAINT multichain_withdrawal_requests_status_check
+  CHECK (status IN ('requested','reviewing','approved','broadcasting','broadcast','confirmed','rejected','cancelled','failed','reorged'));
+
 CREATE TABLE IF NOT EXISTS native_network_withdrawal_broadcast_jobs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   withdrawal_id uuid NOT NULL UNIQUE
@@ -63,7 +71,7 @@ BEGIN
   UPDATE native_network_withdrawal_broadcast_jobs
      SET status='leased',lease_owner=p_worker_id,
          lease_expires_at=now()+make_interval(secs=>p_lease_seconds),
-         attempts=attempts+1,updated_at=now()
+         attempts=native_network_withdrawal_broadcast_jobs.attempts+1,updated_at=now()
    WHERE id=claimed.id RETURNING * INTO claimed;
   RETURN QUERY SELECT claimed.id,claimed.withdrawal_id,claimed.attempts;
 END;
@@ -112,7 +120,7 @@ BEGIN
   IF e.reversal_journal_id IS NOT NULL THEN RETURN true; END IF;
 
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
-  VALUES(reversal_id,'native_network_withdrawal_reorg_reversal',w.id,'pending');
+  VALUES(reversal_id,'native_network_withdrawal_reorg_reversal:' || e.settlement_journal_id::text,w.id,'pending');
   INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
   SELECT gen_random_uuid(),reversal_id,account_id,asset_key,-amount_base_units
     FROM ledger_postings WHERE journal_id=e.settlement_journal_id;

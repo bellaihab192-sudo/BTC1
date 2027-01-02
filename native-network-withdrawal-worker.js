@@ -41,6 +41,18 @@ function normalizeInputs(inputs) {
   return inputs.map(x => `${String(x.txid).toLowerCase()}:${Number(x.index)}`).sort();
 }
 
+/** Deterministic retry policy shared by the worker and its unit tests. */
+export function computeNativeWithdrawalRetry(attempts,maxAttempts=8) {
+  const count=Number(attempts);
+  const maximum=Number(maxAttempts);
+  if(!Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(maximum)||maximum<1) {
+    throw new Error("invalid native withdrawal retry counters");
+  }
+  const blocked=count>=maximum;
+  const delaySeconds=blocked?0:Math.min(3600,30*(2**Math.min(count,7)));
+  return Object.freeze({status:blocked?"blocked":"retry",delaySeconds});
+}
+
 /** Refuse reservations selected from a stale, mixed, or non-canonical reserve snapshot. */
 export function assertReservationsAtCanonicalTip(reservations,nodeStatus) {
   const height=Number(nodeStatus?.height);
@@ -51,11 +63,11 @@ export function assertReservationsAtCanonicalTip(reservations,nodeStatus) {
   if(!Array.isArray(reservations)||reservations.length===0) {
     throw new Error("V31 withdrawal has no reserved native UTXOs");
   }
+  // Reservation snapshots are historical audit evidence, not a requirement that
+  // the chain tip remain frozen between approval and signing. The caller must
+  // independently prove each outpoint exists and is spendable in a fresh view
+  // pinned to this current canonical tip before asking the signer to act.
   for(const item of reservations) {
-    if(Number(item.snapshot_block_height)!==height ||
-       String(item.snapshot_block_hash||"").toLowerCase()!==tipHash) {
-      throw new Error("reserved native UTXO snapshot is stale or not at the current canonical V31 tip");
-    }
     const outputHeight=Number(item.output_height);
     if(!Number.isSafeInteger(outputHeight)||outputHeight<0||outputHeight>height) {
       throw new Error("reserved native UTXO output height is invalid");
@@ -166,13 +178,12 @@ async function ensureV31Identity() {
 }
 
 async function retryJob(table,job,errorCode) {
-  const blocked=Number(job.attempts)>=MAX_ATTEMPTS;
-  const delay=Math.min(3600,30*(2**Math.min(Number(job.attempts),7)));
+  const retry=computeNativeWithdrawalRetry(job.attempts,MAX_ATTEMPTS);
   await sql.unsafe(
     `UPDATE ${table} SET status=$1,available_at=now()+make_interval(secs=>$2),
       lease_owner=NULL,lease_expires_at=NULL,last_error_code=$3,last_error_at=now(),updated_at=now()
       WHERE id=$4::uuid AND status='leased' AND lease_owner=$5`,
-    [blocked?"blocked":"retry",blocked?0:delay,String(errorCode).slice(0,120),job.job_id,workerId]
+    [retry.status,retry.delaySeconds,String(errorCode).slice(0,120),job.job_id,workerId]
   );
 }
 
@@ -222,8 +233,9 @@ async function signOne() {
        WHERE r.withdrawal_id=${job.withdrawal_id}::uuid AND r.status='reserved'
          AND (u.id IS NULL OR u.is_spendable IS NOT TRUE OR u.asset_id<>'btc:native'
            OR u.value_satoshis<>r.amount_satoshis
-           OR u.snapshot_block_height<>r.snapshot_block_height
-           OR lower(u.snapshot_block_hash)<>lower(r.snapshot_block_hash)
+           OR u.snapshot_block_height<>${Number(canonicalTip.height)}
+           OR lower(u.snapshot_block_hash)<>lower(${String(canonicalTip.tip_hash).toLowerCase()})
+           OR u.snapshot_at<now()-interval '2 minutes'
            OR u.pool_id IS NOT NULL OR u.amm_reserve_pool_id IS NOT NULL
            OR u.lp_token_pool_id IS NOT NULL)
     `;
@@ -368,10 +380,21 @@ async function observeOneBatch() {
             updated_at=now() WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
         });
       } else {
-        await sql`UPDATE native_network_withdrawal_executions
-          SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
-              last_observed_at=now(),updated_at=now()
-          WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+        // A reorged transaction may re-enter the mempool before it is mined
+        // again. Restore all three state records together so the API does not
+        // leave the request or its reserve inputs stranded in "reorged".
+        await sql.begin(async tx=>{
+          await tx`UPDATE native_network_withdrawal_executions
+            SET status='broadcast',confirmations=0,block_hash=NULL,block_height=NULL,
+                last_observed_at=now(),updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid`;
+          await tx`UPDATE multichain_withdrawal_requests
+            SET status='broadcast',confirmed_at=NULL,updated_at=now()
+            WHERE id=${row.withdrawal_id}::uuid AND status='reorged'`;
+          await tx`UPDATE native_network_withdrawal_utxo_reservations
+            SET status='broadcast',updated_at=now()
+            WHERE withdrawal_id=${row.withdrawal_id}::uuid AND status='reorged'`;
+        });
       }
       continue;
     }
