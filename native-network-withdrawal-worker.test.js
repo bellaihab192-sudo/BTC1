@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { validateNativeSignerResult, assertNativeSignerReadiness, assertReservationsAtCanonicalTip } from "./native-network-withdrawal-worker.js";
+import { validateNativeSignerResult, assertNativeSignerReadiness, assertReservationsAtCanonicalTip, computeNativeWithdrawalRetry } from "./native-network-withdrawal-worker.js";
 
 const txid="a".repeat(64);
 const reserve="btc"+"1".repeat(64);
@@ -92,5 +92,23 @@ describe("V31 native reserve canonical UTXO snapshot",()=> {
   });
   it("rejects invalid output heights",()=> {
     expect(()=>assertReservationsAtCanonicalTip([{...current[0],output_height:115}],tip)).toThrow();
+  });
+});
+
+
+describe("V31 native withdrawal retry policy",()=> {
+  it("uses bounded exponential backoff for transient failures",()=> {
+    expect(computeNativeWithdrawalRetry(0)).toEqual({status:"retry",delaySeconds:30});
+    expect(computeNativeWithdrawalRetry(1)).toEqual({status:"retry",delaySeconds:60});
+    expect(computeNativeWithdrawalRetry(2)).toEqual({status:"retry",delaySeconds:120});
+    expect(computeNativeWithdrawalRetry(7)).toEqual({status:"retry",delaySeconds:3600});
+    expect(computeNativeWithdrawalRetry(8)).toEqual({status:"blocked",delaySeconds:0});
+    expect(computeNativeWithdrawalRetry(99)).toEqual({status:"blocked",delaySeconds:0});
+  });
+  it("rejects invalid attempt counters rather than silently retrying",()=> {
+    expect(()=>computeNativeWithdrawalRetry(-1)).toThrow();
+    expect(()=>computeNativeWithdrawalRetry(1.5)).toThrow();
+    expect(()=>computeNativeWithdrawalRetry("not-a-number")).toThrow();
+    expect(()=>computeNativeWithdrawalRetry(0,0)).toThrow();
   });
 });
