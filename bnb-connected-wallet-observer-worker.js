@@ -36,27 +36,33 @@ async function main() {
       // A forbidden/unauthorized primary endpoint is usually a credential or
       // provider-policy failure, not a transient outage. Try the separately
       // configured fallback only after proving that it is BNB Mainnet.
-      if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
-        const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-        try {
-          await verifyBnbRpcChainId(fallback);
-          activeEndpointIndex += 1;
-          console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
-          await response.body?.cancel().catch(() => {});
-          continue;
-        } catch (fallbackError) {
-          if (!isBnbRpcAuthorizationFailure(fallbackError)) throw fallbackError;
-
-          // Both configured endpoints currently reject authorization. Keep the
-          // read-only observer alive and retry later instead of crash-looping
-          // under the parent supervisor. No scan cursor or deposit state moves.
-          retryAttempt += 1;
-          const delay = Math.min(60000, 5000 * (2 ** Math.min(retryAttempt - 1, 4)));
-          console.warn("Primary and fallback BNB RPC endpoints rejected authorization; retrying configured endpoints after " + delay + " ms.");
-          await response.body?.cancel().catch(() => {});
-          await sleep(delay);
-          continue;
+      if (shouldFailoverBnbRpc(response.status)) {
+        if (activeEndpointIndex === 0 && RPC_ENDPOINTS.length > 1) {
+          const fallback = RPC_ENDPOINTS[1];
+          try {
+            await verifyBnbRpcChainId(fallback);
+            activeEndpointIndex = 1;
+            console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+            await response.body?.cancel().catch(() => {});
+            continue;
+          } catch (fallbackError) {
+            if (!isBnbRpcAuthorizationFailure(fallbackError)) throw fallbackError;
+          }
+        } else if (activeEndpointIndex > 0) {
+          // Re-check the primary on the next attempt; both endpoints may have
+          // rotated credentials or recovered independently.
+          activeEndpointIndex = 0;
         }
+
+        // Do not crash-loop when the only configured endpoint, or both
+        // configured endpoints, reject authorization. Stay read-only and
+        // retry without advancing the scanner checkpoint or writing deposits.
+        retryAttempt += 1;
+        const delay = Math.min(60000, 5000 * (2 ** Math.min(retryAttempt - 1, 4)));
+        console.warn("Configured BNB RPC endpoint rejected authorization; retrying safely after " + delay + " ms.");
+        await response.body?.cancel().catch(() => {});
+        await sleep(delay);
+        continue;
       }
 
       // Provider throttling and temporary upstream failures must not terminate
