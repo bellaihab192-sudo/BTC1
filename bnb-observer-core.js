@@ -170,8 +170,10 @@ export function bnbRpcEndpointList(primary, fallback) {
   return endpoints;
 }
 
-export function shouldFailoverBnbRpc(status) {
-  return Number(status) === 401 || Number(status) === 403;
+export function shouldFailoverBnbRpc(status, retryAttempt = 0) {
+  const code = Number(status);
+  if (code === 401 || code === 403) return true;
+  return [429, 500, 502, 503, 504].includes(code) && Number(retryAttempt) >= 3;
 }
 
 
