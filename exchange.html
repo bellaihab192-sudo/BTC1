@@ -561,15 +561,51 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         const identity=document.createElement("small");identity.style.display="block";identity.className="muted";
         identity.textContent=symbol==="BNB"?"أصل الشبكة الأصلي":(item.identityVerified&&item.registryVerificationStatus==="verified"?"عقد الرمز معتمد ومطابق":("العقد غير معتمد ("+(item.registryVerificationStatus||"unknown")+") — التحويل متوقف"));
         card.append(title,sub,identity);
-        card.addEventListener("click",()=>{$bnb("bnbTransferAsset").value=symbol;$bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+". أدخل عنوان المستلم والكمية ثم وقّع المعاملة في محفظتك.";});
+        card.addEventListener("click",()=>{
+          const amount=formatUnits(item.onChainRaw,item.decimals);
+          $bnb("bnbTransferAsset").value=symbol;
+          $bnb("bnbTransferAmount").value=amount;
+          const swapInput=$bnb("pancakeSwapInput");
+          const swapOutput=$bnb("pancakeSwapOutput");
+          const swapAmount=$bnb("pancakeSwapAmount");
+          if(swapInput&&swapAmount&&[...swapInput.options].some(option=>option.value===symbol)){
+            swapInput.value=symbol;
+            if(swapOutput?.value===symbol){
+              const alternative=[...swapOutput.options].find(option=>option.value!==symbol);
+              if(alternative)swapOutput.value=alternative.value;
+            }
+            swapAmount.value=amount;
+          }
+          const grossInput=$bnb("grossChainInputToken");
+          const grossOutput=$bnb("grossChainOutputToken");
+          const grossAmount=$bnb("grossChainAmount");
+          if(grossInput&&grossAmount&&[...grossInput.options].some(option=>option.value===symbol)){
+            grossInput.value=symbol;
+            if(grossOutput?.value===symbol){
+              const alternative=[...grossOutput.options].find(option=>option.value!==symbol);
+              if(alternative)grossOutput.value=alternative.value;
+            }
+            grossAmount.value=amount;
+          }
+          const gasNote=symbol==="BNB"?" اترك كمية كافية لرسوم الغاز، ويمكنك تعديل المبلغ قبل التوقيع.":" يمكنك تعديل الكمية قبل التوقيع.";
+          $bnb("bnbTransferStatus").textContent="تم اختيار "+symbol+" وتعبئة الكمية بالرصيد المرصود ("+amount+")."+gasNote;
+          if(swapInput&&[...swapInput.options].some(option=>option.value===symbol)){
+            $bnb("pancakeSwapStatus").textContent="تم اختيار "+symbol+" وتعبئة كمية التبديل بالرصيد المرصود. اطلب عرض سعر جديداً قبل التنفيذ.";
+          }
+          if(grossInput&&[...grossInput.options].some(option=>option.value===symbol)){
+            $bnb("grossChainQuoteStatus").textContent="تم اختيار "+symbol+" وتعبئة كمية المسار بالرصيد المرصود. اطلب عرضاً جديداً قبل المتابعة.";
+          }
+        });
         cards.append(card);
       }
       meta.textContent="BNB Mainnet · الكتلة "+data.blockNumber+" · "+data.blockHash+" · تم حفظ أحدث أرصدة السلسلة كنسخة مرآة في PostgreSQL.";
       $bnb("bnbTransferSubmit").disabled=false;
       panel.style.display="block";
+      return true;
     }catch(error){
       panel.style.display="block";meta.textContent="فشل تحديث الأرصدة: "+(error.message||error)+(error.diagnosticCode?" · رمز التشخيص: "+error.diagnosticCode:"");
       $bnb("bnbTransferSubmit").disabled=true;
+      return false;
     }
   }
   async function waitForBnbReceipt(hash){
@@ -590,12 +626,17 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
     try{
       if(!activeProvider||!activeAccount)throw new Error("اربط محفظة BNB أولاً.");
       if(String(await activeProvider.request({method:"eth_chainId"})).toLowerCase()!=="0x38")throw new Error("الشبكة الحالية ليست BNB Mainnet (56).");
+      const accounts=await activeProvider.request({method:"eth_accounts"});
+      if(!accounts?.[0]||accounts[0].toLowerCase()!==activeAccount.toLowerCase())throw new Error("الحساب المتصل تغيّر؛ أعد ربط المحفظة قبل التحويل.");
+      if(!await refreshBnbWalletBalances())throw new Error("تعذر تحديث رصيد BNB Mainnet مباشرة قبل التحويل؛ لم نطلب توقيعاً.");
+      if(latestBnbSnapshot?.chainId!==56||latestBnbSnapshot?.address?.toLowerCase()!==activeAccount.toLowerCase())throw new Error("لقطة الرصيد لا تطابق شبكة BNB Mainnet أو الحساب المتصل.");
       const symbol=$bnb("bnbTransferAsset").value;
       const recipient=$bnb("bnbTransferRecipient").value.trim();
       if(!ASSET_SYMBOLS.includes(symbol)||!/^0x[0-9a-f]{40}$/i.test(recipient)||/^0x0{40}$/i.test(recipient))throw new Error("الأصل أو عنوان المستلم غير صالح.");
-      const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("حدّث الأرصدة أولاً.");
+      const asset=latestBnbSnapshot?.balances?.[symbol];if(!asset)throw new Error("الأصل غير موجود في لقطة الرصيد الحديثة.");
       if(symbol!=="BNB"&&(!asset.identityVerified||asset.registryVerificationStatus!=="verified"))throw new Error("عقد هذا الرمز لم يحصل على اعتماد مستقل في سجل BNB Mainnet؛ تم إيقاف التحويل لحماية أموالك.");
       const amount=parseUnits($bnb("bnbTransferAmount").value,asset.decimals);
+      if(amount>BigInt(asset.onChainRaw))throw new Error("الكمية المطلوبة أكبر من الرصيد المرصود على BNB Mainnet.");
       let tx;
       if(symbol==="BNB"){
         tx={from:activeAccount,to:recipient,value:"0x"+amount.toString(16)};
@@ -604,13 +645,23 @@ $("refreshHistory").addEventListener("click",loadHistory);$("refreshDepositAddre
         const amountWord=amount.toString(16).padStart(64,"0");
         tx={from:activeAccount,to:asset.tokenAddress,data:"0xa9059cbb"+addressWord+amountWord,value:"0x0"};
       }
-      status.textContent="يرجى مراجعة تفاصيل التحويل وتوقيعه في محفظتك…";
+      status.textContent="جارٍ فحص الغاز ورصيد BNB اللازم قبل طلب التوقيع…";
+      const [gasHex,gasPriceHex,nativeBalanceHex]=await Promise.all([
+        activeProvider.request({method:"eth_estimateGas",params:[tx]}),
+        activeProvider.request({method:"eth_gasPrice"}),
+        activeProvider.request({method:"eth_getBalance",params:[activeAccount,"latest"]})
+      ]);
+      const gasCost=BigInt(gasHex)*BigInt(gasPriceHex);
+      const gasReserve=(gasCost*120n)/100n;
+      const requiredNative=gasReserve+(symbol==="BNB"?amount:0n);
+      if(BigInt(nativeBalanceHex)<requiredNative)throw new Error("رصيد BNB غير كافٍ لتغطية المبلغ ورسوم الغاز التقديرية مع هامش أمان 20%. قلّل الكمية ثم أعد المحاولة.");
+      status.textContent="اجتاز فحص الرصيد والغاز. راجع تفاصيل التحويل ووقّعه في محفظتك…";
       const hash=await activeProvider.request({method:"eth_sendTransaction",params:[tx]});
       status.textContent="تم إرسال المعاملة للتأكيد: "+hash;
       const receipt=await waitForBnbReceipt(hash);
       status.textContent="تم تأكيد المعاملة في الكتلة "+BigInt(receipt.blockNumber).toString()+". جارٍ تحديث PostgreSQL من رصيد الشبكة…";
-      await refreshBnbWalletBalances();
-      status.textContent="تم تأكيد التحويل وتحديث مرآة قاعدة البيانات. TX: "+hash;
+      const snapshotUpdated=await refreshBnbWalletBalances();
+      status.textContent="تم تأكيد التحويل على BNB Mainnet. "+(snapshotUpdated?"تم تحديث مرآة قاعدة البيانات.":"تعذر تحديث مرآة قاعدة البيانات تلقائياً؛ استخدم زر تحديث الأرصدة.")+" TX: "+hash;
     }catch(error){status.textContent="لم يكتمل التحويل: "+(error.message||error);}
     finally{button.disabled=!activeProvider||!activeAccount;}
   });
@@ -972,7 +1023,8 @@ import { assertCrossVenueLiquidityLinked, assertPancakeV2PairTradable, encodeApp
       }
       setStatus("أُرسلت معاملة التبديل: " + swapHash + " · ننتظر تأكيدها على BNB Mainnet…");
       const receipt = await waitReceipt(swapHash, "تبديل PancakeSwap");
-      setStatus("تم تأكيد التبديل على PancakeSwap V2. TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
+      const snapshotUpdated = await refreshBnbWalletBalances();
+      setStatus("تم تأكيد التبديل على PancakeSwap V2. "+(snapshotUpdated?"تم تحديث نسخة PostgreSQL من أرصدة BNB Mainnet.":"تعذر تحديث نسخة PostgreSQL تلقائياً؛ استخدم زر تحديث الأرصدة.")+" TX: " + swapHash + " · block " + BigInt(receipt.blockNumber).toString() + " · تحقق من المخرجات على BscScan.");
       prepared = null;
     } catch (error) {
       setStatus("لم يكتمل التبديل: " + error.message + " · لم نرسل صفقة عند فشل التحقق أو المحاكاة.");
