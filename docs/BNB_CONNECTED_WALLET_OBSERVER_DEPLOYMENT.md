@@ -2,49 +2,39 @@
 
 ## Architecture and safety boundary
 
-The observer is a dedicated, read-only process. It watches BNB Smart Chain Mainnet (chain ID 56) transfers to addresses whose ownership has been proven by the account API and stored in `wallet_links`. It does not custody funds, sign transactions, broadcast transactions, or credit the internal ledger.
+The connected-wallet observer is a read-only process. It watches BNB Smart Chain Mainnet (chain ID 56) transfers to addresses whose ownership has been proven by the account API and stored in `wallet_links`. It does not custody funds, sign transactions, broadcast transactions, or credit the internal ledger.
 
-Do not run the observer by replacing the official website's start command. The website must continue to start with `bun run start`; that command applies database migrations and serves the site. Do not attach this process to the Bitcoin V31 node or the Bitcoin durable observer.
+The current `main` website implementation starts this observer as a supervised child process inside `btc-official-web` when `BNB_CONNECTED_WALLET_OBSERVER_ENABLED=true`. It does not require a separate Railway service. Keep the website's normal `bun run start` command unchanged; it runs migrations and serves the site. Never attach BNB workers to the Bitcoin V31 node or its durable observer.
 
-## Current production constraint
+The reverse-deposit evidence observer introduced separately by the reverse-deposit PR is a different process with its own `BNB_REVERSE_DEPOSIT_OBSERVER_ENABLED` gate. Do not assume enabling one observer enables the other.
 
-Railway currently refuses another service in this project because its plan has reached the resource/service limit. The website deployment is not the observer process. Keep `BNB_CONNECTED_WALLET_OBSERVER_ENABLED=false` on `btc-official-web` until the dedicated worker service is provisioned. A true flag on the website alone does not start the worker.
+## Current production state and safe configuration
 
-## Provision the dedicated service after Railway capacity is available
+Production logs currently show the connected-wallet observer starting and then exiting because the configured fallback RPC returns HTTP 401 during BNB chain-ID verification. Do not treat a process restart or a green Railway service health check as proof that the observer is scanning.
 
-Create a service in the existing `Mainnet` environment:
+Keep `BNB_CONNECTED_WALLET_OBSERVER_ENABLED=false` until both configured RPC endpoints are confirmed accessible. Do not expose RPC credentials in logs, source control, or support messages. Railway variable values may be referenced internally; do not copy secret values between services manually.
 
-- Repository: `bellaihab192-sudo/BTC1`
-- Branch: `main`
-- Root directory: repository root
-- Start command: `bun run start:bnb-connected-wallet-observer`
-- Do not override the official website service's build/start commands.
+Required website-service variables:
+- `BNB_MAINNET_RPC_URL`: HTTPS BNB Mainnet JSON-RPC endpoint.
+- `BNB_MAINNET_LOGS_RPC_URL`: optional HTTPS fallback endpoint; it must also accept JSON-RPC and return chain ID `0x38`.
+- `DATABASE_URL`: existing production database connection.
+- `BNB_CONNECTED_WALLET_OBSERVER_ENABLED`: leave false until preflight succeeds.
 
-Configure these variables on the worker service:
-
-| Variable | Value |
-| --- | --- |
-| `BNB_CONNECTED_WALLET_OBSERVER_ENABLED` | `true` |
-| `BNB_MAINNET_RPC_URL` | Railway reference to `btc-official-web.BNB_MAINNET_RPC_URL` |
-| `DATABASE_URL` | Railway reference to `btc-official-web.DATABASE_URL` |
-| `BNB_OBSERVER_START_BLOCK` | `latest` for a new forward-only start, or a specifically reviewed numeric block for backfill |
-| `BNB_DEPOSIT_CONFIRMATIONS` | `15` |
-| `BNB_OBSERVER_POLL_MS` | `5000` |
-
-Use Railway variable references rather than copying secret values. Keep RPC credentials and database credentials secret. The referenced RPC must be HTTPS and must return chain ID 56.
+The worker must successfully call `eth_chainId` and receive `0x38`, then `eth_blockNumber` and receive a valid block quantity, before scanning. A 401/403 is an endpoint authorization/configuration failure, not a reason to bypass verification.
 
 ## Preflight and acceptance
 
-1. Confirm migration 044 (observer tables) and migration 045 (wallet-link challenges) have completed successfully. The website's normal start command runs `db/migrate.js`.
-2. Confirm the worker can read the verified BNB asset catalogue for BTC, BTCB, USDT, and WBNB, and that contract bytecode and decimals match on chain.
-3. Confirm the worker obtains the database lease and the website's `/api/v1/exchange/bnb/observer-status` endpoint reports `running: true` with a recent block cursor.
-4. Link a test address only by signing the EIP-191 challenge from the connected wallet on BNB Mainnet.
-5. Send a small, explicitly authorized inbound test transfer to that linked address. Verify the recorded transaction hash, block hash, destination, asset, base-unit amount, confirmations, and user ownership.
-6. Verify the observation appears only to that authenticated user through `/api/v1/exchange/bnb-wallet-observations`.
-7. Verify reorg handling and that no ledger credit is created by the observer.
+1. Confirm migrations 044 (observer tables) and 045 (wallet-link challenges) completed successfully through the website's normal migration command.
+2. Confirm the RPC primary and fallback are HTTPS, independently return chain ID 56, and both return a valid `eth_blockNumber`.
+3. Confirm the worker obtains the database lease and `/api/v1/exchange/bnb/observer-status` reports `running: true` with a recent block cursor.
+4. Confirm the verified BNB asset catalogue contains BTC, BTCB, USDT, and WBNB, and that contract bytecode, symbols, and decimals match on chain.
+5. Link a wallet only by signing the EIP-191 challenge from the connected wallet on BNB Mainnet.
+6. Use an explicitly authorized inbound test transfer only after the read-only scanner is healthy. Verify transaction hash, canonical block hash, destination, asset, base-unit amount, confirmations, and user ownership.
+7. Verify the observation appears only to the authenticated owner through `/api/v1/exchange/bnb-wallet-observations`.
+8. Verify reorg handling and confirm that no ledger credit is created by the observer.
 
-A successful deployment or a connected wallet is not proof of an observed deposit. A read-only observation is not an internal account credit. Ledger settlement requires a separately reviewed and tested idempotent accounting workflow.
+A successful deployment, a connected wallet, or a read-only observation is not an internal account credit. Ledger settlement requires a separately reviewed and tested idempotent accounting workflow.
 
 ## Backfill warning
 
-`BNB_OBSERVER_START_BLOCK=latest` deliberately starts from the current head checkpoint and does not scan earlier history. To observe older deposits, choose a numeric start block only after checking the RPC provider's historical log/trace availability, expected scan cost, and database capacity.
+`BNB_OBSERVER_START_BLOCK=latest` deliberately starts from the current head checkpoint and does not scan earlier history. To observe older deposits, choose a numeric start block only after checking the RPC provider's historical log availability, expected scan cost, and database capacity.

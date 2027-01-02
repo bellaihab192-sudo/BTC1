@@ -66,6 +66,11 @@ try {
     new URL("../migrations/043_v31_native_withdrawal_broadcast_reorg.sql", import.meta.url),
     new URL("../migrations/044_bnb_connected_wallet_observer.sql", import.meta.url),
     new URL("../migrations/045_bnb_wallet_link_challenges.sql", import.meta.url),
+    new URL("../migrations/046_bnb_to_native_btc_order_evidence.sql", import.meta.url),
+    new URL("../migrations/047_bnb_to_native_btc_order_guard.sql", import.meta.url),
+    new URL("../migrations/048_bnb_reverse_order_tx_hash_submission.sql", import.meta.url),
+    new URL("../migrations/049_bnb_reverse_order_tx_submission_audit.sql", import.meta.url),
+    new URL("../migrations/050_bnb_reverse_order_observed_amount.sql", import.meta.url),
   ];
 
   for (const migrationUrl of migrations) {
@@ -162,7 +167,30 @@ try {
         WHERE id='btc-native' AND symbol='BTC' AND decimals=8
           AND is_native=TRUE
           AND logo_url='https://cryptologos.cc/logos/bitcoin-btc-logo.png'
-      ) AS official_native_btc_branding
+      ) AS official_native_btc_branding,
+      to_regclass('public.bnb_to_native_btc_orders') IS NOT NULL AS bnb_reverse_orders,
+      to_regclass('public.bnb_to_native_btc_order_events') IS NOT NULL AS bnb_reverse_order_events,
+      EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='bnb_to_native_btc_orders'
+          AND column_name='source_observed_amount_base_units'
+      ) AS bnb_reverse_observed_amount,
+      to_regprocedure('public.enforce_bnb_to_native_btc_order_guard()') IS NOT NULL AS bnb_reverse_order_guard,
+      EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgrelid='public.bnb_to_native_btc_orders'::regclass
+          AND tgname='bnb_to_native_btc_order_guard' AND NOT tgisinternal
+      ) AS bnb_reverse_order_guard_trigger,
+      EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname='public' AND indexname='bnb_to_native_btc_pending_tx_hash_uidx'
+      ) AS bnb_reverse_pending_tx_unique_index,
+      EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid='public.bnb_to_native_btc_order_events'::regclass
+          AND conname='bnb_to_native_btc_order_events_event_type_check'
+          AND pg_get_constraintdef(oid) ILIKE '%source_tx_submitted%'
+      ) AS bnb_reverse_submission_audit_event
   `;
 
   if (Object.values(check).some((present) => present !== true)) {

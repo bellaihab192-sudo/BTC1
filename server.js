@@ -17,6 +17,7 @@ import { getGrossChainPancakeQuotes } from "./gross-chain-aggregator.js";
 import { quoteNativeBtcToBnb } from "./native-btc-bnb-conversion.js";
 import { buildNativeBtcPancakeV2Quote, nativeBtcAmountToTokenUnits } from "./native-btc-pancakeswap-quote.js";
 import { getNativeMainnetBtcBtcbPool } from "./native-mainnet-btc-btcb-pool.js";
+import { quoteBnbAssetToNativeBtc } from "./bidirectional-native-btc-swap-quotes.js";
 const PORT = Number(Bun.env.PORT || 3000);
 const NODE = (Bun.env.BTC_NODE_URL || "http://btc-mainnet-node.railway.internal:8081").replace(/\/$/, "");
 const MAINNET_OBSERVER = (Bun.env.MAINNET_OBSERVER_URL || "").replace(/\/$/, "");
@@ -294,6 +295,164 @@ Bun.serve({
     if (url.pathname.startsWith("/api/v1/exchange/")) {
       const fail = (message, status=400) => Response.json({error:message},{status,headers:noStore});
       try {
+        if (url.pathname === "/api/v1/exchange/bridge/native-target-addresses" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const db = observerRegistryDb();
+          const addresses = await db`
+            SELECT address,created_at AS "createdAt"
+              FROM native_btc_deposit_addresses
+             WHERE user_id=${auth.user.id} AND network_id='btc-mainnet-v10' AND status='active'
+             ORDER BY created_at DESC LIMIT 20
+          `;
+          return Response.json({networkId:"btc-mainnet-v10",addresses},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bridge/reverse-orders" && req.method === "GET") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          const db = observerRegistryDb();
+          const orders = await db`
+            SELECT id,status,source_asset_symbol,source_amount_base_units::text AS "sourceAmountBaseUnits",
+                   source_token_address AS "sourceTokenAddress",source_custody_address AS "depositAddress",
+                   quote_reference->'source'->>'amount' AS "sourceAmountText",
+                   quote_reference->'destination'->>'amount' AS "quoteAmountBtc",
+                   source_observed_amount_base_units::text AS "observedAmountBaseUnits",
+                   source_tx_hash AS "sourceTxHash",source_confirmations AS "sourceConfirmations",
+                   source_required_confirmations AS "requiredConfirmations",
+                   target_address AS "targetAddress",quote_amount_satoshis::text AS "quoteAmountSatoshis",
+                   quote_expires_at AS "quoteExpiresAt",native_withdrawal_id AS "nativeWithdrawalId",
+                   created_at AS "createdAt",updated_at AS "updatedAt"
+              FROM bnb_to_native_btc_orders
+             WHERE user_id=${auth.user.id}
+             ORDER BY created_at DESC LIMIT 50
+          `;
+          return Response.json({orders,settlementEnabled:false},{headers:noStore});
+        }
+        if (url.pathname === "/api/v1/exchange/bridge/reverse-orders" && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return fail("application/json required",415);
+          const origin = req.headers.get("origin");
+          if (origin && origin !== url.origin) return fail("same-origin request required",403);
+          const raw = await req.text();
+          if (!raw || raw.length > 4096) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const sourceAsset = String(payload?.sourceAsset || "").toUpperCase();
+          const targetAddress = typeof payload?.targetAddress === "string" ? payload.targetAddress.trim() : "";
+          const custodyAddress = (Bun.env.BNB_REVERSE_DEPOSIT_CUSTODY_ADDRESS || "").trim();
+          if (!["BNB","BTCB","USDT"].includes(sourceAsset)) return fail("sourceAsset must be BNB, BTCB, or USDT",400);
+          if (!/^btc[0-9a-f]{64}$/.test(targetAddress)) return fail("valid V31 native BTC destination address required",400);
+          if (!/^0x[a-fA-F0-9]{40}$/.test(custodyAddress) || /^0x0{40}$/i.test(custodyAddress)) {
+            return fail("BNB reverse-deposit custody address is not configured; no order was created",503);
+          }
+          try {
+            const db = observerRegistryDb();
+            const [wallet] = await db`
+              SELECT address FROM native_btc_deposit_addresses
+               WHERE user_id=${auth.user.id} AND network_id='btc-mainnet-v10'
+                 AND address=${targetAddress} AND status='active'
+               LIMIT 1
+            `;
+            if (!wallet) return fail("target address must belong to the authenticated user's active V31 wallet",403);
+            const [asset] = await db`
+              SELECT symbol,chain_id,token_address,decimals,verification_status
+                FROM bnb_mainnet_assets WHERE symbol=${sourceAsset} LIMIT 1
+            `;
+            if (!asset || Number(asset.chain_id)!==56 || asset.verification_status!=="verified") {
+              return fail("source asset is not verified for BNB Mainnet chain 56",409);
+            }
+            const quote = quoteBnbAssetToNativeBtc({
+              amount: payload?.sourceAmount, sourceAsset, sourceDecimals: Number(asset.decimals)
+            });
+            const [created] = await db`
+              INSERT INTO bnb_to_native_btc_orders
+                (user_id,source_chain_id,source_asset_symbol,source_token_address,source_decimals,
+                 source_amount_base_units,min_source_amount_base_units,source_custody_address,
+                 target_network_id,target_address,quote_amount_satoshis,min_amount_satoshis,quote_reference,quote_expires_at)
+              VALUES
+                (${auth.user.id},56,${sourceAsset},${asset.token_address},${asset.decimals},
+                 ${quote.source.amountBaseUnits},${quote.source.amountBaseUnits},${custodyAddress},
+                 'btc-mainnet-v10',${targetAddress},${quote.destination.amountSatoshis},${quote.destination.amountSatoshis},
+                 ${JSON.stringify({referenceRate:quote.referenceRate,source:quote.source,destination:quote.destination,basis:"project-configured-reference-ratio-not-market-price"})}::jsonb,
+                 now()+interval '10 minutes')
+              RETURNING id,status,source_asset_symbol AS "sourceAssetSymbol",source_decimals AS "sourceDecimals",
+                source_amount_base_units::text AS "sourceAmountBaseUnits",source_token_address AS "sourceTokenAddress",source_custody_address AS "depositAddress",
+                target_address AS "targetAddress",quote_amount_satoshis::text AS "quoteAmountSatoshis",
+                quote_expires_at AS "quoteExpiresAt",created_at AS "createdAt"
+            `;
+            return Response.json({order:created,quote,sourceTransferVerified:false,settlementEnabled:false},{status:201,headers:noStore});
+          } catch (error) {
+            if (error.status) return fail(error.message || "could not create reverse conversion order",error.status);
+            console.error("BNB reverse conversion order creation failed:",error?.message || String(error));
+            return fail("reverse conversion order service unavailable",503);
+          }
+        }
+        const reverseSubmitMatch = url.pathname.match(/^\/api\/v1\/exchange\/bridge\/reverse-orders\/([0-9a-f-]{36})\/transaction$/i);
+        if (reverseSubmitMatch && req.method === "POST") {
+          const auth = await authenticateAccountRequest(req);
+          if (auth.error) return fail(auth.error,auth.status);
+          if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return fail("application/json required",415);
+          const origin = req.headers.get("origin");
+          if (origin && origin !== url.origin) return fail("same-origin request required",403);
+          const raw = await req.text();
+          if (!raw || raw.length > 2048) return fail("invalid request size",413);
+          let payload;
+          try { payload = JSON.parse(raw); } catch { return fail("invalid JSON",400); }
+          const txHash = typeof payload?.transactionHash === "string" ? payload.transactionHash.trim().toLowerCase() : "";
+          const senderAddress = typeof payload?.senderAddress === "string" ? payload.senderAddress.trim().toLowerCase() : "";
+          if (!/^0x[0-9a-f]{64}$/.test(txHash)) return fail("valid BNB Mainnet transaction hash required",400);
+          if (!/^0x[0-9a-f]{40}$/.test(senderAddress) || /^0x0{40}$/.test(senderAddress)) return fail("valid BNB sender wallet address required",400);
+          try {
+            const db = observerRegistryDb();
+            const result = await db.begin(async tx => {
+              // A submitted sender address is not proof of wallet ownership.
+              // Require the same EIP-191-verified BNB wallet link used by the
+              // connected-wallet balance observer before accepting its tx hash.
+              const [linkedWallet] = await tx`
+                SELECT id
+                  FROM wallet_links
+                 WHERE user_id=${auth.user.id}
+                   AND chain_key='bnb-smart-chain'
+                   AND lower(address)=${senderAddress}
+                   AND verified_at IS NOT NULL
+                 LIMIT 1
+                 FOR SHARE
+              `;
+              if (!linkedWallet) {
+                throw Object.assign(new Error("sender must be an EIP-191-verified BNB wallet linked to this account"),{status:403});
+              }
+              const [order] = await tx`
+                SELECT id,status,source_tx_hash,quote_expires_at
+                  FROM bnb_to_native_btc_orders
+                 WHERE id=${reverseSubmitMatch[1]} AND user_id=${auth.user.id}
+                 FOR UPDATE
+              `;
+              if (!order) throw Object.assign(new Error("reverse conversion order not found"),{status:404});
+              if (order.source_tx_hash) {
+                if (order.source_tx_hash.toLowerCase() === txHash) return {id:order.id,status:order.status,transactionHash:txHash,replayed:true};
+                throw Object.assign(new Error("a different BNB transaction hash is already attached to this order"),{status:409});
+              }
+              if (order.status !== "awaiting_source_deposit") throw Object.assign(new Error("order is not awaiting a BNB source deposit"),{status:409});
+              if (new Date(order.quote_expires_at).getTime() <= Date.now()) throw Object.assign(new Error("quote expired before transaction submission"),{status:409});
+              await tx`
+                UPDATE bnb_to_native_btc_orders
+                   SET source_tx_hash=${txHash},source_sender_address=${senderAddress},updated_at=now()
+                 WHERE id=${order.id}
+              `;
+              await tx`
+                INSERT INTO bnb_to_native_btc_order_events(order_id,event_type,event_data)
+                VALUES(${order.id},'source_tx_submitted',${JSON.stringify({transactionHash:txHash,senderAddress})}::jsonb)
+              `;
+              return {id:order.id,status:"awaiting_source_deposit",transactionHash:txHash,replayed:false};
+            });
+            return Response.json({order:result,observerPending:true,settlementEnabled:false},{status:result.replayed?200:202,headers:noStore});
+          } catch (error) {
+            if (error.status) return fail(error.message || "could not submit BNB transaction hash",error.status);
+            console.error("BNB reverse transaction submission failed:",error?.message || String(error));
+            return fail("BNB transaction submission service unavailable",503);
+          }
+        }
         if (url.pathname === "/api/v1/exchange/bnb/pancakeswap-v2-pair/prepare" && req.method === "POST") {
           // Read-only RPC preparation only: this endpoint never signs or broadcasts.
           if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {

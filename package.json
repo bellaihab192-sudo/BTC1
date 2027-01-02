@@ -8,7 +8,8 @@
     "start:native-deposit-observer": "bun run native-btc-deposit-observer-worker.js",
     "start:bnb-connected-wallet-observer": "bun run bnb-connected-wallet-observer-worker.js",
     "verify:bnb-inventory": "bun run scripts/verify-bnb-mainnet-inventory.js",
-    "start:native-withdrawal-worker": "bun run native-network-withdrawal-worker.js"
+    "start:native-withdrawal-worker": "bun run native-network-withdrawal-worker.js",
+    "start:bnb-reverse-deposit-observer": "bun run bnb-reverse-deposit-observer-worker.js"
   },
   "dependencies": {
     "postgres": "^3.4.7",
