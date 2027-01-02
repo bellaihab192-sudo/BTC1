@@ -36,11 +36,12 @@ async function main() {
       // A forbidden/unauthorized primary endpoint is usually a credential or
       // provider-policy failure, not a transient outage. Try the separately
       // configured fallback only after proving that it is BNB Mainnet.
-      if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
+      if (shouldFailoverBnbRpc(response.status, retryAttempt) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
         const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
         await verifyBnbRpcChainId(fallback);
         activeEndpointIndex += 1;
-        console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+        console.warn("BNB RPC endpoint returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+        retryAttempt = 0;
         await response.body?.cancel().catch(() => {});
         continue;
       }
