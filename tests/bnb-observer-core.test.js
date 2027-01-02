@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, shouldFailoverBnbNetworkError, verifyBnbRpcChainId, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -29,12 +29,24 @@ describe("BNB observer core", () => {
     await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
       Response.json({ jsonrpc: "2.0", id: 1, error: { message: "denied" } }))).rejects.toThrow("chain ID 56");
   });
-  test("fails over only on authorization or forbidden responses", () => {
+  test("fails over immediately on authorization errors and after bounded transient retries", () => {
     expect(shouldFailoverBnbRpc(401)).toBe(true);
     expect(shouldFailoverBnbRpc(403)).toBe(true);
-    for (const status of [400, 404, 429, 500, 502, 503, 504]) {
-      expect(shouldFailoverBnbRpc(status)).toBe(false);
+    for (const status of [429, 500, 502, 503, 504]) {
+      expect(shouldFailoverBnbRpc(status, 0)).toBe(false);
+      expect(shouldFailoverBnbRpc(status, 2)).toBe(false);
+      expect(shouldFailoverBnbRpc(status, 3)).toBe(true);
     }
+    for (const status of [400, 404]) {
+      expect(shouldFailoverBnbRpc(status, 3)).toBe(false);
+    }
+  });
+  test("fails over after bounded consecutive network transport failures", () => {
+    expect(shouldFailoverBnbNetworkError(0)).toBe(false);
+    expect(shouldFailoverBnbNetworkError(1)).toBe(false);
+    expect(shouldFailoverBnbNetworkError(2)).toBe(false);
+    expect(shouldFailoverBnbNetworkError(3)).toBe(true);
+    expect(shouldFailoverBnbNetworkError(4)).toBe(true);
   });
   test("requires the complete verified BNB ERC-20 catalogue", () => {
     const assets = [

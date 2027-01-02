@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
+import { assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, shouldFailoverBnbNetworkError, verifyBnbRpcChainId, chunkValues, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock as hex } from "./bnb-observer-core.js";
 
 const RPC_ENDPOINTS = bnbRpcEndpointList(Bun.env.BNB_MAINNET_RPC_URL, Bun.env.BNB_MAINNET_LOGS_RPC_URL);
 const DATABASE_URL = Bun.env.DATABASE_URL || "";
@@ -21,12 +21,36 @@ async function main() {
     const requestBody = JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params });
     let retryAttempt = 0;
     for (;;) {
-      const response = await fetch(RPC_ENDPOINTS[activeEndpointIndex], {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: requestBody,
-        signal: AbortSignal.timeout(20000)
-      });
+      let response;
+      try {
+        response = await fetch(RPC_ENDPOINTS[activeEndpointIndex], {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: requestBody,
+          signal: AbortSignal.timeout(20000)
+        });
+      } catch (error) {
+        retryAttempt += 1;
+        if (shouldFailoverBnbNetworkError(retryAttempt) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
+          const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
+          try {
+            await verifyBnbRpcChainId(fallback);
+          } catch {
+            console.warn("Configured BNB fallback failed chain ID verification; retaining the current endpoint.");
+            retryAttempt = 0;
+            await sleep(30000);
+            continue;
+          }
+          activeEndpointIndex += 1;
+          console.warn("BNB RPC network request failed; switched to configured fallback after verifying chain ID 56.");
+          retryAttempt = 0;
+          continue;
+        }
+        const delay = Math.min(60000, 3000 * (2 ** Math.min(retryAttempt - 1, 5)));
+        console.warn("BNB RPC network request failed for " + method + "; retrying after " + delay + " ms (attempt " + retryAttempt + ").");
+        await sleep(delay);
+        continue;
+      }
       if (response.ok) {
         const body = await response.json();
         if (body.error || body.result === undefined) throw new Error("BNB RPC " + method + " failed: " + (body.error?.message || "missing result"));
@@ -36,11 +60,20 @@ async function main() {
       // A forbidden/unauthorized primary endpoint is usually a credential or
       // provider-policy failure, not a transient outage. Try the separately
       // configured fallback only after proving that it is BNB Mainnet.
-      if (shouldFailoverBnbRpc(response.status) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
+      if (shouldFailoverBnbRpc(response.status, retryAttempt) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
         const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-        await verifyBnbRpcChainId(fallback);
+        try {
+          await verifyBnbRpcChainId(fallback);
+        } catch {
+          console.warn("Configured BNB fallback failed chain ID verification; retaining the current endpoint.");
+          retryAttempt = 0;
+          await response.body?.cancel().catch(() => {});
+          await sleep(30000);
+          continue;
+        }
         activeEndpointIndex += 1;
-        console.warn("Primary BNB RPC returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+        console.warn("BNB RPC endpoint returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
+        retryAttempt = 0;
         await response.body?.cancel().catch(() => {});
         continue;
       }
