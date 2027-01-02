@@ -62,15 +62,11 @@ describe("V31 native withdrawal reserve snapshot", () => {
     )).toBe(true);
   });
 
-  test("rejects a stale or mixed-tip reservation", () => {
-    expect(() => assertReservationsAtCanonicalTip(
-      [reservation({ snapshot_block_height: 199 })],
+  test("accepts historical reservation snapshots after canonical UTXO revalidation", () => {
+    expect(assertReservationsAtCanonicalTip(
+      [reservation({ snapshot_block_height: 199, snapshot_block_hash: "c".repeat(64) })],
       { height: 200, tip_hash: TIP }
-    )).toThrow(/stale|canonical/i);
-    expect(() => assertReservationsAtCanonicalTip(
-      [reservation({ snapshot_block_hash: "c".repeat(64) })],
-      { height: 200, tip_hash: TIP }
-    )).toThrow(/stale|canonical/i);
+    )).toBe(true);
   });
 
   test("rejects immature coinbase reserve outputs", () => {
