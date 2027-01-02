@@ -98,16 +98,18 @@ export async function readConfiguredPancakeV2Pair({
   const decimals0 = Number(decodeWord(decimals0Data));
   const decimals1 = Number(decodeWord(decimals1Data));
   const reservesPositive = reserve0 > 0n && reserve1 > 0n;
-  const balancesMatchReserves = balance0 === reserve0 && balance1 === reserve1;
-  const liquidityVerified = reservesPositive && balancesMatchReserves;
+  // Token balances may exceed stored reserves (e.g. direct donations). That
+  // does not invalidate the pool; a deficit below either recorded reserve does.
+  const balancesCoverReserves = balance0 >= reserve0 && balance1 >= reserve1;
+  const liquidityVerified = reservesPositive && balancesCoverReserves;
   return {
     network: "bnb-mainnet", chainId: 56, dex: "PancakeSwap V2", factory, pair,
     pairExists: true, pairContractVerified: true, token0, token1, decimals0, decimals1,
     reserve0Raw: reserve0.toString(), reserve1Raw: reserve1.toString(),
     pairBalance0Raw: balance0.toString(), pairBalance1Raw: balance1.toString(),
-    reservesPositive, balancesMatchReserves, liquidityVerified,
+    reservesPositive, balancesCoverReserves, liquidityVerified,
     tradingEnabled: false, blockNumber: block.toString(),
-    reason: liquidityVerified ? "On-chain reserves and token balances verified; execution remains separately gated"
-      : "Pair exists but reserves are empty or actual token balances differ from recorded reserves"
+    reason: liquidityVerified ? "On-chain reserves are positive and actual token balances cover them; execution remains separately gated"
+      : "Pair exists but reserves are empty or actual token balances are below recorded reserves"
   };
 }
