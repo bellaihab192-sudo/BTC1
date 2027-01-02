@@ -72,10 +72,12 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
   if (!Number.isSafeInteger(required) || required < 1) fail("invalid required BNB confirmation count");
 
   const custody = order.source_custody_address.toLowerCase();
-  const sender = String(transaction.from || "").toLowerCase();
-  if (!isAddress(sender)) fail("BNB transaction sender is invalid");
-  if (order.source_sender_address && sender !== String(order.source_sender_address).toLowerCase()) fail("BNB sender does not match the submitted sender");
+  const transactionSender = String(transaction.from || "").toLowerCase();
+  if (!isAddress(transactionSender)) fail("BNB transaction sender is invalid");
+  if (order.source_asset_symbol === "BNB" && order.source_sender_address &&
+      transactionSender !== String(order.source_sender_address).toLowerCase()) fail("BNB sender does not match the submitted sender");
 
+  let sender = transactionSender;
   let amount;
   let eventIndex;
   if (order.source_asset_symbol === "BNB") {
@@ -96,6 +98,8 @@ export function verifyBnbReverseDepositEvidence({ order, asset, receipt, transac
     if (!/^0x0{24}[0-9a-f]{40}$/.test(senderTopic)) fail("ERC-20 Transfer sender topic is not canonically padded");
     const logSender = "0x" + senderTopic.slice(-40);
     if (!isAddress(logSender) || (order.source_sender_address && logSender !== String(order.source_sender_address).toLowerCase())) fail("ERC-20 transfer sender does not match the submitted sender");
+    // For ERC-20, the Transfer event identifies the token sender; transaction.from may be a relayer/router.
+    sender = logSender;
     if (typeof log.data !== "string" || !/^0x[0-9a-f]{64}$/i.test(log.data)) fail("ERC-20 Transfer amount must be one canonical uint256 word");
     amount = parseHex(log.data, "ERC-20 transfer amount");
     eventIndex = logIndexOf(log);
