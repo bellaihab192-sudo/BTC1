@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS bnb_to_native_btc_order_events (
   id bigserial PRIMARY KEY,
   order_id uuid NOT NULL REFERENCES bnb_to_native_btc_orders(id) ON DELETE RESTRICT,
   event_type text NOT NULL CHECK (event_type IN (
-    'quote_created','source_detected','source_confirmed','source_reorged',
+    'quote_created','source_tx_submitted','source_detected','source_confirmed','source_reorged',
     'approval_recorded','native_withdrawal_linked','native_withdrawal_confirmed',
     'expired','rejected','cancelled'
   )),
