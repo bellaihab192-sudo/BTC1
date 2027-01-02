@@ -68,6 +68,34 @@ describe("BNB reverse deposit evidence verification",()=>{
   });
 });
 
+
+describe("BNB reverse deposit adversarial evidence cases",()=>{
+  test("rejects a receipt or transaction hash that differs from the submitted order hash",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,hash:"0x"+"f".repeat(64)}})).toThrow();
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt:{...base.receipt,transactionHash:"0x"+"f".repeat(64)}})).toThrow();
+  });
+  test("rejects a transaction sent to a token contract other than the registered asset",()=>{
+    expect(()=>verifyBnbReverseDepositEvidence({...base,transaction:{...base.transaction,to:"0x"+"1".repeat(40)}})).toThrow();
+  });
+  test("rejects an ERC-20 transfer from a different wallet than the verified sender",()=>{
+    const receipt={...base.receipt,logs:[{...base.receipt.logs[0],topics:[transferTopic,topicAddress("0x"+"9".repeat(40)),topicAddress(custody)]}]};
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
+  });
+  test("rejects duplicate matching ERC-20 transfer logs instead of choosing one",()=>{
+    const receipt={...base.receipt,logs:[...base.receipt.logs,{...base.receipt.logs[0],logIndex:"0x3"}]};
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
+  });
+  test("rejects an observed transfer larger than the quote-bound source amount",()=>{
+    const receipt={...base.receipt,logs:[{...base.receipt.logs[0],data:"0x"+(BigInt(base.order.source_amount_base_units)+1n).toString(16).padStart(64,"0")}]};
+    expect(()=>verifyBnbReverseDepositEvidence({...base,receipt})).toThrow();
+  });
+  test("does not mark evidence final below the required confirmation depth",()=>{
+    const result=verifyBnbReverseDepositEvidence({...base,headBlock:"0x6d"});
+    expect(result.confirmations).toBe(10);
+    expect(result.final).toBe(false);
+  });
+});
+
 describe("BNB reverse deposit reorg transition planning",()=>{
   test("records reorg before a confirmed order falls back to detected",()=>{
     expect(bnbReverseDepositTransitionSteps("source_confirmed","source_detected")).toEqual(["reorged","source_detected"]);
