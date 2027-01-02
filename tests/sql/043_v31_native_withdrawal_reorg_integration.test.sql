@@ -30,8 +30,13 @@ BEGIN
   INSERT INTO app_users(id,email,password_hash)
   VALUES(v_user,'v31-reorg-itest-'||v_user::text||'@example.invalid','integration-test-only');
 
-  INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
-  VALUES(v_user,'btc-native','user_locked') RETURNING id INTO v_locked;
+  -- The trusted-asset account trigger provisions user_locked on app_users INSERT.
+  SELECT id INTO v_locked FROM ledger_accounts
+   WHERE owner_user_id=v_user AND asset_id='btc-native' AND account_type='user_locked';
+  IF v_locked IS NULL THEN
+    INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
+    VALUES(v_user,'btc-native','user_locked') RETURNING id INTO v_locked;
+  END IF;
   INSERT INTO ledger_accounts(owner_user_id,asset_id,account_type)
   VALUES(NULL,'btc-native','clearing')
   ON CONFLICT (asset_id,account_type) WHERE owner_user_id IS NULL DO NOTHING;
