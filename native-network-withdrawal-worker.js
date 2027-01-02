@@ -63,11 +63,11 @@ export function assertReservationsAtCanonicalTip(reservations,nodeStatus) {
   if(!Array.isArray(reservations)||reservations.length===0) {
     throw new Error("V31 withdrawal has no reserved native UTXOs");
   }
+  // Reservation snapshots are historical audit evidence, not a requirement that
+  // the chain tip remain frozen between approval and signing. The caller must
+  // independently prove each outpoint exists and is spendable in a fresh view
+  // pinned to this current canonical tip before asking the signer to act.
   for(const item of reservations) {
-    if(Number(item.snapshot_block_height)!==height ||
-       String(item.snapshot_block_hash||"").toLowerCase()!==tipHash) {
-      throw new Error("reserved native UTXO snapshot is stale or not at the current canonical V31 tip");
-    }
     const outputHeight=Number(item.output_height);
     if(!Number.isSafeInteger(outputHeight)||outputHeight<0||outputHeight>height) {
       throw new Error("reserved native UTXO output height is invalid");
@@ -233,8 +233,9 @@ async function signOne() {
        WHERE r.withdrawal_id=${job.withdrawal_id}::uuid AND r.status='reserved'
          AND (u.id IS NULL OR u.is_spendable IS NOT TRUE OR u.asset_id<>'btc:native'
            OR u.value_satoshis<>r.amount_satoshis
-           OR u.snapshot_block_height<>r.snapshot_block_height
-           OR lower(u.snapshot_block_hash)<>lower(r.snapshot_block_hash)
+           OR u.snapshot_block_height<>${Number(canonicalTip.height)}
+           OR lower(u.snapshot_block_hash)<>lower(${String(canonicalTip.tip_hash).toLowerCase()})
+           OR u.snapshot_at<now()-interval '2 minutes'
            OR u.pool_id IS NOT NULL OR u.amm_reserve_pool_id IS NOT NULL
            OR u.lp_token_pool_id IS NOT NULL)
     `;
