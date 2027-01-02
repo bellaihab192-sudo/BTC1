@@ -177,6 +177,10 @@ export function shouldFailoverBnbRpc(status, retryAttempt = 0) {
 }
 
 
+export function shouldFailoverBnbNetworkError(retryAttempt = 0) {
+  return Number(retryAttempt) >= 3;
+}
+
 export async function verifyBnbRpcChainId(endpoint, fetchImpl = fetch) {
   const response = await fetchImpl(endpoint, {
     method: "POST",
