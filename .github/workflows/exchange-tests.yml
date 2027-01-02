@@ -312,6 +312,10 @@ jobs:
         env:
           PGPASSWORD: btc-ci-password
         run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/043_v31_native_withdrawal_reorg_settlement.test.sql
+      - name: Run transactional V31 confirmation, reorg and re-inclusion integration test
+        env:
+          PGPASSWORD: btc-ci-password
+        run: psql -h 127.0.0.1 -U btc -d btc_ci -v ON_ERROR_STOP=1 -f tests/sql/043_v31_native_withdrawal_reorg_integration.test.sql
       - name: Apply BNB connected-wallet observer schema
         env:
           PGPASSWORD: btc-ci-password
