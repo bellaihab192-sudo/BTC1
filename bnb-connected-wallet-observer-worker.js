@@ -33,7 +33,14 @@ async function main() {
         retryAttempt += 1;
         if (shouldFailoverBnbNetworkError(retryAttempt) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
           const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-          await verifyBnbRpcChainId(fallback);
+          try {
+            await verifyBnbRpcChainId(fallback);
+          } catch {
+            console.warn("Configured BNB fallback failed chain ID verification; retaining the current endpoint.");
+            retryAttempt = 0;
+            await sleep(30000);
+            continue;
+          }
           activeEndpointIndex += 1;
           console.warn("BNB RPC network request failed; switched to configured fallback after verifying chain ID 56.");
           retryAttempt = 0;
@@ -55,7 +62,15 @@ async function main() {
       // configured fallback only after proving that it is BNB Mainnet.
       if (shouldFailoverBnbRpc(response.status, retryAttempt) && activeEndpointIndex + 1 < RPC_ENDPOINTS.length) {
         const fallback = RPC_ENDPOINTS[activeEndpointIndex + 1];
-        await verifyBnbRpcChainId(fallback);
+        try {
+          await verifyBnbRpcChainId(fallback);
+        } catch {
+          console.warn("Configured BNB fallback failed chain ID verification; retaining the current endpoint.");
+          retryAttempt = 0;
+          await response.body?.cancel().catch(() => {});
+          await sleep(30000);
+          continue;
+        }
         activeEndpointIndex += 1;
         console.warn("BNB RPC endpoint returned HTTP " + response.status + "; switched to configured fallback after verifying chain ID 56.");
         retryAttempt = 0;
