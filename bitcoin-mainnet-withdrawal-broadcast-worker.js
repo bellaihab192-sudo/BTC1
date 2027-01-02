@@ -10,6 +10,7 @@ export function createBitcoinMainnetWithdrawalBroadcastWorker({ sql, rpc }) {
     throw new Error("persistent PostgreSQL client is required");
   }
   if (!rpc || typeof rpc.verifyMainnet !== "function" ||
+      typeof rpc.testMempoolAccept !== "function" ||
       typeof rpc.sendRawTransaction !== "function" ||
       typeof rpc.getRawTransaction !== "function") {
     throw new Error("Bitcoin Mainnet broadcast and transaction recovery RPC methods are required");
@@ -53,23 +54,54 @@ export function createBitcoinMainnetWithdrawalBroadcastWorker({ sql, rpc }) {
       const node = await rpc.verifyMainnet();
       if (node?.chain !== "main") throw new Error("Bitcoin Core RPC did not verify Bitcoin Mainnet");
 
-      let acceptedTxid;
+      // A retry may follow a successful node acceptance whose HTTP response
+      // was lost. Check for the exact TXID/raw bytes BEFORE testmempoolaccept:
+      // Core correctly rejects an already-known transaction as already in mempool.
+      let alreadyKnown = false;
       try {
-        acceptedTxid = await rpc.sendRawTransaction(row.signed_raw_tx_hex);
-      } catch (broadcastError) {
-        // A lost HTTP response can occur after Core accepted the transaction.
-        // Recover only if Core can return the exact same raw transaction by TXID.
-        let known;
-        try {
-          known = await rpc.getRawTransaction(txid);
-        } catch {
-          throw broadcastError;
-        }
+        const known = await rpc.getRawTransaction(txid);
         if (known?.txid !== txid ||
             String(known.rawTxHex).toLowerCase() !== row.signed_raw_tx_hex.toLowerCase()) {
-          throw new Error("Bitcoin Core did not prove that the exact persisted transaction was already accepted");
+          throw new Error("Bitcoin Core returned transaction bytes that differ from the persisted signed transaction");
         }
-        acceptedTxid = known.txid;
+        alreadyKnown = true;
+      } catch (lookupError) {
+        // -5 means the transaction is not currently indexed/known. Other RPC
+        // failures are ambiguous and must fail closed rather than inject blindly.
+        if (lookupError?.rpcCode !== -5) throw lookupError;
+      }
+
+      let acceptedTxid;
+      if (alreadyKnown) {
+        acceptedTxid = txid;
+      } else {
+        // Direct external Mainnet injection is gated by the external node's
+        // mempool policy before sendrawtransaction is invoked.
+        const preflight = await rpc.testMempoolAccept(row.signed_raw_tx_hex);
+        if (!preflight || preflight.allowed !== true || preflight.txid !== txid) {
+          const reason = typeof preflight?.rejectReason === "string" && preflight.rejectReason
+            ? preflight.rejectReason
+            : "Bitcoin Core mempool preflight rejected or mismatched the persisted transaction";
+          throw new Error(reason);
+        }
+
+        try {
+          acceptedTxid = await rpc.sendRawTransaction(row.signed_raw_tx_hex);
+        } catch (broadcastError) {
+          // A lost HTTP response can occur after Core accepted the transaction.
+          // Recover only if Core can return the exact same raw transaction by TXID.
+          let known;
+          try {
+            known = await rpc.getRawTransaction(txid);
+          } catch {
+            throw broadcastError;
+          }
+          if (known?.txid !== txid ||
+              String(known.rawTxHex).toLowerCase() !== row.signed_raw_tx_hex.toLowerCase()) {
+            throw new Error("Bitcoin Core did not prove that the exact persisted transaction was already accepted");
+          }
+          acceptedTxid = known.txid;
+        }
       }
 
       if (acceptedTxid !== txid) {

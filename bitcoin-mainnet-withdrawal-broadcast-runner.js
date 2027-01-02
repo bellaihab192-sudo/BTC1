@@ -14,6 +14,17 @@ let sql;
 let stopped = false;
 let running = false;
 
+// Reuse the official site's already-configured external RPC URL when a
+// dedicated withdrawal-worker URL has not yet been provisioned. Credentials
+// remain explicit; BITCOIN_RPC_TOKEN is intentionally not guessed as Basic Auth.
+export function resolveBitcoinMainnetBroadcastRpcConfig(env = {}) {
+  return {
+    url: env.BITCOIN_MAINNET_RPC_URL || env.BITCOIN_RPC_URL || "",
+    username: env.BITCOIN_MAINNET_RPC_USERNAME || "",
+    password: env.BITCOIN_MAINNET_RPC_PASSWORD || "",
+  };
+}
+
 export function createBitcoinMainnetBroadcastQueueProcessor({ sql, broadcast, workerId }) {
   if (typeof sql !== "function" || typeof sql.begin !== "function" ||
       typeof broadcast !== "function" || typeof workerId !== "string" || workerId.length < 3) {
@@ -59,10 +70,8 @@ export function startBitcoinMainnetWithdrawalBroadcastWorker() {
     return;
   }
   if (!databaseUrl) throw new Error("DATABASE_URL is required for the Bitcoin Mainnet broadcaster");
-  const url = Bun.env.BITCOIN_MAINNET_RPC_URL || "";
-  const username = Bun.env.BITCOIN_MAINNET_RPC_USERNAME || "";
-  const password = Bun.env.BITCOIN_MAINNET_RPC_PASSWORD || "";
-  const rpc = createBitcoinMainnetRpc({url,username,password});
+  const rpcConfig = resolveBitcoinMainnetBroadcastRpcConfig(Bun.env);
+  const rpc = createBitcoinMainnetRpc(rpcConfig);
   sql = postgres(databaseUrl,{max:3,idle_timeout:10,connect_timeout:10});
   const broadcast = createBitcoinMainnetWithdrawalBroadcastWorker({sql,rpc});
   const processOne = createBitcoinMainnetBroadcastQueueProcessor({sql,broadcast,workerId});
