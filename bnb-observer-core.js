@@ -174,6 +174,9 @@ export function shouldFailoverBnbRpc(status) {
   return Number(status) === 401 || Number(status) === 403;
 }
 
+export function isBnbRpcAuthorizationFailure(error) {
+  return shouldFailoverBnbRpc(error?.status);
+}
 
 export async function verifyBnbRpcChainId(endpoint, fetchImpl = fetch) {
   const response = await fetchImpl(endpoint, {
@@ -182,7 +185,11 @@ export async function verifyBnbRpcChainId(endpoint, fetchImpl = fetch) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
     signal: AbortSignal.timeout(15000)
   });
-  if (!response.ok) throw new Error("Configured BNB fallback RPC rejected chain verification (HTTP " + response.status + ")");
+  if (!response.ok) {
+    const error = new Error("Configured BNB fallback RPC rejected chain verification (HTTP " + response.status + ")");
+    error.status = response.status;
+    throw error;
+  }
   const body = await response.json();
   if (body.error || String(body.result || "").toLowerCase() !== "0x38") {
     throw new Error("Configured BNB fallback RPC is not BNB Mainnet (chain ID 56)");

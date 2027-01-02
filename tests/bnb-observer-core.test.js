@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, verifyBnbRpcChainId, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
+import { addressFromTopic, assertBnbAssetCatalogueIdentity, assertVerifiedAssetCatalogue, bnbRpcEndpointList, shouldFailoverBnbRpc, isBnbRpcAuthorizationFailure, verifyBnbRpcChainId, chunkValues, confirmationsAt, decodeAbiText, decodeTransferLog, initialCheckpoint, isSuccessfulCanonicalReceipt, normalizeAddress, normalizeHash, toHexBlock, TRANSFER_TOPIC } from "../bnb-observer-core.js";
 
 const address = "0x1234567890abcdef1234567890abcdef12345678";
 const topicAddress = "0x" + address.slice(2).padStart(64,"0");
@@ -25,6 +25,8 @@ describe("BNB observer core", () => {
     await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
       new Response("forbidden", { status: 403 }))).rejects.toThrow("HTTP 403");
     await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
+      new Response("unauthorized", { status: 401 }))).rejects.toMatchObject({status:401});
+    await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
       Response.json({ jsonrpc: "2.0", id: 1, result: "0x61" }))).rejects.toThrow("chain ID 56");
     await expect(verifyBnbRpcChainId("https://fallback.example", async () =>
       Response.json({ jsonrpc: "2.0", id: 1, error: { message: "denied" } }))).rejects.toThrow("chain ID 56");
@@ -32,6 +34,9 @@ describe("BNB observer core", () => {
   test("fails over only on authorization or forbidden responses", () => {
     expect(shouldFailoverBnbRpc(401)).toBe(true);
     expect(shouldFailoverBnbRpc(403)).toBe(true);
+    expect(isBnbRpcAuthorizationFailure({status:401})).toBe(true);
+    expect(isBnbRpcAuthorizationFailure({status:403})).toBe(true);
+    expect(isBnbRpcAuthorizationFailure({status:429})).toBe(false);
     for (const status of [400, 404, 429, 500, 502, 503, 504]) {
       expect(shouldFailoverBnbRpc(status)).toBe(false);
     }
