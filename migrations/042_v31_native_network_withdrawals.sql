@@ -306,7 +306,7 @@ BEGIN
   END IF;
 
   INSERT INTO ledger_journals(id,reference_type,reference_id,status)
-  VALUES(journal_id,'native_network_withdrawal_settlement',w.id,'pending');
+  VALUES(journal_id,'native_network_withdrawal_settlement:' || COALESCE(e.reversal_journal_id::text,'initial'),w.id,'pending');
   INSERT INTO ledger_postings(id,journal_id,account_id,asset_key,amount_base_units)
   VALUES
     (gen_random_uuid(),journal_id,locked_account,'btc-native',-settled),
