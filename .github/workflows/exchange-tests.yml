@@ -46,6 +46,7 @@ on:
       - "tests/bnb-observer-core.test.js"
       - "tests/sql/042_v31_native_network_withdrawals.test.sql"
       - "tests/sql/043_v31_native_withdrawal_reorg_settlement.test.sql"
+      - "tests/sql/043_v31_native_withdrawal_reorg_integration.test.sql"
       - "native-network-withdrawal-worker.js"
       - "native-network-withdrawal-worker.test.js"
       - "bitcoin-mainnet-withdrawal-signer-worker.js"
